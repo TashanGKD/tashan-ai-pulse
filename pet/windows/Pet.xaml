@@ -101,12 +101,26 @@
                             VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,4,0,8">
                 <TextBlock x:Name="Letter" TextWrapping="Wrap" LineHeight="18"/>
               </ScrollViewer>
+              <Button x:Name="DriveFile" Content="打开飞书文件  ↗" Visibility="Collapsed"
+                      Background="#FFFFFF" Padding="10,5" Margin="0,0,0,6" ToolTip="用默认浏览器打开飞书文件，访问权限由飞书核验"/>
               <Grid>
                 <Button x:Name="CopyLetter" Content="复制原文" HorizontalAlignment="Left" Background="#FFFFFF" Padding="13,5"/>
                 <Button x:Name="ReadLetter" Content="标为已读" HorizontalAlignment="Right" Background="#176654" Foreground="White" Padding="13,5"/>
               </Grid>
             </StackPanel>
           </Border>
+          <Expander x:Name="CitizenCard" Header="我的 AI  ·  未读传书" Visibility="Collapsed"
+                    BorderThickness="1" BorderBrush="#D2E6DF" Background="#F2F9F6" Foreground="#205D50"
+                    Padding="6,7" Margin="0,0,0,8" HorizontalContentAlignment="Stretch">
+            <StackPanel Margin="6,6,6,3">
+              <ComboBox x:Name="CitizenChoice" AutomationProperties.Name="选择个人 AI 玉号" MaxDropDownHeight="150"/>
+              <TextBlock x:Name="CitizenStatus" TextWrapping="Wrap" FontSize="12" Margin="0,5,0,0"/>
+              <ScrollViewer x:Name="CitizenScroll" MaxHeight="105" Visibility="Collapsed"
+                            HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <TextBlock x:Name="CitizenText" Foreground="#173442" TextWrapping="Wrap" LineHeight="18" Margin="0,5,0,0"/>
+              </ScrollViewer>
+            </StackPanel>
+          </Expander>
           <Border CornerRadius="13" ClipToBounds="True">
             <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
               <GradientStop Color="#103F40" Offset="0"/><GradientStop Color="#297965" Offset="1"/>
