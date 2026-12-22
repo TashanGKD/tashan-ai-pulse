@@ -1,3 +1,4 @@
+import os
 import unittest
 import tempfile
 from pathlib import Path
@@ -59,7 +60,8 @@ class TestInboxAutopilotSecurity(unittest.TestCase):
             loaded = agent.load_inbox_state(sp)
             self.assertEqual(loaded["notified_ids"], ["m1", "m2"])
             self.assertEqual(loaded["consecutive_auto_replies"]["windows-e5354c"], 2)
-            self.assertEqual(sp.stat().st_mode & 0o777, 0o600)
+            if os.name != "nt":
+                self.assertEqual(sp.stat().st_mode & 0o777, 0o600)
 
 
 if __name__ == "__main__":
