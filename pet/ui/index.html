@@ -140,7 +140,10 @@
   }
   .pet-name-save:hover { background: var(--teal-dark); }
 
-  .skin-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  #settingsBody { min-height: 0; overflow-y: auto; }
+  .skin-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .skin-row + .skin-row { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 5px; }
+  .skin-btn img { width: 38px; height: 34px; object-fit: contain; }
   .skin-btn {
     flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
     padding: 5px 2px; border-radius: 9px; border: 1.5px solid transparent;
@@ -226,6 +229,7 @@
   }
   .pet-wrap:hover .pet-img { transform: scale(1.06); }
   .pet-img.boing { animation: boing 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+  .pet-img.sheet { width: 72px; height: 96px; object-fit: cover; object-position: left; animation: none; }
   @keyframes floatBreath {
     0%, 100% { transform: translateY(0px) scale(1); }
     50%      { transform: translateY(-5px) scale(1.025); }
@@ -504,10 +508,11 @@
 
       <div>
         <div class="mp-section-title" style="margin-bottom:5px;">
-          <span>学科玉石皮肤</span>
+          <span>桌宠外观</span>
           <span id="mpSkinLabel" style="color:var(--teal-dark);">自动态</span>
         </div>
         <div class="skin-row" id="skinRow"></div>
+        <div class="skin-row" id="characterRow" role="group" aria-label="小奇"></div>
       </div>
 
       <div class="mp-footer">
@@ -571,7 +576,7 @@
       </svg>
     </button>
     <div class="cap-sep"></div>
-    <button class="cap-btn" id="capSkin" title="快捷切换学科玉石皮肤">
+    <button class="cap-btn" id="capSkin" title="快捷切换桌宠外观">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M12 2L2 9l10 13 10-13-10-7z"/><path d="M2 9h20"/>
       </svg>
@@ -623,11 +628,15 @@ const SKINS = manifest.skins.map(s => ({
 const legacyDefault = "他山之石";
 
 const POKE_LINES = [
-  { pose: "pose_yay.png",      title: "好耶！继续攻玉 ✨",       sub: "他山之石，可以攻玉" },
-  { pose: "pose_like.png",     title: "给你点个赞 👍",           sub: "今天的 AI 协作状态拉满" },
-  { pose: "pose_collab.png",   title: "交叉一下！灵感碰撞 ✦",    sub: "和团队一起并肩探索" },
-  { pose: "pose_received.png", title: "收到！随时待命",          sub: "右键可打开设置与隐藏菜单" },
+  { pose: "yay",      title: "好耶！继续攻玉 ✨",       sub: "他山之石，可以攻玉" },
+  { pose: "like",     title: "给你点个赞 👍",           sub: "今天的 AI 协作状态拉满" },
+  { pose: "collab",   title: "交叉一下！灵感碰撞 ✦",    sub: "和团队一起并肩探索" },
+  { pose: "received", title: "收到！随时待命",          sub: "右键可打开设置与隐藏菜单" },
 ];
+const CHARACTER_LINES = POKE_LINES.concat([
+  { pose: "roam", title: "出去走走", sub: "活动一下，换个思路" },
+  { pose: "stretch", title: "伸个懒腰", sub: "休息一下吧" },
+]);
 
 let panelOpen = false;
 let panelMode = "monitor"; // "monitor" | "settings"
@@ -661,24 +670,64 @@ function fmtDurMin(m) {
 
 function renderSkinButtons() {
   const row = document.getElementById("skinRow");
+  const characters = document.getElementById("characterRow");
   row.innerHTML = "";
+  characters.innerHTML = "";
   SKINS.forEach(s => {
     const b = document.createElement("button");
     b.className = "skin-btn" + (s.id === currentSkin ? " active" : "");
     b.title = s.label;
-    b.innerHTML = `<span class="skin-swatch" style="background:${s.color};"></span><span class="skin-name">${s.name}</span>`;
-    b.onclick = () => {
-      currentSkin = s.id;
-      localStorage.setItem("tashan_pet_skin", currentSkin);
-      renderSkinButtons();
-      applyVisualState();
-      triggerBoing();
-      postNative({ type: "savePrefs", skin: currentSkin });
-    };
-    row.appendChild(b);
+    b.setAttribute("aria-pressed", String(s.id === currentSkin));
+    b.innerHTML = (s.pose_prefix ? `<img src="${s.src}" alt="小奇">` : `<span class="skin-swatch" style="background:${s.color};"></span>`)
+      + `<span class="skin-name">${s.name}</span>`;
+    b.onclick = () => chooseSkin(s.id);
+    (s.pose_prefix ? characters : row).appendChild(b);
   });
   const cur = SKINS.find(x => x.id === currentSkin) || SKINS[0];
   document.getElementById("mpSkinLabel").textContent = cur.label;
+}
+
+function chooseSkin(id, sync = true) {
+  clearTimeout(pokeTimer);
+  pokeTimer = null;
+  currentSkin = id;
+  localStorage.setItem("tashan_pet_skin", id);
+  renderSkinButtons();
+  applyVisualState();
+  if (sync) {
+    triggerBoing();
+    postNative({ type: "savePrefs", skin: id });
+  }
+}
+
+let spriteAnimation = null;
+function showSprite(pose, interaction = false) {
+  const img = document.getElementById("petImg");
+  const skin = SKINS.find(item => item.id === currentSkin);
+  const action = skin?.pose_prefix && manifest.motion[pose];
+  const src = action ? `../assets/sprites/${skin.pose_prefix}${action}.png`
+    : (!interaction && skin?.src) || `../assets/sprites/pose_${pose}.png`;
+  if (!interaction && img.getAttribute("src") === src) return;
+  spriteAnimation?.cancel();
+  img.classList.toggle("sheet", !!action);
+  img.alt = action ? skin.label : petName;
+  img.src = src;
+  const count = action && manifest.frame_counts[action];
+  // Use the centered airborne pose for the jump; the outer poses touch the cell edges.
+  img.style.objectPosition = action === "jump" ? `${100 * (count / 2 - 1) / (count - 1)}% 50%` : "";
+  if (!action || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (action === "jump") {
+    spriteAnimation = img.animate([
+      {transform: "none"}, {transform: "scale(1.05,.92)", offset: .14},
+      {transform: "translateY(-18px)", offset: .5},
+      {transform: "scale(1.05,.9)", offset: .84}, {transform: "none"},
+    ], { duration: count * manifest.frame_delays[action], easing: "ease-in-out" });
+    return;
+  }
+  spriteAnimation = img.animate(
+    [{ objectPosition: "0% 50%" }, { objectPosition: "100% 50%" }],
+    { duration: count * manifest.frame_delays[action], easing: `steps(${count}, jump-none)`, iterations: Infinity }
+  );
 }
 
 function triggerBoing() {
@@ -728,7 +777,7 @@ function pickAutoPose(d) {
            new Date().getUTCMinutes() % limit.collab_period_minutes === 0) pose = "collab";
   else if ((m.today_cache || 0) > (m.today_input || 1) * limit.cache_ratio) pose = "reading";
   else if (m.today_calls > 0) pose = "working";
-  return { src: "../assets/sprites/pose_" + pose + ".png",
+  return { pose,
     dot: pose === "sweat" ? "warn" : ["thinking", "sleep"].includes(pose) ? "idle" : "ok",
     label: manifest.poses[pose] };
 }
@@ -739,9 +788,7 @@ let currentLatestMsg = null;
 function applyVisualState() {
   const d = lastData;
   const pose = pickAutoPose(d);
-  const skin = SKINS.find(x => x.id === currentSkin);
-  const img = document.getElementById("petImg");
-  if (!pokeTimer) img.src = (skin && skin.src) ? skin.src : pose.src;
+  if (!pokeTimer) showSprite(pose.pose);
 
   document.getElementById("bubbleDot").className = "bubble-dot" + (pose.dot === "idle" ? " idle" : pose.dot === "warn" ? " warn" : "");
   document.getElementById("mpDot").className = "mp-dot" + (pose.dot === "idle" ? " idle" : "");
@@ -904,9 +951,8 @@ window.onPetData = function(data) {
       if (document.activeElement !== nameInput) nameInput.value = name;
     }
     if (p.skin !== currentSkin && SKINS.some(s => s.id === p.skin)) {
-      currentSkin = p.skin;
-      localStorage.setItem("tashan_pet_skin", currentSkin);
-      renderSkinButtons();
+      chooseSkin(p.skin, false);
+      return;
     }
   }
   applyVisualState();
@@ -952,14 +998,17 @@ function attachDrag(el, onClick, onDblClick) {
 }
 
 attachDrag(document.getElementById("petWrap"), () => {
-  const line = POKE_LINES[pokeIdx % POKE_LINES.length];
+  const lines = SKINS.some(item => item.id === currentSkin && item.pose_prefix) ? CHARACTER_LINES : POKE_LINES;
+  const line = lines[pokeIdx % lines.length];
   pokeIdx++;
-  document.getElementById("petImg").src = "../assets/sprites/" + line.pose;
+  showSprite(line.pose, true);
   document.getElementById("bubbleTitle").textContent = `${petName}：${line.title}`;
   document.getElementById("bubbleSub").textContent = line.sub;
   triggerBoing();
   clearTimeout(pokeTimer);
-  pokeTimer = setTimeout(() => { pokeTimer = null; applyVisualState(); }, 3000);
+  const action = lines === CHARACTER_LINES && manifest.motion[line.pose];
+  const duration = action ? manifest.frame_counts[action] * manifest.frame_delays[action] : 3000;
+  pokeTimer = setTimeout(() => { pokeTimer = null; applyVisualState(); }, duration);
 }, () => togglePanel("monitor"));
 
 attachDrag(document.getElementById("bubble"), () => togglePanel("monitor"));
@@ -1354,12 +1403,7 @@ document.addEventListener("keydown", e => {
 });
 document.getElementById("capSkin").onclick = () => {
   const idx = SKINS.findIndex(x => x.id === currentSkin);
-  currentSkin = SKINS[(idx + 1) % SKINS.length].id;
-  localStorage.setItem("tashan_pet_skin", currentSkin);
-  renderSkinButtons();
-  applyVisualState();
-  triggerBoing();
-  postNative({ type: "savePrefs", skin: currentSkin });
+  chooseSkin(SKINS[(idx + 1) % SKINS.length].id);
 };
 document.getElementById("capWeb").onclick = () => postNative({ type: "openUrl" });
 document.getElementById("btnOpenWeb").onclick = () => postNative({ type: "openUrl" });
@@ -1414,6 +1458,7 @@ nameSave.onclick = savePetName;
 nameInput.addEventListener("keydown", e => { if (e.key === "Enter") { savePetName(); nameInput.blur(); } });
 
 renderSkinButtons();
+showSprite("thinking");
 </script>
 </body>
 </html>

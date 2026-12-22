@@ -1,5 +1,7 @@
 """Offline snapshot and shared pet settings, using only synthetic local fixtures."""
 import json
+import re
+import struct
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -32,9 +34,25 @@ class PetProtocolTests(unittest.TestCase):
         self.assertRegex(page, rf'id="webPetName"[^>]*maxlength="{server.PET_NAME_LIMIT}"')
         ids = [skin["id"] for skin in manifest["skins"]]
         self.assertEqual(ids[0], "auto")
-        self.assertEqual(len(set(ids)), 7)
+        web = page.split("const WEB_PET_SKINS = [", 1)[1].split("];", 1)[0]
+        self.assertEqual(ids, re.findall(r'id:\s*"([^"]+)"', web))
+        self.assertEqual(set(ids), server.PET_SKIN_IDS)
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(set(manifest["motion"]), set(manifest["poses"]) | {"received", "yay", "like", "roam", "drag", "stretch"})
+        self.assertEqual(set(manifest["motion"].values()), set(manifest["frame_counts"]))
+        self.assertEqual(set(manifest["frame_counts"]), set(manifest["frame_delays"]))
         for skin in manifest["skins"]:
             self.assertRegex(skin["color"], "^#[A-Fa-f0-9]{6}$")
+            if not skin.get("pose_prefix"):
+                continue
+            for action, count in manifest["frame_counts"].items():
+                self.assertGreater(count, 1)
+                self.assertGreaterEqual(manifest["frame_delays"][action], 20)
+                sheet = ROOT / "pet/assets/sprites" / f"{skin['pose_prefix']}{action}.png"
+                with sheet.open("rb") as source:
+                    header = source.read(26)
+                self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n", sheet.name)
+                self.assertEqual(struct.unpack(">IIBB", header[16:]), (240*count, 320, 8, 6), sheet.name)
         for name in ["skin_" + s for s in ids[1:]] + ["pose_" + p for p in manifest["poses"]]:
             self.assertTrue((ROOT / "pet/assets/sprites" / (name + ".png")).is_file(), name)
 

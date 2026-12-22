@@ -11,7 +11,7 @@
     <Entry Condition="'$(Tests)'=='true'">TashanStone.Tests</Entry>
   </PropertyGroup>
   <ItemGroup>
-    <Source Include="Manifest.cs;Program.cs;Pet.cs;Cloud.cs;Connection.cs;Bridge.cs;Catalog.cs;Shop.cs;Update.cs"/>
+    <Source Include="Manifest.cs;Program.cs;Pet.cs;SpriteMotion.cs;Cloud.cs;Connection.cs;Bridge.cs;Catalog.cs;Shop.cs;Update.cs"/>
     <Source Include="Tests.cs" Condition="'$(Tests)'=='true'"/>
     <Reference Include="$(Fx)\System.dll;$(Fx)\System.Core.dll;$(Fx)\System.Security.dll;$(Fx)\System.Xml.dll;$(Fx)\Microsoft.CSharp.dll"/>
     <Reference Include="$(Fx)\System.Runtime.Serialization.dll;$(Fx)\System.Drawing.dll;$(Fx)\System.Windows.Forms.dll;$(Fx)\System.Xaml.dll"/>

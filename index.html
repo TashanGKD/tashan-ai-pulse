@@ -503,6 +503,17 @@
     #nicknameError { margin-top: 10px; color: #AE3535; font-size: 13px; }
     #nicknameCount { color: var(--ink-2); font-weight: 400; }
     #petControlCard { scroll-margin-top: 105px; }
+    #webPetSkins { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:10px; }
+    #webPetSkins .chip-btn { height:26px; padding:0 8px; font-size:11px; }
+    #webPetSkins .chip-btn[aria-pressed="true"] {
+      border-color:var(--t1-primary); background:rgba(79,168,170,0.14); color:var(--t1-primary-deep); font-weight:600;
+    }
+    #webPetSkins .pet-variants { display:grid; width:100%; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+    @media (max-width: 520px) {
+      #webPetSkins .pet-variants { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    }
+    #webPetSkins .pet-variants button { height:auto; flex-direction:column; padding:6px 2px; gap:3px; }
+    .pet-variants img { width:68px; height:62px; object-fit:contain; }
     #webPetName:focus { outline: 2px solid var(--t1-primary); outline-offset: 1px; }
     /* =====================================================================
        LAYER 2: LAYOUT ARCHITECTURE (Decoupled from Visual Skin Tokens)
@@ -2112,7 +2123,7 @@
                     <input id="webPetName" aria-label="桌宠昵称" maxlength="14" placeholder="小玉（可自定义，如小石头）" style="flex:1; min-width:0; border:1px solid var(--border); border-radius:9px; padding:6px 10px; font-size:13px; background:var(--surface-muted); color:var(--ink);" />
                     <button type="button" class="chip-btn" id="webPetSaveName" style="border-color:var(--t1-primary); color:var(--t1-primary-deep);">保存昵称</button>
                   </div>
-                  <div id="webPetSkins" style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:10px;"></div>
+                  <div id="webPetSkins" role="group" aria-label="桌宠外观"></div>
                   <div style="display:flex; gap:8px; flex-wrap:wrap;">
                     <button type="button" class="chip-btn" id="webPetShowBtn" style="flex:1; border-color:var(--t1-primary); color:var(--t1-primary-deep);">显示 / 唤回桌宠</button>
                     <button type="button" class="chip-btn" id="webPetHideBtn" style="flex:1;">隐藏桌宠</button>
@@ -3067,6 +3078,10 @@
       { id: "gold",     label: "灿金·数理", color: "#E8C33D" },
       { id: "lapis",    label: "青金·信息", color: "#3258C4" },
       { id: "amethyst", label: "紫晶·艺术", color: "#A46CD6" },
+      { id: "xiaoqi_none", label: "无摆件" },
+      { id: "xiaoqi_robot", label: "小机器人" },
+      { id: "xiaoqi_jade", label: "青玉" },
+      { id: "xiaoqi_robot_jade", label: "机器人和青玉" },
     ];
 
     async function updateWebPetPrefs(patch, localPath) {
@@ -3093,6 +3108,9 @@
         });
         if (r.status === 401) { showLogin("登录已过期，请重新登录"); return; }
         if (!r.ok) throw new Error("pet preferences");
+        if (patch.skin && (await r.json()).pet_prefs?.skin !== patch.skin) {
+          throw new Error("skin not saved");
+        }
         if (r.ok) {
           let woke = false;
           try {
@@ -3982,12 +4000,19 @@
       $("petCtrlStatus").style.opacity = vis ? "1" : "0.65";
 
       const box = $("webPetSkins");
-      box.innerHTML = WEB_PET_SKINS.map(s => {
+      const buttons = WEB_PET_SKINS.map(s => {
         const active = (prefs.skin || "auto") === s.id;
-        return `<button type="button" class="chip-btn" data-web-skin="${s.id}" style="height:26px; padding:0 8px; font-size:11px; ${active ? 'border-color:var(--t1-primary); background:rgba(79,168,170,0.14); color:var(--t1-primary-deep); font-weight:600;' : ''}">
-          <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${s.color};margin-right:4px;"></span>${s.label}
+        const icon = s.color
+          ? `<span style="width:8px;height:8px;border-radius:50%;background:${s.color};margin-right:4px;"></span>`
+          : `<img src="assets/sprites/skin_${s.id}.png" alt="">`;
+        return `<button type="button" class="chip-btn" data-web-skin="${s.id}" aria-pressed="${active}">
+          ${icon}${s.label}
         </button>`;
-      }).join("");
+      });
+      const split = WEB_PET_SKINS.findIndex(s => s.id.startsWith("xiaoqi_"));
+      box.innerHTML = buttons.slice(0,split).join("") + `
+        <div style="width:100%;margin-top:6px;font-size:12px;"><strong>小奇</strong> · 请使用支持小奇的新版桌宠</div>
+        <div class="pet-variants" role="group" aria-label="小奇">${buttons.slice(split).join("")}</div>`;
       box.querySelectorAll("[data-web-skin]").forEach(btn => {
         btn.onclick = () => updateWebPetPrefs({ skin: btn.dataset.webSkin }, "/sync");
       });

@@ -216,7 +216,38 @@ namespace TashanStone
                 Check(json=="{\"visible\":false}","partial patch");
                 var cfg=Manifest.Current;
                 CheckUpdates();
-                Check(cfg.default_name=="小玉" && cfg.skins.Length==7 && cfg.nickname_limit==14,"manifest");
+                Check(cfg.default_name=="小玉" && cfg.skins.Length==11 && cfg.nickname_limit==14,"manifest");
+                Check(cfg.motion["working"]=="idle" && cfg.motion["reading"]=="sit" &&
+                      cfg.motion["roam"]=="walk" && cfg.motion["yay"]=="jump" && cfg.motion["drag"]=="shock","animation states");
+                var localFile=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".json");
+                try {
+                    using (var pet=new Pet(delegate { return null; },delegate { return null; },localFile:localFile)) {
+                        foreach (var skin in cfg.skins.Where(item => item.pose_prefix!=null)) {
+                            Check(pet.PersistChoice("小奇",skin.id),"save appearance");
+                            Check(pet.MotionId("thinking")==skin.pose_prefix+"idle" && pet.MotionFrameCount==8,"local animation");
+                            foreach (string action in cfg.frame_counts.Keys) {
+                                using (var stream=typeof(Pet).Assembly.GetManifestResourceStream(skin.pose_prefix+action+".png")) {
+                                    var clip=SpriteMotion.Load(stream,240,320,cfg.frame_counts[action],cfg.frame_delays[action]);
+                                    Check(clip.Frames.All(frame=>frame.IsFrozen && frame.PixelWidth==240 && frame.PixelHeight==320),"frame geometry");
+                                }
+                            }
+                        }
+                        pet.Panel(true,true);
+                        Preview(pet,"xiaoqi");
+                    }
+                    using (var pet=new Pet(delegate { return null; },delegate { return null; },localFile:localFile)) {
+                        Check(pet.MotionId("sleep")=="xiaoqi_robot_jade_sleep","restore offline");
+                        pet.Apply(new Preferences {name="小奇",skin="xiaoqi_jade"});
+                        pet.Render(new Snapshot {member=new Member {last_seen_sec_ago=1801}},"");
+                        Check(pet.MotionId("sleep")=="xiaoqi_jade_sleep" && pet.MotionFrameCount==8,"cloud switches accessories");
+                        pet.Apply(new Preferences {name="小奇",skin="lapis"});
+                        pet.Render(null,"");
+                        Check(pet.MotionFrameCount==0 && pet.IsSkin("lapis",pet.Find<Image>("Stone").Source),"cloud restores stone");
+                        pet.Apply(new Preferences {name="小奇",skin="auto"});
+                        pet.Render(null,"");
+                        Check(pet.MotionId("thinking")==null && pet.MotionFrameCount==0,"cloud restores auto");
+                    }
+                } finally { File.Delete(localFile); }
                 var f=new Snapshot {member=new Member()};
                 Check(cfg.Pose(f,1)=="thinking","idle");
                 f.member.today_calls=1;

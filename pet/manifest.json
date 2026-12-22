@@ -53,6 +53,38 @@
       "name": "艺术",
       "label": "紫水晶 · 艺术创造",
       "color": "#A46CD6"
+    },
+    {
+      "id": "xiaoqi_none",
+      "short": "小奇",
+      "name": "无摆件",
+      "label": "小奇 · 无摆件",
+      "color": "#8463BF",
+      "pose_prefix": "xiaoqi_none_"
+    },
+    {
+      "id": "xiaoqi_robot",
+      "short": "小奇",
+      "name": "带机器人",
+      "label": "小奇 · 只带小机器人",
+      "color": "#548FCC",
+      "pose_prefix": "xiaoqi_robot_"
+    },
+    {
+      "id": "xiaoqi_jade",
+      "short": "小奇",
+      "name": "带青玉",
+      "label": "小奇 · 只带青玉",
+      "color": "#69A876",
+      "pose_prefix": "xiaoqi_jade_"
+    },
+    {
+      "id": "xiaoqi_robot_jade",
+      "short": "小奇",
+      "name": "全带",
+      "label": "小奇 · 小机器人和青玉",
+      "color": "#A06D8F",
+      "pose_prefix": "xiaoqi_robot_jade_"
     }
   ],
   "thresholds": {
@@ -69,5 +101,25 @@
     "reading": "深度研读",
     "working": "攻玉中",
     "thinking": "就绪"
+  },
+  "motion": {
+    "thinking": "idle",
+    "received": "sit",
+    "working": "idle",
+    "collab": "wave",
+    "yay": "jump",
+    "sweat": "shock",
+    "reading": "sit",
+    "sleep": "sleep",
+    "like": "wave",
+    "roam": "walk",
+    "drag": "shock",
+    "stretch": "yawn"
+  },
+  "frame_counts": {
+    "idle": 8, "sit": 8, "walk": 8, "wave": 8, "jump": 12, "shock": 8, "yawn": 8, "sleep": 8
+  },
+  "frame_delays": {
+    "idle": 200, "sit": 220, "walk": 90, "wave": 90, "jump": 90, "shock": 120, "yawn": 160, "sleep": 280
   }
 }

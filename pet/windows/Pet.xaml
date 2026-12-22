@@ -175,10 +175,11 @@
                      Padding="9,7" FontSize="13" MaxLength="14"/>
           </Border>
           <Grid>
-            <TextBlock Text="玉石外观" FontWeight="DemiBold" VerticalAlignment="Center"/>
+            <TextBlock Text="桌宠外观" FontWeight="DemiBold" VerticalAlignment="Center"/>
             <Button x:Name="AutoSkin" Content="随活动变化" HorizontalAlignment="Right" Padding="10,4"/>
           </Grid>
-          <UniformGrid x:Name="Swatches" Columns="3" Rows="2" Margin="-3,5,-3,4"/>
+          <UniformGrid x:Name="Swatches" Columns="3" Margin="-3,5,-3,0"/>
+          <UniformGrid x:Name="Characters" Columns="2" Margin="-3,0,-3,4"/>
           <Grid Margin="0,4,0,10">
             <CheckBox x:Name="Startup" Content="登录 Windows 时启动" VerticalAlignment="Center" VerticalContentAlignment="Center" Cursor="Hand"/>
           </Grid>
@@ -192,12 +193,13 @@
       </StackPanel>
     </Border>
     <Grid x:Name="StoneGroup" HorizontalAlignment="Center" Width="150" Height="114">
-      <Ellipse Width="85" Height="10" Fill="#3836453D" VerticalAlignment="Bottom" Margin="0,0,0,5">
+      <Ellipse x:Name="Shadow" Width="85" Height="10" Fill="#3836453D" VerticalAlignment="Bottom" Margin="0,0,0,5" RenderTransformOrigin="0.5,0.5">
         <Ellipse.Effect><BlurEffect Radius="8"/></Ellipse.Effect>
+        <Ellipse.RenderTransform><ScaleTransform x:Name="ShadowScale" /></Ellipse.RenderTransform>
       </Ellipse>
-      <Image x:Name="Stone" Width="123" Height="99" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
-            Cursor="Hand" ToolTip="单击互动 · 双击看用量 · 右键设置 · 拖动换位置">
-        <Image.RenderTransform><TranslateTransform x:Name="Wiggle"/></Image.RenderTransform>
+      <Image x:Name="Stone" Width="123" Height="99" VerticalAlignment="Bottom" Margin="0,0,0,7" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+            Cursor="Hand" ToolTip="单击互动 · 双击看用量 · 右键设置 · 拖动换位置" RenderTransformOrigin="0.5,0.92">
+        <Image.RenderTransform><TransformGroup><ScaleTransform x:Name="Squash"/><TranslateTransform x:Name="Wiggle"/></TransformGroup></Image.RenderTransform>
       </Image>
     </Grid>
     <Border HorizontalAlignment="Center" Background="#FCFFFFFF" CornerRadius="18" Padding="5,3,4,3"

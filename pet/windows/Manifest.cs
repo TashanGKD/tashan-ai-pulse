@@ -9,8 +9,10 @@ namespace TashanStone
     {
         [DataMember] public string id;
         [DataMember(Name="short")] public string caption;
+        [DataMember] public string name;
         [DataMember] public string label;
         [DataMember] public string color;
+        [DataMember] public string pose_prefix;
     }
 
     [DataContract] internal sealed class Thresholds
@@ -32,6 +34,9 @@ namespace TashanStone
         [DataMember] public Skin[] skins;
         [DataMember] public Thresholds thresholds;
         [DataMember] public Dictionary<string,string> poses;
+        [DataMember] public Dictionary<string,string> motion;
+        [DataMember] public Dictionary<string,int> frame_counts;
+        [DataMember] public Dictionary<string,int> frame_delays;
 
         // Embedded from pet/manifest.json at build time so the portable exe is standalone.
         public static readonly Manifest Current = Load();
@@ -41,7 +46,7 @@ namespace TashanStone
             using (var buffer=new MemoryStream()) {
                 source.CopyTo(buffer);
                 var m=Cloud.Read<Manifest>(buffer.ToArray());
-                if (m.version!=1 || m.skins.Length!=7 || m.skins[0].id!="auto" ||
+                if (m.version!=1 || m.skins.Length<7 || m.skins[0].id!="auto" ||
                     m.thresholds.collab_period_minutes<=0 || m.refresh_seconds<1 ||
                     m.nickname_limit<1 || String.IsNullOrWhiteSpace(m.default_name))
                     throw new InvalidDataException("Invalid pet manifest");

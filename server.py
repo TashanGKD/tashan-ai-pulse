@@ -40,6 +40,10 @@ DEFAULT_DATA_DIR = Path(os.environ.get("QUOTA_MONITOR_DATA_DIR", str(Path.home()
 SESSION_COOKIE = "tashan_quota_session"
 SESSION_TTL_SECONDS = 7 * 86400
 DEFAULT_PET_NAME = "小玉"
+PET_SKIN_IDS = frozenset({
+    "auto", "jade", "amber", "agate", "gold", "lapis", "amethyst",
+    "xiaoqi_none", "xiaoqi_robot", "xiaoqi_jade", "xiaoqi_robot_jade",
+})
 PET_NAME_LIMIT = 14
 
 _LOGIN_FAILS: dict[str, list[float]] = defaultdict(list)
@@ -3857,7 +3861,6 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         self.send_json(400, {"error": "当前账号尚未关联成员设备"})
                         return
 
-                valid_skins = {"auto", "jade", "amber", "agate", "gold", "lapis", "amethyst"}
                 with _STORE_LOCK:
                     pf_file = data_dir / "profiles.json"
                     pf = read_json(pf_file, {"profiles": {}})
@@ -3879,8 +3882,10 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         prefs["name"] = nm or DEFAULT_PET_NAME
                     if "skin" in body:
                         sk = str(body.get("skin") or "auto").strip()
-                        if sk in valid_skins:
-                            prefs["skin"] = sk
+                        if sk not in PET_SKIN_IDS:
+                            self.send_json(400, {"error": "不支持的桌宠外观"})
+                            return
+                        prefs["skin"] = sk
                     if "visible" in body:
                         prefs["visible"] = bool(body.get("visible"))
                     prefs["updated_at"] = now_iso()

@@ -8,6 +8,21 @@
 - **6 大跨学科玉石皮肤**：翡翠绿（理工·探索）、琥珀金（生命·关怀）、玛瑙红（人文·思辨）、灿金（数理·结构）、青金蓝（信息·连接）、紫水晶（艺术·创造）。
 - **使用本机已有的接入配置**。macOS 支持 LaunchAgents，Windows 支持看板生成的标准计划任务。桌宠无需登录密码。
 
+## 切换小奇
+
+在网页版「小玉 → 我的小玉（桌宠）」或新版桌宠齿轮菜单的「桌宠外观」中，选择小奇的四种搭配：无摆件、只带小机器人、只带青玉、小机器人和青玉。Windows 需点「保存设置」。外观不会修改昵称，也不会替其他成员换肤。选回「自动态」或任一玉石即可切回小玉。
+
+<p>
+  <img src="assets/sprites/skin_xiaoqi_none.png" alt="小奇 · 无摆件">
+  <img src="assets/sprites/skin_xiaoqi_robot.png" alt="小奇 · 小机器人">
+  <img src="assets/sprites/skin_xiaoqi_jade.png" alt="小奇 · 青玉">
+  <img src="assets/sprites/skin_xiaoqi_robot_jade.png" alt="小奇 · 两者都带">
+</p>
+
+小奇会随活动站立、盘腿坐下、挥手、惊讶或打瞌睡。单击还可以触发行走、跳跃和伸懒腰。Windows 支持沿桌面移动和拖动时的抓取反应。
+
+请同时更新网页、服务端和桌宠客户端。在线时，同一成员的设备通过原有偏好接口同步。离线时仍可在桌宠切换，Windows 仅将昵称和皮肤缓存到 `~/.tashan-quota/pet_local.json`，macOS 使用本地存储。重新连接后以服务端设置为准。
+
 ## Windows 一键启动
 
 1. 从官网或 [GitHub Releases](https://github.com/TashanGKD/tashan-ai-pulse/releases) 下载 Windows 版，保留原文件名 `TashanStone-Windows-x64.exe` 或 `TashanPet.exe`，双击运行。若尚无发布附件，可按下方开发说明从源码构建。桌宠使用 Windows 自带的 .NET Framework 4.8，无需管理员权限、命令窗口或额外安装 Python。统计采集仍由原有的 agent 负责。
@@ -40,7 +55,7 @@
 
 ### 开发与验证
 
-Windows 版本使用 WPF，复用 `assets/sprites` 的 15 张图和仓库许可证。下列是维护者本地构建用的 PowerShell 命令，普通用户直接双击程序即可。在仓库根目录执行。
+Windows 版本使用 WPF，内嵌 `assets/sprites` 中的 PNG 和仓库许可证。下列是维护者本地构建用的 PowerShell 命令，普通用户直接双击程序即可。在仓库根目录执行。
 
 ```powershell
 $builder = "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\MSBuild.exe"

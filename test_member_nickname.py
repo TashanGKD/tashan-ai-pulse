@@ -118,6 +118,25 @@ class MemberNicknameTests(unittest.TestCase):
             self.assertEqual(self.req(path, {}, headers={"Origin": "https://other.invalid"})[0], 403)
         self.assertEqual(self.profiles.read_bytes(), before)
 
+    def test_xiaoqi_preferences_sync_per_member(self):
+        path = "/api/my/pet-prefs"
+        headers = {"Authorization": "Bearer " + self.token}
+        self.assertEqual(self.req(path, {"skin": "xiaoqi_none"}, cookie="")[0], 401)
+        self.assertEqual(self.req(path, {"skin": "xiaoqi_unknown"})[0], 400)
+        partner = self.login("b")[2]
+        self.assertEqual(self.req(path, {"skin": "jade"}, cookie=partner)[0], 200)
+        for skin in ("xiaoqi_none", "xiaoqi_robot", "xiaoqi_jade", "xiaoqi_robot_jade"):
+            with self.subTest(skin=skin):
+                self.assertEqual(self.req(path, {"skin": skin})[0], 200)
+                summary = self.req("/api/pet-summary", cookie="", headers=headers)[1]
+                self.assertEqual(summary["pet_prefs"]["skin"], skin)
+                self.assertEqual(summary["pet_prefs"]["name"], "石头")
+                other = self.req("/api/pet-summary", cookie=partner)[1]
+                self.assertEqual(other["pet_prefs"]["skin"], "jade")
+        self.assertEqual(self.req(path, {"skin": "auto"}, cookie="", headers=headers)[0], 200)
+        account = next(item for item in self.req("/api/dashboard")[1]["accounts"] if item["account_id"] == "a")
+        self.assertEqual(account["pet_prefs"]["skin"], "auto")
+
     def test_pet_default_unicode_limits_and_isolation(self):
         path = "/api/my/pet-prefs"
         self.assertEqual(self.req(path, {"name": ""})[1]["pet_prefs"]["name"], "小玉")

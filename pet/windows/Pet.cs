@@ -30,10 +30,13 @@ namespace TashanStone
         readonly Func<Snapshot> fallback;
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Config.refresh_seconds) };
         readonly DispatcherTimer poke = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        readonly DispatcherTimer animation = new DispatcherTimer(DispatcherPriority.Background);
         readonly Dictionary<string, BitmapImage> art = new Dictionary<string, BitmapImage>();
+        readonly Dictionary<string, SpriteMotion> motions = new Dictionary<string, SpriteMotion>();
+        readonly Queue<string> motionOrder = new Queue<string>();
         readonly Dictionary<string, Button> swatches = new Dictionary<string, Button>();
-        static readonly string[] responses = { "yay", "like", "received", "collab" };
-        static readonly string[] phrases = { "好耶！", "给你点赞", "收到啦", "一起探索" };
+        static readonly string[] responses = { "yay", "like", "received", "collab", "roam", "stretch" };
+        static readonly string[] phrases = { "好耶！", "给你点赞", "收到啦", "一起探索", "出去走走", "伸个懒腰" };
         readonly Random random = new Random();
         readonly Image stone;
         Forms.NotifyIcon tray;
@@ -43,13 +46,27 @@ namespace TashanStone
         Preferences prefs = new Preferences { name = Config.default_name, skin = "auto", visible = true };
         string selection, originalName, originalSkin, cloudVersion, status = "正在连接小玉";
         bool listening, busy, closing, refreshAgain, editing, anchored;
+        bool roaming, jumping, dragging;
+        int roamDirection = -1;
         int revision;
+        readonly string preferencesPath;
         Preferences pending;
         Message letter;
         string pendingRead;
+        string spriteKey;
+        SpriteMotion motion;
+        int motionFrame;
         internal T Find<T>(string name) where T : class { return (T)Win.FindName(name); }
         void Text(string name, string value) { Find<TextBlock>(name).Text = value; }
         static Stream Resource(string name) { return typeof(Pet).Assembly.GetManifestResourceStream(name); }
+        Skin SelectedSkin() { return Array.Find(Config.skins, skin => skin.id == prefs.skin); }
+        internal string MotionId(string pose)
+        {
+            Skin skin = SelectedSkin();
+            return skin != null && skin.pose_prefix != null && Config.motion.ContainsKey(pose)
+                ? skin.pose_prefix + Config.motion[pose] : null;
+        }
+        internal int MotionFrameCount { get { return motion == null ? 0 : motion.Frames.Count; } }
         internal bool IsSkin(string name, ImageSource image) { return image == Sprite("skin_" + name); }
         BitmapImage Sprite(string id)
         {
@@ -67,17 +84,18 @@ namespace TashanStone
             return bitmap;
         }
 
-        internal Pet() : this(Connection.Load, Cloud.Offline) {}
-        internal Pet(Func<Connection> loadConfig, Func<Snapshot> readCache, int controlPort=Bridge.Port)
+        internal Pet() : this(Connection.Load, Cloud.Offline, Bridge.Port, Path.Combine(Cloud.Home,"pet_local.json")) {}
+        internal Pet(Func<Connection> loadConfig, Func<Snapshot> readCache, int controlPort=Bridge.Port, string localFile=null)
         {
             bridge = new Bridge(controlPort);
             load = loadConfig;
             fallback = readCache;
+            preferencesPath = localFile;
             using (var s = Resource("Pet.xaml")) Win = (Window)XamlReader.Load(s);
+            LoadLocalPreferences();
             Find<TextBox>("Nick").MaxLength = Config.nickname_limit;
-            Text("PetName",Config.default_name);
+            Text("PetName",prefs.name);
             stone = Find<Image>("Stone");
-            stone.Source = Sprite("pose_thinking");
             Button auto = Find<Button>("AutoSkin");
             swatches["auto"] = auto;
             auto.Click += delegate { Select("auto"); };
@@ -86,11 +104,14 @@ namespace TashanStone
                 if (skin == "auto") continue;
                 var box = new StackPanel { Orientation = Orientation.Horizontal };
                 box.Children.Add(new Image { Source = Sprite("skin_" + skin), Width = 37, Height = 35 });
-                box.Children.Add(new TextBlock { Text = item.caption, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4,0,0,0) });
+                var names = new StackPanel { Margin = new Thickness(4,0,0,0), VerticalAlignment = VerticalAlignment.Center };
+                names.Children.Add(new TextBlock { Text = item.caption, FontSize = 11 });
+                if (item.pose_prefix != null) names.Children.Add(new TextBlock { Text = item.name, FontSize = 10 });
+                box.Children.Add(names);
                 var b = new Button { ToolTip=item.label, Tag=item.color, Content = box, Padding = new Thickness(1,3,1,3), Margin = new Thickness(3) };
                 b.Click += delegate { Select(skin); };
                 swatches[skin] = b;
-                Find<UniformGrid>("Swatches").Children.Add(b);
+                Find<UniformGrid>(item.pose_prefix == null ? "Swatches" : "Characters").Children.Add(b);
             }
             Find<Button>("Fold").Click += delegate { Panel(false,false); };
             Find<Button>("Refresh").Click += delegate { if (shopping) RefreshShop(true); else Sync(null); };
@@ -121,7 +142,15 @@ namespace TashanStone
                 if (e.Key == Key.Escape) Panel(false,false);
             };
             timer.Tick += delegate { Sync(null); };
-            poke.Tick += delegate { poke.Stop(); Float(); Pose(); };
+            poke.Tick += delegate { StopAction(); };
+            animation.Tick += delegate {
+                if (motion != null && Win.IsVisible && SystemParameters.ClientAreaAnimation) {
+                    motionFrame = (motionFrame + 1) % motion.Frames.Count;
+                    stone.Source = motion.Frames[motionFrame];
+                }
+                StepMotion();
+            };
+            Pose();
             Win.Closed += delegate { if (!closing) Application.Current.Shutdown(); };
             Win.SizeChanged += delegate(object sender, SizeChangedEventArgs e) {
                 if (anchored && e.HeightChanged) {
@@ -136,6 +165,7 @@ namespace TashanStone
             Win.Left = SystemParameters.WorkArea.Right - Win.Width - 26;
             Win.Top = SystemParameters.WorkArea.Bottom - 190;
             Win.Show();
+            StepMotion();
             ResetPosition();
             anchored = true;
             SetupMenus();
@@ -149,6 +179,49 @@ namespace TashanStone
             StartShop();
             Sync(null, connection);
         }
+        static bool IsKnownSkin(string skin)
+        {
+            return skin != null && Array.Exists(Config.skins, item => item.id == skin);
+        }
+        void LoadLocalPreferences()
+        {
+            if (!File.Exists(preferencesPath)) return;
+            try {
+                Preferences saved;
+                using (var source=File.OpenRead(preferencesPath))
+                    saved=Cloud.Read<Preferences>(Cloud.Bounded(source,8192));
+                if (saved == null || !IsKnownSkin(saved.skin)) return;
+                if (!String.IsNullOrWhiteSpace(saved.name) && saved.name.Length <= Config.nickname_limit)
+                    prefs.name = saved.name;
+                prefs.skin = saved.skin;
+            } catch (Exception) { return; }
+        }
+        bool SaveLocalPreferences()
+        {
+            if (preferencesPath == null) return true;
+            string temporary = preferencesPath + "." + Guid.NewGuid().ToString("N");
+            try {
+                Directory.CreateDirectory(Path.GetDirectoryName(preferencesPath));
+                File.WriteAllBytes(temporary,Cloud.Encode(new Preferences { name=prefs.name, skin=prefs.skin }));
+                if (File.Exists(preferencesPath)) File.Replace(temporary,preferencesPath,null);
+                else File.Move(temporary,preferencesPath);
+                return true;
+            } catch (IOException) { return false; }
+              catch (UnauthorizedAccessException) { return false; }
+            finally {
+                try { if (File.Exists(temporary)) File.Delete(temporary); }
+                catch (IOException) {}
+                catch (UnauthorizedAccessException) {}
+            }
+        }
+        internal bool PersistChoice(string name, string skin)
+        {
+            prefs.name = name;
+            prefs.skin = skin;
+            Text("PetName",name);
+            StopAction();
+            return SaveLocalPreferences();
+        }
 
         internal Connection LoadConnection()
         {
@@ -161,21 +234,46 @@ namespace TashanStone
 
         void Drag(FrameworkElement element, Action<int> click)
         {
-            Point down = new Point();
             int clicks = 0;
+            Point pointer = new Point();
             element.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {
-                down = e.GetPosition(Win); clicks = e.ClickCount;
+                clicks = e.ClickCount;
+                dragging = false;
+                pointer = e.GetPosition(Win);
                 element.CaptureMouse(); e.Handled = true;
             };
             element.MouseMove += delegate(object sender, MouseEventArgs e) {
                 if (!element.IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed) return;
-                Vector d = e.GetPosition(Win) - down;
-                if (Math.Abs(d.X) < SystemParameters.MinimumHorizontalDragDistance &&
-                    Math.Abs(d.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-                clicks = 0;
-                element.ReleaseMouseCapture();
-                try { Win.DragMove(); } catch (InvalidOperationException) {}
+                var screen = Forms.Cursor.Position;
+                var source = PresentationSource.FromVisual(Win);
+                if (source == null || source.CompositionTarget == null) return;
+                Point cursor = source.CompositionTarget.TransformFromDevice.Transform(new Point(screen.X,screen.Y));
+                double nextLeft = cursor.X - pointer.X, nextTop = cursor.Y - pointer.Y;
+                if (!dragging) {
+                    if (Math.Abs(nextLeft - Win.Left) < SystemParameters.MinimumHorizontalDragDistance &&
+                        Math.Abs(nextTop - Win.Top) < SystemParameters.MinimumVerticalDragDistance) return;
+                    clicks = 0;
+                    dragging = true;
+                    poke.Stop();
+                    FinishMovement();
+                    if (MotionId("drag") != null) {
+                        ToolTipService.SetIsEnabled(stone,false);
+                        ShowSprite(MotionId("drag"),"pose_sweat");
+                        Text("Badge","抓稳啦～");
+                    }
+                }
+                Win.Left = nextLeft;
+                Win.Top = nextTop;
                 Clamp();
+                e.Handled = true;
+            };
+            element.LostMouseCapture += delegate {
+                if (dragging) {
+                    dragging = false;
+                    clicks = 0;
+                    ToolTipService.SetIsEnabled(stone,true);
+                    StopAction();
+                }
             };
             element.MouseLeftButtonUp += delegate {
                 if (!element.IsMouseCaptured) return;
@@ -187,26 +285,35 @@ namespace TashanStone
 
         void ResetPosition()
         {
+            FinishMovement();
             var area = SystemParameters.WorkArea;
             Win.Left = area.Right - Win.Width - 12;
             Win.Top = area.Bottom - Win.ActualHeight - 12;
             Clamp();
         }
-        void Clamp()
+        Rect WorkArea()
         {
-            if (!Win.IsVisible) return;
             var src = PresentationSource.FromVisual(Win);
-            if (src == null) return;
+            if (src == null || src.CompositionTarget == null) return SystemParameters.WorkArea;
             var screen = Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(Win).Handle);
             var b = screen.WorkingArea;
             var t = src.CompositionTarget.TransformFromDevice;
-            Point left = t.Transform(new Point(b.Left,b.Top)), right = t.Transform(new Point(b.Right,b.Bottom));
-            Win.Left = Math.Max(left.X, Math.Min(right.X - Win.Width, Win.Left));
-            Win.Top = Math.Max(left.Y, Math.Min(right.Y - Win.ActualHeight, Win.Top));
+            return new Rect(t.Transform(new Point(b.Left,b.Top)),t.Transform(new Point(b.Right,b.Bottom)));
+        }
+        void Clamp()
+        {
+            if (!Win.IsVisible) return;
+            Rect area = WorkArea();
+            Win.Left = Math.Max(area.Left, Math.Min(area.Right - Win.Width, Win.Left));
+            Win.Top = Math.Max(area.Top, Math.Min(area.Bottom - Win.ActualHeight, Win.Top));
         }
         void Float()
         {
-            var transform = (TranslateTransform)stone.RenderTransform;
+            var transform = Find<TranslateTransform>("Wiggle");
+            if (motion != null) {
+                transform.BeginAnimation(TranslateTransform.YProperty,null);
+                return;
+            }
             var wave = new DoubleAnimation(1.6,-2.4,TimeSpan.FromSeconds(1.55)) {
                 AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
@@ -216,17 +323,104 @@ namespace TashanStone
         }
         void Play()
         {
-            int i = random.Next(responses.Length);
-            stone.Source = Sprite("pose_" + responses[i]);
-            Text("Badge",phrases[i]);
-            if (SystemParameters.ClientAreaAnimation){
+            poke.Stop();
+            FinishMovement();
+            int choice = random.Next(motion == null ? 4 : responses.Length);
+            string action = responses[choice];
+            ShowSprite(MotionId(action), "pose_" + action);
+            Text("Badge",phrases[choice]);
+            int holdMs = 2000;
+            if (motion != null && SystemParameters.ClientAreaAnimation) {
+                if (action == "roam") { StartRoam(); holdMs = 2200; }
+                else if (Config.motion[action] == "jump") { StartJump(); holdMs = 1100; }
+                else holdMs = (int)motion.Delay.TotalMilliseconds * motion.Frames.Count;
+            } else if (motion == null && SystemParameters.ClientAreaAnimation) {
                 var jump = new DoubleAnimation(0,-8,TimeSpan.FromMilliseconds(170)) {
                     AutoReverse = true, FillBehavior = FillBehavior.Stop,
                     EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
                 };
-                ((TranslateTransform)stone.RenderTransform).BeginAnimation(TranslateTransform.YProperty,jump);
+                Find<TranslateTransform>("Wiggle").BeginAnimation(TranslateTransform.YProperty,jump);
             }
-            poke.Stop(); poke.Start();
+            poke.Interval = TimeSpan.FromMilliseconds(holdMs);
+            poke.Start();
+        }
+        void StopAction()
+        {
+            poke.Stop();
+            FinishMovement();
+            Float();
+            Pose();
+        }
+        void FinishMovement()
+        {
+            if (roaming) {
+                double currentLeft = Win.Left;
+                Win.BeginAnimation(Window.LeftProperty,null);
+                Win.Left = currentLeft;
+                Clamp();
+                roaming = false;
+            }
+            if (jumping) {
+                Find<Grid>("StoneGroup").Height = 114;
+                var wiggle = Find<TranslateTransform>("Wiggle");
+                var squash = Find<ScaleTransform>("Squash");
+                var shadow = Find<ScaleTransform>("ShadowScale");
+                wiggle.BeginAnimation(TranslateTransform.YProperty,null); wiggle.Y = 0;
+                squash.BeginAnimation(ScaleTransform.ScaleXProperty,null); squash.ScaleX = 1;
+                squash.BeginAnimation(ScaleTransform.ScaleYProperty,null); squash.ScaleY = 1;
+                Find<System.Windows.Shapes.Ellipse>("Shadow").BeginAnimation(UIElement.OpacityProperty,null);
+                shadow.BeginAnimation(ScaleTransform.ScaleXProperty,null); shadow.ScaleX = 1;
+                shadow.BeginAnimation(ScaleTransform.ScaleYProperty,null); shadow.ScaleY = 1;
+                jumping = false;
+            }
+        }
+        void StartRoam()
+        {
+            Rect area = WorkArea();
+            double maxStride = Math.Max(0,(area.Width - Win.Width) * 0.42);
+            double stride = Math.Min(230,maxStride);
+            if (stride < 30) return;
+            double current = Win.Left;
+            double minimum = area.Left + 8;
+            double maximum = area.Right - Win.Width - 8;
+            double target = Math.Max(minimum,Math.Min(maximum,current + roamDirection * stride));
+            if (Math.Abs(target - current) < 30) {
+                roamDirection = -roamDirection;
+                target = Math.Max(minimum,Math.Min(maximum,current + roamDirection * stride));
+            }
+            if (Math.Abs(target - current) < 30) return;
+            roaming = true;
+            var walk = new DoubleAnimation(current,target,TimeSpan.FromMilliseconds(2000)) {
+                AccelerationRatio = 0.16, DecelerationRatio = 0.22, FillBehavior = FillBehavior.HoldEnd
+            };
+            Timeline.SetDesiredFrameRate(walk,60);
+            Win.BeginAnimation(Window.LeftProperty,walk,HandoffBehavior.SnapshotAndReplace);
+        }
+        static DoubleAnimationUsingKeyFrames JumpCurve(params double[] values)
+        {
+            int[] times = {0,130,250,540,760,850,925,1040};
+            var curve = new DoubleAnimationUsingKeyFrames();
+            for (int index=0; index<times.Length; index++) {
+                curve.KeyFrames.Add(new EasingDoubleKeyFrame(values[index],
+                    KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(times[index])),
+                    new SineEase { EasingMode = index==3 ? EasingMode.EaseOut : index==4 ? EasingMode.EaseIn : EasingMode.EaseInOut }));
+            }
+            return curve;
+        }
+        void StartJump()
+        {
+            jumping = true;
+            Find<Grid>("StoneGroup").Height = 164;
+            var wiggle = Find<TranslateTransform>("Wiggle");
+            var squash = Find<ScaleTransform>("Squash");
+            var shadow = Find<ScaleTransform>("ShadowScale");
+            wiggle.BeginAnimation(TranslateTransform.YProperty,JumpCurve(0,2,-19,-55,-30,0,-5,0));
+            squash.BeginAnimation(ScaleTransform.ScaleXProperty,JumpCurve(1,1.055,.96,1,1,1.06,.98,1));
+            squash.BeginAnimation(ScaleTransform.ScaleYProperty,JumpCurve(1,.90,1.07,1,.99,.89,1.04,1));
+            var shade = JumpCurve(1,.86,.8,.52,.62,.95,.78,1);
+            shadow.BeginAnimation(ScaleTransform.ScaleXProperty,shade);
+            shadow.BeginAnimation(ScaleTransform.ScaleYProperty,shade);
+            Find<System.Windows.Shapes.Ellipse>("Shadow").BeginAnimation(UIElement.OpacityProperty,JumpCurve(1,1,.85,.28,.62,1,1,1));
         }
 
         static Brush ColorOf(string color) { return (Brush)new BrushConverter().ConvertFromString(color); }
@@ -243,6 +437,7 @@ namespace TashanStone
         void Toggle() { Panel(editing || shopping || Find<Border>("Deck").Visibility != Visibility.Visible, false); }
         internal void Panel(bool open, bool settings, bool store=false)
         {
+            if (poke.IsEnabled) StopAction();
             editing = open && settings;
             shopping = open && store && !editing;
             Find<Border>("Deck").Visibility = open ? Visibility.Visible : Visibility.Collapsed;
@@ -290,12 +485,17 @@ namespace TashanStone
             var auto = Find<CheckBox>("Startup");
             try { if (auto.IsEnabled) Program.AutoStart(auto.IsChecked == true); }
             catch { Text("Footer","无法更改自启动，请检查系统权限。"); return; }
-            Panel(false,false);
-            if (name != originalName || selection != originalSkin)
-                Sync(new Preferences {
+            if (name != originalName || selection != originalSkin) {
+                var patch = new Preferences {
                     name = name == originalName ? null : name,
                     skin = selection == originalSkin ? null : selection
-                });
+                };
+                bool cached = PersistChoice(name,selection);
+                if (!cached) Text("Footer","本机未能保存，请检查用户目录权限。");
+                Sync(patch);
+                if (!cached) return;
+            }
+            Panel(false,false);
         }
 
         static string Amount(long n)
@@ -311,16 +511,44 @@ namespace TashanStone
         }
         void Pose()
         {
-            if (poke.IsEnabled) return;
+            if (poke.IsEnabled || dragging) return;
             var m = snapshot == null ? null : snapshot.member;
             string code = Config.Pose(snapshot, DateTime.UtcNow.Minute);
             string label = m == null ? "未连接" : Config.poses[code];
-            bool fixedSkin = prefs.skin != "auto" && swatches.ContainsKey(prefs.skin ?? "");
-            stone.Source = Sprite(fixedSkin ? "skin_" + prefs.skin : "pose_" + code);
+            Skin skin = SelectedSkin();
+            bool fixedSkin = skin != null && prefs.skin != "auto" && swatches.ContainsKey(prefs.skin ?? "");
+            ShowSprite(MotionId(code), fixedSkin ? "skin_" + prefs.skin : "pose_" + code);
             if (letter != null) {
                 label = "✉ " + snapshot.inbox.unread_count + " 封 · " + letter.Sender;
             }
             Text("Badge", m != null && snapshot.LocalCache ? "本机统计" : label);
+        }
+        void ShowSprite(string motionId, string staticId)
+        {
+            string key = motionId ?? staticId;
+            if (spriteKey == key) return;
+            spriteKey = key;
+            if (motionId == null) motion = null;
+            else if (!motions.TryGetValue(motionId, out motion)) {
+                string action = motionId.Substring(SelectedSkin().pose_prefix.Length);
+                using (Stream stream = Resource(motionId + ".png")) {
+                    motion = SpriteMotion.Load(stream, 240, 320, Config.frame_counts[action], Config.frame_delays[action]);
+                }
+                motions[motionId] = motion;
+                motionOrder.Enqueue(motionId);
+                if (motionOrder.Count > 4) motions.Remove(motionOrder.Dequeue());
+            }
+            motionFrame = motionId != null && motionId.EndsWith("_jump",StringComparison.Ordinal) ? motion.Frames.Count/2-1 : 0;
+            stone.Source = motion == null ? (ImageSource)Sprite(staticId) : motion.Frames[motionFrame];
+            StepMotion();
+            Float();
+        }
+        void StepMotion()
+        {
+            animation.Stop();
+            if (motion == null || spriteKey.EndsWith("_jump",StringComparison.Ordinal) || !Win.IsVisible || !SystemParameters.ClientAreaAnimation) return;
+            animation.Interval = motion.Delay;
+            animation.Start();
         }
         void RenderInbox(Inbox inbox)
         {
@@ -451,8 +679,8 @@ namespace TashanStone
         void Visible(bool show)
         {
             if (Win.IsVisible == show) return;
-            if (show) { Win.Show(); Clamp(); }
-            else { Panel(false,false); Win.Hide(); }
+            if (show) { Win.Show(); Clamp(); StepMotion(); }
+            else { Panel(false,false); Win.Hide(); animation.Stop(); }
             Float();
         }
         void ShowFromMenu(bool show)
@@ -481,7 +709,10 @@ namespace TashanStone
             // Older servers synthesize the legacy name when no preferences exist.
             if (String.IsNullOrEmpty(next.name) || (next.name=="他山之石" && String.IsNullOrEmpty(next.updated_at)))
                 next.name = Config.default_name;
+            if (!IsKnownSkin(next.skin)) next.skin = "auto";
+            bool changed = next.skin != prefs.skin || next.name != prefs.name;
             prefs = next;
+            if (changed) SaveLocalPreferences();
             if (version != cloudVersion && next.visible.HasValue) Visible(next.visible.Value);
             cloudVersion = version;
         }
@@ -598,7 +829,7 @@ namespace TashanStone
         {
             closing = true;
             shopTimer.Stop();
-            timer.Stop(); poke.Stop(); bridge.Dispose();
+            timer.Stop(); poke.Stop(); animation.Stop(); bridge.Dispose();
             if (tray != null) {
                 tray.Visible = false;
                 tray.ContextMenuStrip.Dispose();
