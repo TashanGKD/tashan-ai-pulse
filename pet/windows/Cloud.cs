@@ -16,6 +16,7 @@ namespace TashanStone
     }
     [DataContract] internal sealed class Member
     {
+        [DataMember] public string username;
         [DataMember] public long today_calls;
         [DataMember] public long today_input;
         [DataMember] public long today_output;
@@ -57,6 +58,7 @@ namespace TashanStone
         [DataMember] public string id;
         [DataMember] public string from_name;
         [DataMember] public string from_account_id;
+        [DataMember] public string to_account_id;
         [DataMember] public string from_member_type;
         [DataMember] public string title;
         [DataMember] public string body;

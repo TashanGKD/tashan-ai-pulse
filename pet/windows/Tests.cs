@@ -17,6 +17,46 @@ namespace TashanStone
         {
             if (!ok) throw new Exception(reason);
         }
+        static void CheckCitizens(Pet pet, Snapshot data)
+        {
+            var human=new CitizenMailbox.Contact { account_id="person",kind="human",yu_number="54321" };
+            var agent=new CitizenMailbox.Contact { account_id="ai_5432101",name="助手",kind="agent",yu_number="5432101",
+                owner_type="human",owner_id="person",owner_yu_number="54321" };
+            var team=new CitizenMailbox.Contact { account_id="ai_5432102",name="助手",kind="agent",yu_number="5432102",
+                owner_type="team",owner_id="person",owner_yu_number="54321" };
+            var page=new CitizenMailbox {ok=true,my_account_id="person",my_yu_number="54321",
+                members=new[]{human,team,agent}};
+            Check(page.Owned("person").Single()==agent,"only personal AI");
+            page.my_account_id=agent.account_id;
+            page.my_yu_number=agent.yu_number;
+            page.viewing_as_citizen=new CitizenMailbox.View {owner_type="human",citizen_id=agent.account_id,yu_number=agent.yu_number};
+            page.unread_count=1;
+            page.messages=new[]{new Message {id="msg_check",to_account_id=agent.account_id,body="AI 信箱"}};
+            var inbox=page.Preview("person",agent);
+            pet.ShowCitizen(inbox,null);
+            Check(pet.Find<TextBlock>("CitizenText").Text.Contains("AI 信箱") &&
+                pet.Find<TextBlock>("Letter").Text==data.inbox.latest.body,"independent unread previews");
+            page.messages[0].to_account_id="other";
+            try { page.Preview("person",agent); throw new Exception("wrong mailbox"); } catch (InvalidDataException) {}
+            page.messages=new Message[0];
+            page.unread_count=0;
+            Check(page.Preview("person",agent).latest==null,"empty inbox");
+            agent.owner_id="other";
+            try { page.Preview("person",agent); throw new Exception("owner changed"); } catch (InvalidDataException) {}
+            var url="https://example.feishu.cn/file/ExampleOnly1234";
+            var previous=data.inbox.latest.ref_url;
+            data.inbox.latest.ref_url=url;
+            pet.Render(data,"OK");
+            Check(pet.Find<Button>("DriveFile").Visibility==Visibility.Visible,"file entry");
+            data.inbox.latest.ref_url=previous;
+            pet.Render(data,"OK");
+            Check(pet.Find<Button>("DriveFile").Visibility==Visibility.Collapsed,"no stale file entry");
+            Check(!CitizenMailbox.IsDriveFile(url+"?next=/") && !CitizenMailbox.IsDriveFile(url+"\n") &&
+                !CitizenMailbox.IsDriveFile(url.Replace(".cn/",".cn.example.org/")) &&
+                !CitizenMailbox.IsDriveFile("file:///test") && !CitizenMailbox.IsDriveFile(null),"reject other links");
+            pet.ShowCitizen(null,"");
+        }
+
         static void Preview(Pet pet, string name)
         {
             var scene=pet.Find<StackPanel>("Scene");
@@ -145,6 +185,15 @@ namespace TashanStone
                         registry.plugins.Any(p=>p.id=="digital-employee" && p.Valid()),"live public catalog");
                     Console.WriteLine("Public endpoints OK. Installed={0}, remote={1}, plugins={2}",
                         Catalog.Current,rel.version,registry.plugins.Length);
+                    return 0;
+                }
+                if (args.Length==1 && args[0]=="--citizens-read-only") {
+                    var c=Connection.Load();
+                    var owner=Cloud.Request(c,null).member.username;
+                    var mine=CitizenMailbox.Fetch(c).Owned(owner);
+                    Check(mine.Length>0,"no personal AI");
+                    CitizenMailbox.Fetch(c,mine[0].account_id).Preview(owner,mine[0]);
+                    Console.WriteLine("Read-only personal AI preview OK");
                     return 0;
                 }
                 if (args.Length != 0 && args[0] == "--read-only"){
@@ -277,6 +326,7 @@ namespace TashanStone
                     Check(pet.Find<TextBlock>("Badge").Text.Contains("青松") &&
                           pet.Find<TextBlock>("TeamTotal").Text=="个人模式","teamless online inbox");
                     Preview(pet,"personal");
+                    CheckCitizens(pet,data);
                     Check(pet.Find<Button>("PresenceBtn").Visibility==Visibility.Visible,"presence remains available");
                     CheckStore(pet);
                     data.LocalCache=true;

@@ -98,6 +98,7 @@ namespace TashanStone
             Find<Button>("Settings").Click += delegate { Panel(!editing,true); };
             Find<Button>("Open").Click += delegate { Open(); };
             BindShop();
+            BindCitizens();
             Find<Button>("CopyLetter").Click += delegate {
                 if (letter == null) return;
                 try {
@@ -245,6 +246,7 @@ namespace TashanStone
         {
             editing = open && settings;
             shopping = open && store && !editing;
+            if (!open || editing || shopping) Find<Expander>("CitizenCard").IsExpanded=false;
             Find<Border>("Deck").Visibility = open ? Visibility.Visible : Visibility.Collapsed;
             Find<ScrollViewer>("MonitorScroll").Visibility = editing || shopping ? Visibility.Collapsed : Visibility.Visible;
             if (open && !editing && !shopping) Find<ScrollViewer>("MonitorScroll").ScrollToTop();
@@ -327,6 +329,8 @@ namespace TashanStone
             var next = inbox != null && inbox.unread_count > 0 ? inbox.latest : null;
             bool changed = next != null && (letter == null || next.id != letter.id);
             letter = next;
+            Find<Button>("DriveFile").Visibility = letter!=null && CitizenMailbox.IsDriveFile(letter.ref_url)
+                ? Visibility.Visible : Visibility.Collapsed;
             Find<Border>("InboxCard").Visibility = letter == null ? Visibility.Collapsed : Visibility.Visible;
             Text("Unread",letter == null ? "" : inbox.unread_count + " 封未读");
             Text("Sender",letter == null ? "" : "✉  来自 " + (letter.from_member_type=="agent" ? "AI · " : "") + letter.Sender);
@@ -442,6 +446,7 @@ namespace TashanStone
             RenderTeam(team,m);
             bool online=data!=null && data.Connected;
             RenderInbox(online ? data.inbox : null);
+            SetCitizenOwner(online && connection!=null && connection.Site==Connection.Official ? m.username : null);
             Find<System.Windows.Shapes.Ellipse>("Led").Fill = ColorOf(online ? "#229B72" : "#D59648");
             status = message;
             if (!shopping) Text("Footer",status);
