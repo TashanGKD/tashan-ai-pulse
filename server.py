@@ -1560,7 +1560,82 @@ _SAFE_PLUGIN_EXTS = {
     ".wav": "audio/wav",
     ".svg": "image/svg+xml",
     ".png": "image/png",
+    ".webp": "image/webp",
+    ".zip": "application/zip",
 }
+
+_DESIGN_STORE_CACHE: dict[str, Any] = {"sig": "", "packs": []}
+
+
+def discover_design_packs(store_dir: Path) -> list[dict[str, Any]]:
+    """Read-only scan of design-store/packs/*/pack.json with deterministic SHA-256 and size_bytes."""
+    packs_root = store_dir / "packs"
+    if not packs_root.is_dir():
+        return []
+    sig_parts = []
+    for pdir in sorted(packs_root.iterdir()):
+        mf = pdir / "pack.json"
+        if pdir.is_dir() and mf.is_file():
+            try:
+                st = mf.stat()
+                sig_parts.append(f"{pdir.name}:{int(st.st_mtime_ns)}:{st.st_size}")
+            except OSError:
+                pass
+    sig = "|".join(sig_parts)
+    if sig and _DESIGN_STORE_CACHE.get("sig") == sig:
+        return list(_DESIGN_STORE_CACHE.get("packs") or [])
+
+    found: list[dict[str, Any]] = []
+    valid_cats = {"avatar", "window", "widget", "bundle"}
+    for pdir in sorted(packs_root.iterdir()):
+        if not pdir.is_dir() or pdir.name.startswith("."):
+            continue
+        mf = pdir / "pack.json"
+        if not mf.is_file():
+            continue
+        try:
+            meta = json.loads(mf.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(meta, dict):
+            continue
+        pid = str(meta.get("id") or "").strip()
+        cat = str(meta.get("category") or "").strip().lower()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", pid) or pid != pdir.name or cat not in valid_cats:
+            continue
+        h = hashlib.sha256()
+        total_bytes = 0
+        for f in sorted(pdir.rglob("*")):
+            if f.is_file():
+                data = f.read_bytes()
+                total_bytes += len(data)
+                h.update(f.relative_to(pdir).as_posix().encode("utf-8"))
+                h.update(b"\0")
+                h.update(data)
+        preview = str(meta.get("preview") or "").strip()
+        preview_url = f"design-store/packs/{pid}/{preview}" if (preview and ".." not in preview and (pdir / preview).is_file()) else ""
+        rec: dict[str, Any] = {
+            "id": pid,
+            "category": cat,
+            "name": str(meta.get("name") or pid)[:48],
+            "tagline": str(meta.get("tagline") or "")[:140],
+            "author": str(meta.get("author") or "他山社区")[:48],
+            "version": str(meta.get("version") or "1.0.0")[:24],
+            "min_client_version": str(meta.get("min_client_version") or "0.8.0")[:24],
+            "size_bytes": total_bytes,
+            "sha256": h.hexdigest(),
+            "preview_url": preview_url,
+            "base_url": f"design-store/packs/{pid}",
+        }
+        for spec_key in ("avatar", "window", "widget", "bundle"):
+            if isinstance(meta.get(spec_key), dict):
+                rec[spec_key] = meta[spec_key]
+        found.append(rec)
+    cat_order = {"window": 0, "avatar": 1, "bundle": 2, "widget": 3}
+    found.sort(key=lambda x: (cat_order.get(x["category"], 9), x["id"]))
+    _DESIGN_STORE_CACHE["sig"] = sig
+    _DESIGN_STORE_CACHE["packs"] = found
+    return list(found)
 
 
 def discover_plugins(plugins_dir: Path) -> list[dict[str, Any]]:
@@ -2142,11 +2217,22 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 active_list.sort(key=lambda x: (not x["is_online"], -x["today_tokens"]))
                 m_act_today = (my_acct or {}).get("activity_today") or {}
                 m_pet_prefs = (my_acct or {}).get("pet_prefs") or {"name": DEFAULT_PET_NAME, "skin": "auto", "visible": True}
+                m_appearance = dict(m_pet_prefs.get("appearance") or {})
+                packs_by_id = {p["id"]: p for p in discover_design_packs(APP_DIR / "design-store")}
+                active_packs: dict[str, Any] = {}
+                for slot in ("avatar", "window", "widget_radio"):
+                    pid = str(m_appearance.get(slot) or "").strip()
+                    if pid and pid in packs_by_id:
+                        active_packs[slot] = packs_by_id[pid]
+                # Fallback: if legacy skin matches an avatar pack id
+                if "avatar" not in active_packs and str(m_pet_prefs.get("skin") or "") in packs_by_id:
+                    active_packs["avatar"] = packs_by_id[str(m_pet_prefs["skin"])]
                 m_presence = str((my_acct or {}).get("presence") or "online")
                 inbox_summary = get_inbox_summary(data_dir, my_acct_id)
                 self.send_json(200, {
                     "dashboard_url": os.environ.get("PUBLIC_BASE_URL", "https://preview.tashan.ac.cn/quota").rstrip("/") + "/",
                     "pet_prefs": m_pet_prefs,
+                    "active_packs": active_packs,
                     "inbox": inbox_summary,
                     "member": {
                         "display_name": (my_acct or {}).get("account_name") or "本机",
@@ -2362,6 +2448,45 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     },
                     extra_headers=[("Access-Control-Allow-Origin", "*"), ("Cache-Control", "no-cache")],
                 )
+                return
+            if path == "/api/design-store/catalog":
+                packs = discover_design_packs(APP_DIR / "design-store")
+                my_appearance: dict[str, Any] = {}
+                ident = self.resolve_auth_account()
+                if ident:
+                    profiles = read_json(data_dir / "profiles.json", {"profiles": {}}).get("profiles") or {}
+                    pp = (profiles.get(ident[0]) or {}).get("pet_prefs") or {}
+                    my_appearance = dict(pp.get("appearance") or {})
+                    if not my_appearance.get("avatar") and pp.get("skin"):
+                        my_appearance["avatar"] = str(pp["skin"])
+                    if not my_appearance.get("window"):
+                        my_appearance["window"] = "window_jade_pure"
+                self.send_json(200, {"ok": True, "packs": packs, "appearance": my_appearance})
+                return
+            if path.startswith("/design-store/"):
+                rel = path[len("/design-store/"):]
+                ds_root = (APP_DIR / "design-store").resolve()
+                try:
+                    target = (ds_root / rel).resolve()
+                except Exception:
+                    self.send_json(400, {"error": "invalid_path"})
+                    return
+                if os.path.commonpath([str(ds_root), str(target)]) != str(ds_root) or not target.is_file():
+                    self.send_json(404, {"error": "not_found"})
+                    return
+                ctype = _SAFE_PLUGIN_EXTS.get(target.suffix.lower())
+                if not ctype:
+                    self.send_json(403, {"error": "forbidden_file_type"})
+                    return
+                body = target.read_bytes()
+                self.send_response(200)
+                self.send_common_headers()
+                self.send_header("Content-Type", ctype)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Cache-Control", "public, max-age=3600")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
                 return
             if path == "/api/plugins":
                 ident = self.resolve_auth_account()
@@ -3858,12 +3983,18 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         return
 
                 valid_skins = {"auto", "jade", "amber", "agate", "gold", "lapis", "amethyst"}
+                packs_by_id = {p["id"]: p for p in discover_design_packs(APP_DIR / "design-store")}
+                valid_avatar_packs = {pid for pid, p in packs_by_id.items() if p["category"] == "avatar"}
+                valid_window_packs = {pid for pid, p in packs_by_id.items() if p["category"] == "window"}
+                valid_widget_packs = {pid for pid, p in packs_by_id.items() if p["category"] == "widget"}
+                valid_bundle_packs = {pid for pid, p in packs_by_id.items() if p["category"] == "bundle"}
                 with _STORE_LOCK:
                     pf_file = data_dir / "profiles.json"
                     pf = read_json(pf_file, {"profiles": {}})
                     p_map = pf.setdefault("profiles", {})
                     cur_p = dict(p_map.get(my_acct) or {})
                     prefs = dict(cur_p.get("pet_prefs") or {"name": DEFAULT_PET_NAME, "skin": "auto", "visible": True})
+                    appearance = dict(prefs.get("appearance") or {})
                     if "name" in body:
                         raw_name = body["name"]
                         if not isinstance(raw_name, str) or any(
@@ -3879,8 +4010,46 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         prefs["name"] = nm or DEFAULT_PET_NAME
                     if "skin" in body:
                         sk = str(body.get("skin") or "auto").strip()
-                        if sk in valid_skins:
+                        if sk in valid_skins or sk in valid_avatar_packs:
                             prefs["skin"] = sk
+                            appearance["avatar"] = sk
+                        else:
+                            self.send_json(400, {"error": f"不支持的桌宠形象：{sk}"})
+                            return
+                    if "appearance" in body and isinstance(body.get("appearance"), dict):
+                        ap = body["appearance"]
+                        if ap.get("bundle"):
+                            bid = str(ap["bundle"]).strip()
+                            if bid not in valid_bundle_packs:
+                                self.send_json(400, {"error": f"未知主题套装：{bid}"})
+                                return
+                            b_spec = packs_by_id[bid].get("bundle") or {}
+                            for bk in ("avatar", "window", "widget_radio"):
+                                if b_spec.get(bk):
+                                    appearance[bk] = str(b_spec[bk])
+                            if b_spec.get("avatar"):
+                                prefs["skin"] = str(b_spec["avatar"])
+                        if "avatar" in ap:
+                            av = str(ap.get("avatar") or "auto").strip()
+                            if av not in valid_skins and av not in valid_avatar_packs:
+                                self.send_json(400, {"error": f"未知桌宠形象包：{av}"})
+                                return
+                            appearance["avatar"] = av
+                            prefs["skin"] = av
+                        if "window" in ap:
+                            win = str(ap.get("window") or "window_jade_pure").strip()
+                            if win not in valid_window_packs:
+                                self.send_json(400, {"error": f"未知窗口皮肤：{win}"})
+                                return
+                            appearance["window"] = win
+                        if "widget_radio" in ap:
+                            wr = str(ap.get("widget_radio") or "").strip()
+                            if wr and wr not in valid_widget_packs:
+                                self.send_json(400, {"error": f"未知组件皮肤：{wr}"})
+                                return
+                            appearance["widget_radio"] = wr
+                    if appearance:
+                        prefs["appearance"] = appearance
                     if "visible" in body:
                         prefs["visible"] = bool(body.get("visible"))
                     prefs["updated_at"] = now_iso()
@@ -4076,6 +4245,45 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     },
                     extra_headers=[("Access-Control-Allow-Origin", "*"), ("Cache-Control", "no-cache")],
                 )
+                return
+            if path == "/api/design-store/catalog":
+                packs = discover_design_packs(APP_DIR / "design-store")
+                my_appearance: dict[str, Any] = {}
+                ident = self.resolve_auth_account()
+                if ident:
+                    profiles = read_json(data_dir / "profiles.json", {"profiles": {}}).get("profiles") or {}
+                    pp = (profiles.get(ident[0]) or {}).get("pet_prefs") or {}
+                    my_appearance = dict(pp.get("appearance") or {})
+                    if not my_appearance.get("avatar") and pp.get("skin"):
+                        my_appearance["avatar"] = str(pp["skin"])
+                    if not my_appearance.get("window"):
+                        my_appearance["window"] = "window_jade_pure"
+                self.send_json(200, {"ok": True, "packs": packs, "appearance": my_appearance})
+                return
+            if path.startswith("/design-store/"):
+                rel = path[len("/design-store/"):]
+                ds_root = (APP_DIR / "design-store").resolve()
+                try:
+                    target = (ds_root / rel).resolve()
+                except Exception:
+                    self.send_json(400, {"error": "invalid_path"})
+                    return
+                if os.path.commonpath([str(ds_root), str(target)]) != str(ds_root) or not target.is_file():
+                    self.send_json(404, {"error": "not_found"})
+                    return
+                ctype = _SAFE_PLUGIN_EXTS.get(target.suffix.lower())
+                if not ctype:
+                    self.send_json(403, {"error": "forbidden_file_type"})
+                    return
+                body = target.read_bytes()
+                self.send_response(200)
+                self.send_common_headers()
+                self.send_header("Content-Type", ctype)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Cache-Control", "public, max-age=3600")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
                 return
             if path == "/api/plugins":
                 ident = self.resolve_auth_account()

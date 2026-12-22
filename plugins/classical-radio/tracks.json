@@ -41,7 +41,7 @@
       "composer": "孙宇涵音乐 Agent 共创",
       "scene": "rest",
       "duration_sec": 52,
-      "mood": "温暖克制的无言陪伴，呼应「灵窗传书」的异步温度",
+      "mood": "温暖克制的无言陪伴，呼应「小玉传书」的异步温度",
       "src": "plugins/classical-radio/audio/tashan_wuyan.mp3"
     },
     {
@@ -64,8 +64,8 @@
     },
     {
       "id": "lingchuang-d-major",
-      "title": "《灵窗》D 大调室内乐（3/4 转 4/4 原创总谱）",
-      "composer": "他山灵窗原创总谱 · 钢琴与大提琴",
+      "title": "《他山之石》D 大调室内乐（3/4 转 4/4 原创总谱）",
+      "composer": "他山之石原创总谱 · 钢琴与大提琴",
       "scene": "research",
       "duration_sec": 55,
       "mood": "独奏钢琴留白开篇 → 大提琴复调对话 → 暖弦乐渐弱回归寂静",

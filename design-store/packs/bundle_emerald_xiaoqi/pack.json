@@ -1,0 +1,15 @@
+{
+  "id": "bundle_emerald_xiaoqi",
+  "category": "bundle",
+  "name": "青山小奇 · 主题套装",
+  "tagline": "一键同时应用「青山明月」窗口皮肤、「小奇 · 机器人与青玉」角色包与「暗夜黑胶」组件",
+  "author": "他山社区 × DengQinghui-1",
+  "version": "1.0.0",
+  "preview": "preview.svg",
+  "min_client_version": "0.8.0",
+  "bundle": {
+    "avatar": "xiaoqi_robot_jade",
+    "window": "window_emerald_moon",
+    "widget_radio": "widget_vinyl_dark"
+  }
+}

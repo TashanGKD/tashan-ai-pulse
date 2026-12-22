@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#114641"/>
+      <stop offset="55%" stop-color="#1E6A61"/>
+      <stop offset="100%" stop-color="#2D8B7B"/>
+    </linearGradient>
+    <linearGradient id="m1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#45A894" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#175850" stop-opacity="0.92"/>
+    </linearGradient>
+    <linearGradient id="m2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#76CBB8" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#23766B" stop-opacity="0.88"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="180" rx="18" fill="#F8FBFA"/>
+  <rect x="14" y="14" width="292" height="92" rx="14" fill="url(#bg)"/>
+  <circle cx="222" cy="36" r="9" fill="#F3D69B"/>
+  <polygon points="150,106 212,52 268,106" fill="url(#m1)"/>
+  <polygon points="205,106 254,44 306,106" fill="url(#m2)"/>
+  <polygon points="248,106 286,66 306,106" fill="#5CBAA6" fill-opacity="0.45"/>
+  <text x="30" y="40" fill="#BFE7DF" font-size="11" font-family="system-ui,sans-serif">今日 Token · 新输入 + 输出</text>
+  <text x="30" y="72" fill="#FFFFFF" font-size="27" font-weight="700" font-family="ui-monospace,monospace">3.83M</text>
+  <text x="30" y="92" fill="#BFE7DF" font-size="11" font-family="system-ui,sans-serif">735 次调用</text>
+  <rect x="14" y="118" width="292" height="46" rx="11" fill="#EFF6F5"/>
+  <circle cx="30" cy="134" r="4" fill="#1E7F7D"/>
+  <text x="40" y="138" fill="#234846" font-size="11" font-family="system-ui,sans-serif">人交互 2h37m · 116 轮</text>
+  <circle cx="30" cy="152" r="4" fill="#E39A3B"/>
+  <text x="40" y="156" fill="#234846" font-size="11" font-family="system-ui,sans-serif">AI 执行 3h37m · 自主 1h</text>
+</svg>

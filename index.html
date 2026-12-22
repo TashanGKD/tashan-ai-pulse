@@ -2125,6 +2125,27 @@
               </div>
 
               <div class="dash-col">
+                <section class="card" id="designStoreCard">
+                  <div class="card-hd" style="flex-wrap:wrap; gap:8px;">
+                    <div>
+                      <h2 class="card-title" style="display:flex; align-items:center; gap:7px;">
+                        <span>小玉设计商店</span>
+                        <span class="pill t1" style="font-size:10.5px;">云端按需缓存 · 轻量本体</span>
+                      </h2>
+                      <div style="font-size:12px; color:var(--ink-3); margin-top:3px;">换桌宠形象、窗口皮肤与组件外观，跨设备同步热切换，不增加安装包体积。</div>
+                    </div>
+                    <div id="designStoreTabs" style="display:flex; gap:5px; flex-wrap:wrap;">
+                      <button type="button" class="chip-btn active" data-ds-cat="all" style="height:26px; padding:0 9px; font-size:11.5px;">全部</button>
+                      <button type="button" class="chip-btn" data-ds-cat="window" style="height:26px; padding:0 9px; font-size:11.5px;">窗口皮肤</button>
+                      <button type="button" class="chip-btn" data-ds-cat="avatar" style="height:26px; padding:0 9px; font-size:11.5px;">桌宠形象</button>
+                      <button type="button" class="chip-btn" data-ds-cat="bundle" style="height:26px; padding:0 9px; font-size:11.5px;">整套主题</button>
+                      <button type="button" class="chip-btn" data-ds-cat="widget" style="height:26px; padding:0 9px; font-size:11.5px;">组件外观</button>
+                    </div>
+                  </div>
+                  <div id="designStoreFeedback" role="status" style="font-size:11.5px; color:var(--t1-primary-deep); min-height:0; margin-bottom:6px;"></div>
+                  <div id="designStoreGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px;"></div>
+                </section>
+
                 <section class="card" id="pluginsCard">
                   <div class="card-hd" style="flex-wrap:wrap; gap:8px;">
                     <div>
@@ -3807,7 +3828,107 @@
       slot.replaceChildren(frame);
     }
 
+    let designStoreState = { cat: "all", packs: [], appearance: {}, bound: false };
+
+    function fmtPackBytes(n) {
+      if (!n || n < 1024) return `${n || 0} B`;
+      if (n < 1048576) return `${(n / 1024).toFixed(0)} KB`;
+      return `${(n / 1048576).toFixed(2)} MB`;
+    }
+
+    function renderDesignStore() {
+      const grid = $("designStoreGrid");
+      if (!grid) return;
+      const catNames = { window: "窗口皮肤", avatar: "桌宠形象", bundle: "整套主题", widget: "组件外观" };
+      const ap = designStoreState.appearance || {};
+      const items = (designStoreState.packs || []).filter(p => designStoreState.cat === "all" || p.category === designStoreState.cat);
+      if (!items.length) {
+        grid.innerHTML = `<div style="font-size:12px; color:var(--ink-3); padding:8px 0;">该分类暂无上架资产。</div>`;
+        return;
+      }
+      grid.innerHTML = items.map(p => {
+        const isActive = (p.category === "window" && ap.window === p.id)
+          || (p.category === "avatar" && ap.avatar === p.id)
+          || (p.category === "widget" && ap.widget_radio === p.id)
+          || (p.category === "bundle" && p.bundle && ap.avatar === p.bundle.avatar && ap.window === p.bundle.window);
+        const prevHtml = p.preview_url
+          ? `<div style="height:104px; border-radius:9px; overflow:hidden; background:var(--surface-muted); border:1px solid var(--border); display:flex; align-items:center; justify-content:center; margin-bottom:8px;">
+               <img src="${esc(p.preview_url)}" alt="${esc(p.name)}" style="max-width:100%; max-height:100%; object-fit:contain; display:block;" loading="lazy" />
+             </div>`
+          : "";
+        return `<div style="padding:10px; border:1px solid ${isActive ? "var(--t1-primary)" : "var(--border)"}; border-radius:12px; background:${isActive ? "rgba(30,127,125,0.05)" : "#fff"}; display:flex; flex-direction:column; justify-content:space-between; gap:6px;">
+          <div>
+            ${prevHtml}
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+              <strong style="font-size:13px; color:var(--ink-1); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(p.name)}</strong>
+              <span style="font-size:10px; padding:1px 6px; border-radius:999px; background:rgba(30,127,125,0.1); color:var(--t1-primary-deep); flex-shrink:0;">${esc(catNames[p.category] || p.category)}</span>
+            </div>
+            <div style="font-size:11.5px; color:var(--ink-2); margin-top:4px; line-height:1.45;">${esc(p.tagline)}</div>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:4px; padding-top:6px; border-top:1px solid rgba(15,23,42,0.06);">
+            <span class="mono" style="font-size:10.5px; color:var(--ink-3);">${esc(p.author)} · ${fmtPackBytes(p.size_bytes)}</span>
+            <button type="button" class="chip-btn" data-ds-apply="${esc(p.id)}" data-ds-cat="${esc(p.category)}" style="height:25px; padding:0 10px; font-size:11.5px; ${isActive ? "border-color:var(--t1-primary); background:var(--t1-primary); color:#fff;" : "border-color:var(--t1-primary); color:var(--t1-primary-deep);"}">${isActive ? "已应用 ✓" : "应用"}</button>
+          </div>
+        </div>`;
+      }).join("");
+      grid.querySelectorAll("[data-ds-apply]").forEach(btn => {
+        btn.onclick = async () => {
+          const pid = btn.dataset.dsApply;
+          const cat = btn.dataset.dsCat;
+          const apPayload = cat === "bundle" ? { bundle: pid }
+            : (cat === "window" ? { window: pid }
+            : (cat === "widget" ? { widget_radio: pid } : { avatar: pid }));
+          btn.disabled = true;
+          try {
+            const r = await fetch("api/my/pet-prefs", {
+              method: "POST", credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ appearance: apPayload }),
+            });
+            const d = await r.json().catch(() => ({}));
+            const fb = $("designStoreFeedback");
+            if (!r.ok) {
+              if (fb) { fb.style.color = "#B45309"; fb.textContent = d.error || "应用失败"; }
+            } else {
+              designStoreState.appearance = (d.pet_prefs && d.pet_prefs.appearance) || designStoreState.appearance;
+              renderDesignStore();
+              if (fb) { fb.style.color = "var(--t1-primary-deep)"; fb.textContent = "✓ 已同步至云端并通知本机桌宠热切换"; }
+              fetch("http://127.0.0.1:18799/sync", { credentials: "omit", redirect: "error" }).catch(() => {});
+            }
+          } finally {
+            btn.disabled = false;
+          }
+        };
+      });
+    }
+
+    async function loadDesignStore(showCard) {
+      const card = $("designStoreCard");
+      if (!card) return;
+      if (!showCard) { card.classList.add("hidden"); return; }
+      card.classList.remove("hidden");
+      if (!designStoreState.bound && $("designStoreTabs")) {
+        designStoreState.bound = true;
+        $("designStoreTabs").querySelectorAll("[data-ds-cat]").forEach(btn => {
+          btn.onclick = () => {
+            designStoreState.cat = btn.dataset.dsCat;
+            $("designStoreTabs").querySelectorAll("[data-ds-cat]").forEach(b => b.classList.toggle("active", b === btn));
+            renderDesignStore();
+          };
+        });
+      }
+      try {
+        const r = await fetch("api/design-store/catalog", { credentials: "same-origin" });
+        if (!r.ok) return;
+        const d = await r.json();
+        designStoreState.packs = d.packs || [];
+        designStoreState.appearance = d.appearance || {};
+        renderDesignStore();
+      } catch {}
+    }
+
     async function loadPlugins(showCard) {
+      loadDesignStore(showCard);
       const card = $("pluginsCard");
       const account = state.user && (state.user.account_id || state.user.username);
       if (!showCard) showEmployeeWidget(false);

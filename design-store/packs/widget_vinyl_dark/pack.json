@@ -1,0 +1,18 @@
+{
+  "id": "widget_vinyl_dark",
+  "category": "widget",
+  "name": "暗夜黑胶唱机",
+  "tagline": "黑曜石磨砂盘面配暖琥珀唱标，古典专注曲库组件专属外观",
+  "author": "他山社区",
+  "version": "1.0.0",
+  "preview": "preview.svg",
+  "min_client_version": "0.8.0",
+  "widget": {
+    "target": "classical-radio",
+    "tokens": {
+      "--radio-bg": "#18181B",
+      "--radio-fg": "#FAFAFA",
+      "--radio-accent": "#D97706"
+    }
+  }
+}

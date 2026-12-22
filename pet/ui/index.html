@@ -39,17 +39,44 @@
   .mini-panel {
     width: 294px;
     max-height: 296px;
-    background: rgba(255, 255, 255, 0.96);
+    background: var(--pet-panel-bg, rgba(255, 255, 255, 0.96));
     -webkit-backdrop-filter: blur(22px) saturate(160%);
     backdrop-filter: blur(22px) saturate(160%);
-    border: 1px solid rgba(79, 168, 170, 0.28);
+    border: 1px solid var(--pet-panel-border, rgba(79, 168, 170, 0.28));
     border-radius: 18px;
     box-shadow: 0 14px 34px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06);
     padding: 12px 13px;
     display: none;
     flex-direction: column;
     gap: 9px;
+    color: var(--pet-ink-1, var(--ink));
     animation: popUp 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .mp-emerald-hero {
+    border-radius: 13px;
+    padding: 11px 13px;
+    background: var(--pet-hero-bg, linear-gradient(135deg, #114641 0%, #1E6A61 58%, #2D8B7B 100%));
+    color: var(--pet-hero-fg, #fff);
+    position: relative;
+    overflow: hidden;
+  }
+  .mp-emerald-hero svg.hero-peaks {
+    position: absolute; right: 0; bottom: 0; width: 155px; height: 84px; pointer-events: none; opacity: 0.9;
+  }
+  .mp-hero-lbl { font-size: 10px; color: var(--pet-hero-sub, rgba(218,244,238,0.88)); }
+  .mp-hero-val { font-size: 23px; font-weight: 700; line-height: 1.15; margin-top: 2px; position: relative; z-index: 1; }
+  .mp-hero-sub { font-size: 10.5px; color: var(--pet-hero-sub, rgba(218,244,238,0.88)); margin-top: 2px; position: relative; z-index: 1; }
+  .mp-emerald-tri { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 7px; }
+  .mp-tri-lbl { font-size: 9.5px; color: var(--pet-ink-3, var(--muted)); }
+  .mp-tri-val { font-size: 12.5px; font-weight: 700; color: var(--pet-ink-1, var(--ink)); margin-top: 1px; }
+  .mp-emerald-pill {
+    margin-top: 7px; border-radius: 10px; padding: 7px 9px;
+    background: var(--pet-pill-bg, #EFF6F5); font-size: 10.5px;
+    color: var(--pet-ink-2, var(--muted)); display: flex; flex-direction: column; gap: 3px;
+  }
+  .pet-cloud-sprite {
+    width: 104px; height: 104px; background-repeat: no-repeat; background-size: auto 104px;
+    pointer-events: none; display: none;
   }
   .mini-panel.open { display: flex; }
   #monitorBody { overflow-y: auto; min-height: 0; }
@@ -458,7 +485,29 @@
         </div>
       </div>
 
-      <div class="mp-grid">
+      <div id="mpEmeraldWrap" class="hidden">
+        <div class="mp-emerald-hero">
+          <svg class="hero-peaks" viewBox="0 0 160 88" fill="none">
+            <circle cx="96" cy="20" r="8" fill="#F3D69B"/>
+            <polygon points="18,88 76,34 128,88" fill="#45A894" fill-opacity="0.58"/>
+            <polygon points="72,88 118,24 160,88" fill="#76CBB8" fill-opacity="0.46"/>
+          </svg>
+          <div class="mp-hero-lbl">今日 Token · 新输入 + 输出</div>
+          <div class="mp-hero-val mono" id="mpHeroToday">--</div>
+          <div class="mp-hero-sub mono" id="mpHeroCalls">-- 次调用</div>
+        </div>
+        <div class="mp-emerald-tri">
+          <div><div class="mp-tri-lbl">新输入</div><div class="mp-tri-val mono" id="mpHeroIn">--</div></div>
+          <div><div class="mp-tri-lbl">输出</div><div class="mp-tri-val mono" id="mpHeroOut">--</div></div>
+          <div><div class="mp-tri-lbl">缓存读取</div><div class="mp-tri-val mono" id="mpHeroCache">--</div></div>
+        </div>
+        <div class="mp-emerald-pill">
+          <div style="display:flex; justify-content:space-between;"><span>● 人交互</span><strong class="mono" id="mpHeroHuman">--</strong></div>
+          <div style="display:flex; justify-content:space-between;"><span>● AI 执行</span><strong class="mono" id="mpHeroAi">--</strong></div>
+        </div>
+      </div>
+
+      <div class="mp-grid" id="mpClassicGrid">
         <div class="mp-stat">
           <div class="mp-stat-lbl">我今日协作量</div>
           <div class="mp-stat-val mono" id="mpMyToday">--</div>
@@ -554,6 +603,7 @@
   <!-- Animated Pet Character -->
   <div class="pet-wrap" id="petWrap" title="拖动移动 · 单击互动 · 右键设置/隐藏">
     <img class="pet-img" id="petImg" src="../assets/sprites/pose_working.png" alt="小玉" />
+    <div id="petCloudSprite" class="pet-cloud-sprite" aria-label="小玉云端形象"></div>
   </div>
 
   <!-- Bottom 4-Button Capsule -->
@@ -892,6 +942,73 @@ function applyVisualState() {
   });
 })();
 
+let cloudSpriteTimer = null;
+let activeCloudAvatarKey = "";
+
+function applyDesignPacks(d) {
+  const packs = (d && d.active_packs) || {};
+  const dashBase = ((d && d.dashboard_url) || "https://preview.tashan.ac.cn/quota/").replace(/\/+$/, "") + "/";
+
+  const winPack = packs.window && packs.window.window;
+  const rootStyle = document.documentElement.style;
+  const tokenKeys = ["--pet-panel-bg","--pet-panel-border","--pet-hero-bg","--pet-hero-fg","--pet-hero-sub","--pet-accent","--pet-pill-bg","--pet-ink-1","--pet-ink-2","--pet-ink-3"];
+  for (const k of tokenKeys) rootStyle.removeProperty(k);
+  const useEmerald = Boolean(winPack && winPack.layout === "emerald_hero");
+  if (winPack && winPack.tokens) {
+    for (const [k, v] of Object.entries(winPack.tokens)) {
+      if (k.startsWith("--pet-")) rootStyle.setProperty(k, String(v));
+    }
+  }
+  const emWrap = document.getElementById("mpEmeraldWrap");
+  const clGrid = document.getElementById("mpClassicGrid");
+  if (emWrap) emWrap.classList.toggle("hidden", !useEmerald);
+  if (clGrid) clGrid.classList.toggle("hidden", useEmerald);
+  if (useEmerald && d && d.member) {
+    const m = d.member;
+    const fmtT = v => v >= 1e6 ? (v/1e6).toFixed(2)+"M" : (v >= 1e3 ? (v/1e3).toFixed(1)+"K" : String(v||0));
+    const fmtM = m => m >= 60 ? `${Math.floor(m/60)} 小时 ${m%60} 分` : `${m||0} 分钟`;
+    const tot = (m.today_input || 0) + (m.today_output || 0);
+    document.getElementById("mpHeroToday").textContent = fmtT(tot);
+    document.getElementById("mpHeroCalls").textContent = `${m.today_calls || 0} 次调用`;
+    document.getElementById("mpHeroIn").textContent = fmtT(m.today_input || 0);
+    document.getElementById("mpHeroOut").textContent = fmtT(m.today_output || 0);
+    document.getElementById("mpHeroCache").textContent = fmtT(m.today_cache || 0);
+    document.getElementById("mpHeroHuman").textContent = `${fmtM(m.today_human_min)} · ${m.today_human_turns || 0} 轮`;
+    document.getElementById("mpHeroAi").textContent = `${fmtM(m.today_ai_min)} · 自主 ${fmtM(m.today_ai_only_min)}`;
+  }
+
+  const avPack = packs.avatar;
+  const petImg = document.getElementById("petImg");
+  const spEl = document.getElementById("petCloudSprite");
+  if (avPack && avPack.avatar && avPack.avatar.type === "spritesheet" && spEl && petImg) {
+    const poses = avPack.avatar.poses || {};
+    const poseName = poses.idle ? "idle" : Object.keys(poses)[0];
+    const pcfg = poses[poseName];
+    const key = `${avPack.id}:${avPack.version}:${poseName}`;
+    if (pcfg && key !== activeCloudAvatarKey) {
+      activeCloudAvatarKey = key;
+      if (cloudSpriteTimer) { clearInterval(cloudSpriteTimer); cloudSpriteTimer = null; }
+      const url = dashBase + avPack.base_url + "/" + pcfg.file;
+      const frames = Math.max(1, Number(pcfg.frames) || 1);
+      const fps = Math.max(1, Math.min(20, Number(pcfg.fps) || 6));
+      spEl.style.backgroundImage = `url("${url}")`;
+      spEl.style.backgroundSize = `${frames * 104}px 104px`;
+      let idx = 0;
+      cloudSpriteTimer = setInterval(() => {
+        idx = (idx + 1) % frames;
+        spEl.style.backgroundPosition = `${-idx * 104}px 0px`;
+      }, Math.round(1000 / fps));
+    }
+    petImg.style.display = "none";
+    spEl.style.display = "block";
+  } else if (spEl && petImg) {
+    if (cloudSpriteTimer) { clearInterval(cloudSpriteTimer); cloudSpriteTimer = null; }
+    activeCloudAvatarKey = "";
+    spEl.style.display = "none";
+    petImg.style.display = "";
+  }
+}
+
 window.onPetData = function(data) {
   lastData = data;
   const p = data && data.pet_prefs;
@@ -910,6 +1027,7 @@ window.onPetData = function(data) {
     }
   }
   applyVisualState();
+  applyDesignPacks(data);
 };
 
 // Right-click Context Menu

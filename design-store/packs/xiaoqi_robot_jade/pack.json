@@ -1,0 +1,74 @@
+{
+  "id": "xiaoqi_robot_jade",
+  "category": "avatar",
+  "name": "小奇 · 机器人与青玉",
+  "tagline": "同时搭配小机器人与青玉摆件的完整款动态小奇",
+  "author": "DengQinghui-1",
+  "version": "1.0.0",
+  "preview": "preview.webp",
+  "min_client_version": "0.8.0",
+  "avatar": {
+    "type": "spritesheet",
+    "frame_width": 320,
+    "frame_height": 320,
+    "default_pose": "idle",
+    "poses": {
+      "idle": {
+        "file": "idle.webp",
+        "frames": 6,
+        "fps": 6,
+        "width": 1920,
+        "height": 320
+      },
+      "walk": {
+        "file": "walk.webp",
+        "frames": 6,
+        "fps": 8,
+        "width": 1920,
+        "height": 320
+      },
+      "jump": {
+        "file": "jump.webp",
+        "frames": 9,
+        "fps": 10,
+        "width": 2880,
+        "height": 320
+      },
+      "wave": {
+        "file": "wave.webp",
+        "frames": 6,
+        "fps": 8,
+        "width": 1920,
+        "height": 320
+      },
+      "sit": {
+        "file": "sit.webp",
+        "frames": 6,
+        "fps": 5,
+        "width": 1920,
+        "height": 320
+      },
+      "sleep": {
+        "file": "sleep.webp",
+        "frames": 6,
+        "fps": 4,
+        "width": 1920,
+        "height": 320
+      },
+      "shock": {
+        "file": "shock.webp",
+        "frames": 6,
+        "fps": 10,
+        "width": 1920,
+        "height": 320
+      },
+      "yawn": {
+        "file": "yawn.webp",
+        "frames": 6,
+        "fps": 5,
+        "width": 1920,
+        "height": 320
+      }
+    }
+  }
+}

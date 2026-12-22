@@ -1,0 +1,25 @@
+{
+  "id": "window_emerald_moon",
+  "category": "window",
+  "name": "青山明月",
+  "tagline": "深翠几何山峦与暖月 Hero 卡片，三列净指标与人机时长胶囊",
+  "author": "他山社区",
+  "version": "1.0.0",
+  "preview": "preview.svg",
+  "min_client_version": "0.8.0",
+  "window": {
+    "layout": "emerald_hero",
+    "tokens": {
+      "--pet-panel-bg": "rgba(252, 254, 253, 0.97)",
+      "--pet-panel-border": "rgba(30, 127, 125, 0.22)",
+      "--pet-hero-bg": "linear-gradient(135deg, #114641 0%, #1E6A61 58%, #2D8B7B 100%)",
+      "--pet-hero-fg": "#FFFFFF",
+      "--pet-hero-sub": "rgba(218, 244, 238, 0.88)",
+      "--pet-accent": "#1E7F7D",
+      "--pet-pill-bg": "#EFF6F5",
+      "--pet-ink-1": "#0F2928",
+      "--pet-ink-2": "#486564",
+      "--pet-ink-3": "#7B9593"
+    }
+  }
+}

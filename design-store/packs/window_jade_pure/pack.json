@@ -1,0 +1,25 @@
+{
+  "id": "window_jade_pure",
+  "category": "window",
+  "name": "浅玉极简",
+  "tagline": "经典透亮浅玉双卡面板，克制清爽的默认外观",
+  "author": "他山社区",
+  "version": "1.0.0",
+  "preview": "preview.svg",
+  "min_client_version": "0.8.0",
+  "window": {
+    "layout": "classic_cards",
+    "tokens": {
+      "--pet-panel-bg": "rgba(255, 255, 255, 0.96)",
+      "--pet-panel-border": "rgba(15, 23, 42, 0.10)",
+      "--pet-hero-bg": "#F4F9F8",
+      "--pet-hero-fg": "#1E7F7D",
+      "--pet-hero-sub": "#64748B",
+      "--pet-accent": "#1E7F7D",
+      "--pet-pill-bg": "#F4F8F8",
+      "--pet-ink-1": "#0F172A",
+      "--pet-ink-2": "#475569",
+      "--pet-ink-3": "#94A3B8"
+    }
+  }
+}

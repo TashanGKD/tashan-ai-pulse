@@ -1,0 +1,25 @@
+{
+  "id": "window_midnight_vinyl",
+  "category": "window",
+  "name": "暗夜星河",
+  "tagline": "深邃靛蓝夜空与暖金星点，适合深夜科研与编码专注",
+  "author": "他山社区",
+  "version": "1.0.0",
+  "preview": "preview.svg",
+  "min_client_version": "0.8.0",
+  "window": {
+    "layout": "emerald_hero",
+    "tokens": {
+      "--pet-panel-bg": "rgba(15, 23, 42, 0.95)",
+      "--pet-panel-border": "rgba(148, 163, 184, 0.22)",
+      "--pet-hero-bg": "linear-gradient(135deg, #1E1B4B 0%, #312E81 60%, #4338CA 100%)",
+      "--pet-hero-fg": "#F8FAFC",
+      "--pet-hero-sub": "rgba(224, 231, 255, 0.84)",
+      "--pet-accent": "#818CF8",
+      "--pet-pill-bg": "rgba(255, 255, 255, 0.08)",
+      "--pet-ink-1": "#F8FAFC",
+      "--pet-ink-2": "#CBD5E1",
+      "--pet-ink-3": "#94A3B8"
+    }
+  }
+}

@@ -62,6 +62,6 @@ jobs:
             gh release upload $tag "pet\windows\bin\TashanPet.exe" "pet\windows\bin\SHA256SUMS.txt" --clobber
           } else {
             gh release create $tag "pet\windows\bin\TashanPet.exe" "pet\windows\bin\SHA256SUMS.txt" `
-              --title "他山灵窗 $tag（含 Windows 版小玉）" `
+              --title "他山之石 $tag（含 Windows 版小玉）" `
               --generate-notes
           }

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <defs>
+    <linearGradient id="bbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#114641"/>
+      <stop offset="100%" stop-color="#2D8B7B"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="180" rx="18" fill="url(#bbg)"/>
+  <circle cx="246" cy="44" r="14" fill="#F3D69B"/>
+  <polygon points="120,180 206,86 286,180" fill="#45A894" fill-opacity="0.55"/>
+  <polygon points="196,180 264,74 320,180" fill="#76CBB8" fill-opacity="0.45"/>
+  <text x="26" y="54" fill="#FFFFFF" font-size="20" font-weight="700" font-family="system-ui,sans-serif">青山小奇 · 整套主题</text>
+  <text x="26" y="80" fill="#D5F3EC" font-size="12" font-family="system-ui,sans-serif">一键装配：青山明月窗口 + 小奇动态形象 + 暗夜黑胶</text>
+  <rect x="26" y="106" width="108" height="26" rx="13" fill="rgba(255,255,255,0.18)"/>
+  <text x="80" y="123" text-anchor="middle" fill="#FFFFFF" font-size="11" font-family="system-ui,sans-serif">零重复存图 · 秒切</text>
+</svg>

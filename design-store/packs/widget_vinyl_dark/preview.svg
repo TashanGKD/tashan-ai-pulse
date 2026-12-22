@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <rect width="320" height="180" rx="18" fill="#18181B"/>
+  <circle cx="105" cy="90" r="56" fill="#09090B" stroke="#27272A" stroke-width="3"/>
+  <circle cx="105" cy="90" r="38" fill="none" stroke="#3F3F46" stroke-width="1"/>
+  <circle cx="105" cy="90" r="18" fill="#D97706"/>
+  <circle cx="105" cy="90" r="4" fill="#18181B"/>
+  <text x="182" y="78" fill="#FAFAFA" font-size="14" font-weight="600" font-family="system-ui,sans-serif">暗夜黑胶</text>
+  <text x="182" y="100" fill="#A1A1AA" font-size="11" font-family="system-ui,sans-serif">古典专注唱机皮肤</text>
+  <rect x="182" y="114" width="82" height="22" rx="11" fill="#D97706"/>
+  <text x="223" y="129" text-anchor="middle" fill="#FFF" font-size="10.5" font-family="system-ui,sans-serif">▶ 播放中</text>
+</svg>
