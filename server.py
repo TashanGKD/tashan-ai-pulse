@@ -2438,7 +2438,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     {
                         "ok": True,
                         "version": pet_ver,
-                        "notes": "他山之石 v3.2（桌宠：小玉）：玉石毛玻璃视觉、左右独立双滑轨、插件免重启热同步与 Restart to Update 一键更新。",
+                        "notes": "他山之石（小玉）v3.1.0：小玉设计商店云端按需换肤（《青山明月》窗口皮肤与小奇 WebP 角色包）、个人收件箱、插件微窗与校验一键更新。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
                         "plugins": [{"id": p["id"], "name": p["name"], "version": p["version"]} for p in plist],
@@ -2924,7 +2924,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 if not is_ext_connect and ((origin is not None and origin.lower() not in origins) or (
                     self.headers.get("Sec-Fetch-Site", "same-origin") not in {"same-origin", "none"}
                 )):
-                    self.send_json(403, {"error": "请从灵窗本站操作"})
+                    self.send_json(403, {"error": "请从他山之石本站操作"})
                     return
                 if not isinstance(body, dict):
                     self.send_json(400, {"error": "请提交 JSON 对象"})
@@ -4235,7 +4235,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     {
                         "ok": True,
                         "version": pet_ver,
-                        "notes": "他山之石 v3.2（桌宠：小玉）：玉石毛玻璃视觉、左右独立双滑轨、插件免重启热同步与 Restart to Update 一键更新。",
+                        "notes": "他山之石（小玉）v3.1.0：小玉设计商店云端按需换肤（《青山明月》窗口皮肤与小奇 WebP 角色包）、个人收件箱、插件微窗与校验一键更新。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
                         "plugins": [{"id": p["id"], "name": p["name"], "version": p["version"]} for p in plist],
@@ -4351,7 +4351,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     self.send_json(400, {"error": "ref_url 仅支持 http/https 链接"})
                     return
                 if level == "L2" and not approved:
-                    self.send_json(400, {"error": "L2 正式灵窗传书须经人类审核确认（approved_by_human=true）；低风险轻消息请标明 level=L1"})
+                    self.send_json(400, {"error": "L2 正式小玉传书须经人类审核确认（approved_by_human=true）；低风险轻消息请标明 level=L1"})
                     return
 
                 members = list_known_members(data_dir)
