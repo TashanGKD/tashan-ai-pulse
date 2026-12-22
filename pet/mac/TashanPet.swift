@@ -169,11 +169,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     }
 
     func injectLocalPluginData() {
-        let repoRoot = resolvePetDir().deletingLastPathComponent()
-        let verPath = repoRoot.appendingPathComponent("pet/VERSION")
-        let petVer = ((try? String(contentsOf: verPath, encoding: .utf8)) ?? "3.1.0")
+        let petDir = resolvePetDir()
+        let repoRoot = petDir.deletingLastPathComponent()
+        let directVer = petDir.appendingPathComponent("VERSION")
+        let repoVer = repoRoot.appendingPathComponent("pet/VERSION")
+        let verPath = FileManager.default.fileExists(atPath: directVer.path) ? directVer : repoVer
+        let petVer = ((try? String(contentsOf: verPath, encoding: .utf8)) ?? "3.1.1")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let safeVer = petVer.isEmpty ? "3.1.0" : petVer
+        let safeVer = petVer.isEmpty ? "3.1.1" : petVer
         let safeBase = discoverCredentials().baseUrl.replacingOccurrences(of: "\"", with: "")
         webView.evaluateJavaScript(
             "window.__PET_VERSION__ = \"\(safeVer)\"; window.__SERVER_BASE__ = \"\(safeBase)\";",
@@ -277,27 +280,86 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         }
     }
 
+    func resolveAppBundlePath() -> String? {
+        if Bundle.main.bundlePath.hasSuffix(".app") {
+            return Bundle.main.bundlePath
+        }
+        var cur = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        for _ in 0..<6 {
+            if cur.path.hasSuffix(".app") { return cur.path }
+            let next = cur.deletingLastPathComponent()
+            if next.path == cur.path { break }
+            cur = next
+        }
+        return nil
+    }
+
     func triggerSelfUpdateAndRestart() {
-        let repoRoot = resolvePetDir().deletingLastPathComponent().path
-        let runScript = resolvePetDir().appendingPathComponent("run_mac.sh").path
-        guard FileManager.default.fileExists(atPath: runScript) else {
-            if let u = URL(string: "https://github.com/TashanGKD/tashan-ai-pulse/releases/latest") {
-                NSWorkspace.shared.open(u)
+        let petDir = resolvePetDir()
+        let repoRoot = petDir.deletingLastPathComponent().path
+        let runScript = petDir.appendingPathComponent("run_mac.sh").path
+        let isGitCheckout = FileManager.default.fileExists(atPath: repoRoot + "/.git")
+            && FileManager.default.fileExists(atPath: runScript)
+        if isGitCheckout {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/bin/bash")
+            proc.arguments = [
+                "-lc",
+                "sleep 0.6; git -C \"$1\" pull --ff-only origin main >/tmp/tashan-pet-update.log 2>&1 || true; bash \"$2\" >>/tmp/tashan-pet-update.log 2>&1 &",
+                "_",
+                repoRoot,
+                runScript
+            ]
+            try? proc.run()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                NSApp.terminate(nil)
             }
             return
         }
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/bin/bash")
-        proc.arguments = [
-            "-lc",
-            "sleep 0.6; git -C \"$1\" pull --ff-only origin main >/tmp/tashan-pet-update.log 2>&1 || true; bash \"$2\" >>/tmp/tashan-pet-update.log 2>&1 &",
-            "_",
-            repoRoot,
-            runScript
-        ]
-        try? proc.run()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            NSApp.terminate(nil)
+        if let appPath = resolveAppBundlePath() {
+            let dmgUrl = discoverCredentials().baseUrl + "/downloads/TashanStone-macOS-arm64.dmg"
+            let fallbackUrl = "https://github.com/TashanGKD/tashan-ai-pulse/releases/latest/download/TashanStone-macOS-arm64.dmg"
+            let script = """
+            set -e
+            exec >/tmp/tashan-pet-update.log 2>&1
+            sleep 0.8
+            APP_PATH="$1"
+            DMG_URL="$2"
+            FALLBACK_URL="$3"
+            TMP_DMG="/tmp/tashan-update-$$.dmg"
+            MNT_DIR="/tmp/tashan-update-mnt-$$"
+            cleanup() { hdiutil detach "$MNT_DIR" -quiet 2>/dev/null || true; rm -rf "$MNT_DIR" "$TMP_DMG" 2>/dev/null || true; }
+            trap cleanup EXIT
+            curl -fsSL --connect-timeout 15 --max-time 120 "$DMG_URL" -o "$TMP_DMG" || curl -fsSL --connect-timeout 15 --max-time 120 "$FALLBACK_URL" -o "$TMP_DMG"
+            mkdir -p "$MNT_DIR"
+            hdiutil attach -nobrowse -readonly -mountpoint "$MNT_DIR" "$TMP_DMG"
+            SRC_APP=$(find "$MNT_DIR" -maxdepth 1 -name "*.app" -print -quit)
+            [ -n "$SRC_APP" ] || { echo "No .app in DMG"; exit 1; }
+            NEW_APP="${APP_PATH}.new.$$"
+            BAK_APP="${APP_PATH}.bak.$$"
+            rm -rf "$NEW_APP" "$BAK_APP"
+            ditto "$SRC_APP" "$NEW_APP"
+            mv "$APP_PATH" "$BAK_APP"
+            if mv "$NEW_APP" "$APP_PATH"; then
+              rm -rf "$BAK_APP"
+              xattr -dr com.apple.quarantine "$APP_PATH" 2>/dev/null || true
+              open -n "$APP_PATH"
+            else
+              mv "$BAK_APP" "$APP_PATH" || true
+              exit 1
+            fi
+            """
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/bin/bash")
+            proc.arguments = ["-c", script, "_", appPath, dmgUrl, fallbackUrl]
+            try? proc.run()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                NSApp.terminate(nil)
+            }
+            return
+        }
+        if let u = URL(string: "https://github.com/TashanGKD/tashan-ai-pulse/releases/latest") {
+            NSWorkspace.shared.open(u)
         }
     }
 

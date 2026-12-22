@@ -252,6 +252,34 @@
     100% { opacity: 0; transform: translate(var(--nx, 14px), -34px) scale(1.06) rotate(10deg); }
   }
   .pet-wrap:hover .pet-img { transform: scale(1.06); }
+  .pet-update-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #3B82F6 0%, #2563EB 100%);
+    color: #ffffff;
+    font-size: 11.5px;
+    font-weight: 800;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.42), 0 0 0 2px rgba(255, 255, 255, 0.94);
+    cursor: pointer;
+    z-index: 20;
+    transition: transform 0.14s ease, filter 0.14s ease;
+    animation: updatePulse 2.2s ease-in-out infinite;
+  }
+  .pet-update-badge:hover { transform: scale(1.12); filter: brightness(1.08); }
+  .pet-update-badge:active { transform: scale(0.96); }
+  @keyframes updatePulse {
+    0%, 100% { box-shadow: 0 3px 10px rgba(37, 99, 235, 0.42), 0 0 0 2px rgba(255, 255, 255, 0.94); }
+    50%      { box-shadow: 0 4px 14px rgba(37, 99, 235, 0.65), 0 0 0 4px rgba(59, 130, 246, 0.25); }
+  }
   .pet-img.boing { animation: boing 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
   @keyframes floatBreath {
     0%, 100% { transform: translateY(0px) scale(1); }
@@ -604,6 +632,7 @@
   <div class="pet-wrap" id="petWrap" title="拖动移动 · 单击互动 · 右键设置/隐藏">
     <img class="pet-img" id="petImg" src="../assets/sprites/pose_working.png" alt="小玉" />
     <div id="petCloudSprite" class="pet-cloud-sprite" aria-label="小玉云端形象"></div>
+    <button type="button" class="pet-update-badge hidden" id="petUpdateBadge" data-nodrag="1" title="发现新版小玉，点击更新" aria-label="发现新版小玉，点击更新">⬆</button>
   </div>
 
   <!-- Bottom 4-Button Capsule -->
@@ -1440,16 +1469,36 @@ async function checkPetRelease() {
     const rel = await r.json();
     if (!rel || !rel.ok || !rel.version) return;
     latestReleaseInfo = rel;
-    const curVer = String(window.__PET_VERSION__ || "3.1.0");
+    const curVer = String(window.__PET_VERSION__ || "3.1.1");
     const bar = document.getElementById("updateBar");
+    const badge = document.getElementById("petUpdateBadge");
     if (compareSemver(rel.version, curVer) > 0) {
       document.getElementById("updateText").textContent = `小玉 v${rel.version} 已就绪`;
       bar.title = rel.notes || "";
       bar.classList.remove("hidden");
+      if (badge) {
+        badge.title = `发现小玉 v${rel.version}，点击更新`;
+        badge.classList.remove("hidden");
+      }
     } else {
       bar.classList.add("hidden");
+      if (badge) badge.classList.add("hidden");
     }
   } catch {}
+}
+
+const petUpdateBadge = document.getElementById("petUpdateBadge");
+if (petUpdateBadge) {
+  petUpdateBadge.addEventListener("mousedown", e => e.stopPropagation());
+  petUpdateBadge.addEventListener("click", e => {
+    e.stopPropagation();
+    if (!panelOpen || panelMode !== "monitor") {
+      openPanel("monitor");
+    } else {
+      const btn = document.getElementById("btnRestartUpdate");
+      if (btn && !btn.disabled) btn.click();
+    }
+  });
 }
 
 document.getElementById("btnRestartUpdate").onclick = () => {

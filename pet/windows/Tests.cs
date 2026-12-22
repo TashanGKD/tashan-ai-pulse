@@ -118,15 +118,18 @@ namespace TashanStone
                 pet.Find<ScrollViewer>("ShopScroll").IsVisible==pet.Win.IsVisible &&
                 pet.Find<ScrollViewer>("MonitorScroll").Visibility==Visibility.Collapsed,"independent store");
             pet.SetOffer(Catalog.Current);
-            Check(pet.Find<Button>("Update").Visibility==Visibility.Collapsed,"no downgrade");
+            Check(pet.Find<Button>("Update").Visibility==Visibility.Collapsed &&
+                pet.Find<Button>("PetUpdateBadge").Visibility==Visibility.Collapsed,"no downgrade");
             Preview(pet,"shop");
             pet.Panel(false,false);
             pet.ApplyCatalog(merged);
             var dot=pet.Find<System.Windows.Shapes.Ellipse>("NewPlugins");
             Check(dot.Visibility==Visibility.Visible,"new plugin dot");
             pet.SetOffer(new Version(99,0,0));
+            Check(pet.Find<Button>("PetUpdateBadge").Visibility==Visibility.Visible,"desktop update badge visible while collapsed");
             pet.Panel(true,false,true);
-            Check(dot.Visibility==Visibility.Collapsed && pet.Find<Button>("Update").Visibility==Visibility.Visible,
+            Check(dot.Visibility==Visibility.Collapsed && pet.Find<Button>("Update").Visibility==Visibility.Visible &&
+                pet.Find<Button>("PetUpdateBadge").Visibility==Visibility.Visible,
                 "new release without restart");
             Preview(pet,"new-release");
             pet.Find<Button>("ShopBack").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

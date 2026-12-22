@@ -199,6 +199,14 @@
             Cursor="Hand" ToolTip="单击互动 · 双击看用量 · 右键设置 · 拖动换位置">
         <Image.RenderTransform><TranslateTransform x:Name="Wiggle"/></Image.RenderTransform>
       </Image>
+      <Button x:Name="PetUpdateBadge" Visibility="Collapsed" Width="22" Height="22" Padding="0"
+              HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,10,0"
+              Background="#2563EB" BorderBrush="White" BorderThickness="1.5"
+              ToolTip="发现新版小玉，点击更新" AutomationProperties.Name="发现新版小玉，点击更新">
+        <Button.Effect><DropShadowEffect Color="#1D4ED8" BlurRadius="8" Direction="270" ShadowDepth="2" Opacity=".42"/></Button.Effect>
+        <Path Stroke="White" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+              Width="10" Height="10" Stretch="Uniform" Data="M 5,10 L 5,2 M 2,5 L 5,2 L 8,5"/>
+      </Button>
     </Grid>
     <Border HorizontalAlignment="Center" Background="#FCFFFFFF" CornerRadius="18" Padding="5,3,4,3"
             BorderBrush="#DBE9E2" BorderThickness="1">

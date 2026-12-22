@@ -30,6 +30,10 @@ namespace TashanStone
             Find<Button>("ShopBack").Click+=delegate { Panel(true,false); };
             Find<Button>("WebStore").Click+=delegate { Open(); };
             Find<Button>("Update").Click+=delegate { InstallUpdate(); };
+            Find<Button>("PetUpdateBadge").Click+=delegate {
+                if (!shopping) Panel(true,false,true);
+                else InstallUpdate();
+            };
             Find<Button>("CheckUpdate").Click+=delegate { RefreshShop(true); };
         }
         void StartShop()
@@ -63,8 +67,14 @@ namespace TashanStone
         {
             offered=version!=null && version>Catalog.Current ? version : null;
             var button=Find<Button>("Update");
-            button.Visibility=offered==null ? Visibility.Collapsed : Visibility.Visible;
-            if (offered!=null) button.Content="v"+offered+"    Restart to Update →";
+            var badge=Find<Button>("PetUpdateBadge");
+            var vis=offered==null ? Visibility.Collapsed : Visibility.Visible;
+            button.Visibility=vis;
+            badge.Visibility=vis;
+            if (offered!=null) {
+                button.Content="v"+offered+"    Restart to Update →";
+                badge.ToolTip="发现小玉 v"+offered+"，点击更新";
+            }
         }
 
         async void RefreshShop(bool manual)

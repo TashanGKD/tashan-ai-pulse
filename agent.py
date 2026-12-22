@@ -37,6 +37,8 @@ import urllib.request
 
 
 CST = timezone(timedelta(hours=8))
+AGENT_VERSION = "3.1.1"
+DEFAULT_RELEASE_BASE = "https://preview.tashan.ac.cn/quota"
 CACHE_VERSION = 2
 MAX_FILE_BYTES = 250 * 1024 * 1024  # Skip pathological >250MB single logs to stay fast
 LOOKBACK_DAYS = 30  # Only scan files modified within last 30 days on desktop
@@ -1372,6 +1374,87 @@ def watch_inbox_loop(
         time.sleep(interval)
 
 
+def _parse_semver_tuple(v: str) -> tuple[int, ...]:
+    parts = []
+    for seg in re.sub(r"^[vV]", "", str(v or "0")).split("."):
+        m = re.match(r"^(\d+)", seg.strip())
+        parts.append(int(m.group(1)) if m else 0)
+    return tuple(parts or [0])
+
+
+def run_agent_update(server: str = DEFAULT_RELEASE_BASE, apply_update: bool = False) -> int:
+    import py_compile
+    base = _inbox_base_url(server) if server else DEFAULT_RELEASE_BASE
+    rel_url = f"{base}/api/pet-release"
+    req = urllib.request.Request(rel_url, headers={"User-Agent": f"tashan-quota-agent/{AGENT_VERSION}"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        rel = json.loads(resp.read().decode("utf-8", errors="replace"))
+    remote_ver = str(rel.get("version") or "").strip()
+    local_ver = AGENT_VERSION
+    ver_file = Path(__file__).resolve().parent / "pet" / "VERSION"
+    if ver_file.is_file():
+        try:
+            vf = ver_file.read_text(encoding="utf-8").strip()
+            if vf:
+                local_ver = vf
+        except Exception:
+            pass
+    has_update = bool(remote_ver) and _parse_semver_tuple(remote_ver) > _parse_semver_tuple(local_ver)
+    info = {
+        "ok": True,
+        "local_version": local_ver,
+        "remote_version": remote_ver,
+        "update_available": has_update,
+        "badge": f"⬆ 发现新版小玉 v{remote_ver}" if has_update else f"✓ 已是最新版本 v{local_ver}",
+        "notes": str(rel.get("notes") or ""),
+    }
+    if not apply_update:
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+        return 0
+    if not has_update:
+        info["updated"] = False
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+        return 0
+    dl_url = f"{base}/agent.py"
+    dl_req = urllib.request.Request(dl_url, headers={"User-Agent": f"tashan-quota-agent/{AGENT_VERSION}"})
+    with urllib.request.urlopen(dl_req, timeout=20) as resp:
+        data = resp.read()
+    if len(data) < 4000 or b"def main()" not in data:
+        raise RuntimeError("Downloaded agent.py failed sanity check")
+    target = Path(__file__).resolve()
+    fd, tmp_name = tempfile.mkstemp(prefix=".agent_update_", suffix=".py", dir=str(target.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        py_compile.compile(str(tmp_path), doraise=True)
+        try:
+            st = target.stat()
+            os.chmod(tmp_path, st.st_mode)
+        except Exception:
+            os.chmod(tmp_path, 0o755)
+        bak_path = target.with_suffix(".py.bak")
+        try:
+            bak_path.write_bytes(target.read_bytes())
+        except Exception:
+            pass
+        os.replace(tmp_path, target)
+    except Exception:
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except Exception:
+            pass
+        raise
+    info["updated"] = True
+    info["target"] = str(target)
+    info["badge"] = f"✓ 已更新至 v{remote_ver}"
+    print(json.dumps(info, ensure_ascii=False, indent=2))
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description="Report local multi-AI token/quota stats (numbers only).")
     p.add_argument("--server", default="", help="Ingest endpoint URL, e.g. https://preview.tashan.ac.cn/quota/api/ingest")
@@ -1395,8 +1478,16 @@ def main() -> int:
     p.add_argument("--mark-read", default="", help="Mark a specific incoming message id as read and record locally")
     p.add_argument("--reset-circuit", default="", help="Reset consecutive auto-reply counter for an account_id")
     p.add_argument("--sync-friends-allowlist", action="store_true", help="Sync accepted friends with ai_policy=strategy_a into local inbox_router.json (respects local blocked_senders)")
+    p.add_argument("--check-update", action="store_true", help="Check if a newer 小玉/agent version is available from /api/pet-release and exit")
+    p.add_argument("--self-update", action="store_true", help="Download, compile-verify, and atomically self-update agent.py from server")
     p.add_argument("--dry-run", action="store_true")
     args = p.parse_args()
+
+    if args.check_update or args.self_update:
+        return run_agent_update(
+            server=args.server or DEFAULT_RELEASE_BASE,
+            apply_update=bool(args.self_update),
+        )
 
     if args.preview_worldline:
         print(json.dumps(build_worldline_24h(write_local_map=False), ensure_ascii=False, indent=2))

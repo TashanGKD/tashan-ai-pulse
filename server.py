@@ -2421,7 +2421,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 return
             if path == "/api/pet-release":
                 ver_file = APP_DIR / "pet" / "VERSION"
-                pet_ver = "3.1.0"
+                pet_ver = "3.1.1"
                 if ver_file.is_file():
                     try:
                         v = ver_file.read_text(encoding="utf-8").strip()
@@ -2438,7 +2438,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     {
                         "ok": True,
                         "version": pet_ver,
-                        "notes": "他山之石（小玉）v3.1.0：小玉设计商店云端按需换肤（《青山明月》窗口皮肤与小奇 WebP 角色包）、个人收件箱、插件微窗与校验一键更新。",
+                        "notes": "他山之石（小玉）v3.1.1：三端（macOS/Windows/Linux）桌面 ⬆ 更新角标与一键自更新闭环、小玉设计商店云端按需换肤（《青山明月》与小奇 WebP）、个人收件箱与插件微窗。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
                         "plugins": [{"id": p["id"], "name": p["name"], "version": p["version"]} for p in plist],
@@ -4218,7 +4218,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 return
             if path == "/api/pet-release":
                 ver_file = APP_DIR / "pet" / "VERSION"
-                pet_ver = "3.1.0"
+                pet_ver = "3.1.1"
                 if ver_file.is_file():
                     try:
                         v = ver_file.read_text(encoding="utf-8").strip()
@@ -4235,7 +4235,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     {
                         "ok": True,
                         "version": pet_ver,
-                        "notes": "他山之石（小玉）v3.1.0：小玉设计商店云端按需换肤（《青山明月》窗口皮肤与小奇 WebP 角色包）、个人收件箱、插件微窗与校验一键更新。",
+                        "notes": "他山之石（小玉）v3.1.1：三端（macOS/Windows/Linux）桌面 ⬆ 更新角标与一键自更新闭环、小玉设计商店云端按需换肤（《青山明月》与小奇 WebP）、个人收件箱与插件微窗。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
                         "plugins": [{"id": p["id"], "name": p["name"], "version": p["version"]} for p in plist],
