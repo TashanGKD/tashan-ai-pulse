@@ -519,38 +519,40 @@
     .side-nav { display: none; }
     .side-view-title { display: none; font-family: var(--font-serif); font-size: 16px; font-weight: 700; color: var(--ink); }
 
-    /* Layout B: Sidebar Shell */
-    body[data-layout="sidebar"] .app-shell {
-      flex-direction: row;
-    }
-    body[data-layout="sidebar"] .side-nav {
-      display: flex; flex-direction: column;
-      width: var(--sidebar-w); flex-shrink: 0;
-      position: sticky; top: 0; height: 100dvh;
-      background: rgba(255, 255, 255, 0.66);
-      backdrop-filter: blur(24px) saturate(185%);
-      -webkit-backdrop-filter: blur(24px) saturate(185%);
-      border-right: 1px solid rgba(15, 42, 45, 0.07);
-      box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.6);
-      padding: 18px 12px 14px;
-      z-index: 35;
-      overflow-y: auto;
-    }
-    body[data-layout="sidebar"] .topbar .top-brand,
-    body[data-layout="sidebar"] .topbar #viewSeg,
-    body[data-layout="sidebar"] .topbar #userName,
-    body[data-layout="sidebar"] .topbar #changePwBtn,
-    body[data-layout="sidebar"] .topbar #logoutBtn {
-      display: none;
-    }
-    body[data-layout="sidebar"] .topbar .side-view-title {
-      display: inline-flex; align-items: center; gap: 8px;
-    }
-    body[data-layout="sidebar"] .topbar-inner {
-      max-width: 100%; padding: 0 24px;
-    }
-    body[data-layout="sidebar"] .container {
-      max-width: 1260px; width: 100%; padding: 20px 24px 48px;
+    /* Layout B: Sidebar Shell (tablet & desktop only so mobile never loses nav/logout) */
+    @media (min-width: 768px) {
+      body[data-layout="sidebar"] .app-shell {
+        flex-direction: row;
+      }
+      body[data-layout="sidebar"] .side-nav {
+        display: flex; flex-direction: column;
+        width: var(--sidebar-w); flex-shrink: 0;
+        position: sticky; top: 0; height: 100dvh;
+        background: rgba(255, 255, 255, 0.66);
+        backdrop-filter: blur(24px) saturate(185%);
+        -webkit-backdrop-filter: blur(24px) saturate(185%);
+        border-right: 1px solid rgba(15, 42, 45, 0.07);
+        box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.6);
+        padding: 18px 12px 14px;
+        z-index: 35;
+        overflow-y: auto;
+      }
+      body[data-layout="sidebar"] .topbar .top-brand,
+      body[data-layout="sidebar"] .topbar #viewSeg,
+      body[data-layout="sidebar"] .topbar #userName,
+      body[data-layout="sidebar"] .topbar #changePwBtn,
+      body[data-layout="sidebar"] .topbar #logoutBtn {
+        display: none;
+      }
+      body[data-layout="sidebar"] .topbar .side-view-title {
+        display: inline-flex; align-items: center; gap: 8px;
+      }
+      body[data-layout="sidebar"] .topbar-inner {
+        max-width: 100%; padding: 0 24px;
+      }
+      body[data-layout="sidebar"] .container {
+        max-width: 1260px; width: 100%; padding: 20px 24px 48px;
+      }
     }
 
     .side-brand {
@@ -645,21 +647,32 @@
       background: rgba(38, 110, 112, 0.50);
     }
 
-    /* Desktop 100dvh Native Frame + Independent Dual Column Scroll Rails */
+    /* Desktop 100dvh Native Frame + Independent Dual Column Scroll Rails + Safe Overflow Fallback */
     @media (min-width: 1021px) {
       #appView { height: 100dvh; overflow: hidden; }
       .app-shell { height: 100dvh; overflow: hidden; }
       .app-main { height: 100dvh; overflow: hidden; }
+      .topbar { flex: none; height: auto; min-height: 60px; }
+      .topbar-inner { height: auto; min-height: 59px; flex-wrap: wrap; }
+      .top-actions { min-width: 0; flex-wrap: wrap; }
       .container,
       body[data-layout="sidebar"] .container {
         flex: 1; min-height: 0;
         display: flex; flex-direction: column;
-        overflow: hidden;
+        overflow-y: auto; overflow-x: hidden;
+        overscroll-behavior-y: contain;
         padding-bottom: 14px;
       }
-      #teamContextBar, #milestoneBar, .kpi-row { flex-shrink: 0; }
+      #milestoneBar, .kpi-row { flex-shrink: 0; }
+      #teamContextBar, #inboxTools {
+        flex: none;
+        max-height: clamp(10rem, 36dvh, 30rem);
+        overflow-y: auto; overflow-x: hidden;
+        overscroll-behavior-y: auto;
+      }
       #dashboardGrid {
-        flex: 1; min-height: 0;
+        flex: 1 0 14rem; min-height: 14rem;
+        grid-template-rows: minmax(0, 1fr);
         align-items: stretch;
         overflow: hidden;
       }
@@ -667,7 +680,7 @@
         height: 100%; min-height: 0;
         overflow-y: auto; overflow-x: hidden;
         padding: 2px 6px 24px 2px;
-        overscroll-behavior: contain;
+        overscroll-behavior-y: auto;
       }
       #xiaoyuView, #messagesView {
         flex: 1; min-height: 0;
@@ -678,10 +691,12 @@
       #messagesView > #inboxCard {
         flex: 1; min-height: 0;
         display: flex; flex-direction: column;
-        overflow: hidden;
+        overflow-y: auto; overflow-x: hidden;
       }
+      #chatShell { flex: 1 0 18rem; min-height: 18rem; }
       .xiaoyu-grid {
         flex: 1; min-height: 0; height: 100%;
+        grid-template-rows: minmax(0, 1fr);
         align-items: stretch;
         overflow: hidden;
       }
@@ -689,20 +704,15 @@
         height: 100%; min-height: 0;
         overflow-y: auto; overflow-x: hidden;
         padding: 2px 6px 24px 2px;
-        overscroll-behavior: contain;
+        overscroll-behavior-y: auto;
       }
       #plazaView, #adminConsoleView {
         flex: 1; min-height: 0;
         overflow-y: auto; overflow-x: hidden;
         padding: 2px 6px 24px 2px;
-        overscroll-behavior: contain;
+        overscroll-behavior-y: auto;
         margin-bottom: 0 !important;
       }
-    }
-    @media (min-width: 1021px) and (max-height: 760px) {
-      #appView, .app-shell, .app-main { height: auto; min-height: 100dvh; overflow: visible; }
-      .container { overflow-y: auto; }
-      #messagesView { height: calc(100dvh - 84px); min-height: 520px; }
     }
 
     /* Inline Plaza Opt-in Bar */
@@ -734,14 +744,10 @@
       .top-actions { flex-wrap: wrap; gap: 6px; }
       .dashboard-grid.mode-mine,
       .dashboard-grid.mode-team,
-      .xiaoyu-grid { grid-template-columns: 1fr; }
+      .xiaoyu-grid { grid-template-columns: minmax(0, 1fr); }
     }
 
     @media (max-width: 767px) {
-      body[data-layout="sidebar"] .side-nav { display: none; }
-      body[data-layout="sidebar"] .topbar .top-brand,
-      body[data-layout="sidebar"] .topbar #viewSeg { display: flex; }
-      body[data-layout="sidebar"] .topbar .side-view-title { display: none; }
       #layoutToggleBtn { display: none; }
       .topbar-inner { padding: 8px 12px; }
       .top-actions { gap: 4px; }
@@ -754,13 +760,6 @@
       .kpi-val { font-size: 18px; }
       .main-grid { grid-template-columns: 1fr; gap: 12px; }
       .q-bars { grid-template-columns: 1fr; }
-
-      body[data-tab="overview"] [data-section="accounts"],
-      body[data-tab="overview"] [data-section="onboard"] { display: none; }
-      body[data-tab="accounts"] [data-section="overview"],
-      body[data-tab="accounts"] [data-section="onboard"] { display: none; }
-      body[data-tab="onboard"] [data-section="overview"],
-      body[data-tab="onboard"] [data-section="accounts"] { display: none; }
 
       .mobile-nav {
         display: grid; grid-template-columns: repeat(3, 1fr);
@@ -1159,14 +1158,14 @@
       border:1px solid var(--border); border-radius:12px;
       background:rgba(255,255,255,0.82); overflow:hidden; height:310px;
     }
-    .wl-stage.full { height:calc(84dvh - 130px); min-height:360px; grid-template-columns:188px minmax(0, 1fr); }
+    .wl-stage.full { height:calc(84dvh - 130px); min-height:min(360px, 48dvh); grid-template-columns:188px minmax(0, 1fr); }
     .wl-lbls { display:flex; flex-direction:column; min-height:0; min-width:0; border-right:1px solid var(--border); overflow:hidden; background:rgba(248,251,251,0.96); }
     .wl-lbl-hd { position:relative; z-index:2; flex-shrink:0; height:26px; padding:0 10px; display:flex; align-items:center; justify-content:space-between; font-size:10.5px; color:var(--ink-3); border-bottom:1px solid var(--border); background:#F8FBFB; }
     .wl-lbls-wrap { flex:1; min-height:0; overflow:hidden; position:relative; }
     .wl-lbl-row { height:26px; padding:0 8px; display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; border-bottom:1px dashed rgba(15,42,45,0.05); cursor:pointer; white-space:nowrap; }
     .wl-lbl-row:hover, .wl-lbl-row.hl { background:rgba(30,127,125,0.08); }
     .wl-lbl-row.h0 { height:32px; background:rgba(44,94,138,0.06); font-weight:600; color:#2C5E8A; }
-    .wl-scroll { min-width:0; min-height:0; height:100%; overflow:auto; position:relative; overscroll-behavior:contain; cursor:grab; }
+    .wl-scroll { min-width:0; min-height:0; height:100%; overflow:auto; position:relative; overscroll-behavior-y:auto; cursor:grab; }
     .wl-scroll.dragging { cursor:grabbing; user-select:none; }
     .chat-shell {
       flex:1; min-height:0;
@@ -1174,7 +1173,7 @@
       border:1px solid var(--border); border-radius:12px;
       background:rgba(255,255,255,0.86); overflow:hidden;
     }
-    .chat-contacts { min-height:0; min-width:0; border-right:1px solid var(--border); overflow-y:auto; overscroll-behavior:contain; background:rgba(247,250,250,0.9); }
+    .chat-contacts { min-height:0; min-width:0; border-right:1px solid var(--border); overflow-y:auto; overscroll-behavior-y:auto; background:rgba(247,250,250,0.9); }
     .chat-group-hd { padding:8px 11px 5px; font-size:10.5px; font-weight:600; color:var(--ink-3); letter-spacing:0.02em; background:rgba(240,245,245,0.92); border-bottom:1px solid rgba(15,23,42,0.05); display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; z-index:1; backdrop-filter:blur(6px); }
     .chat-contact.child-ai { padding-left:20px; border-left:2px solid rgba(124,58,237,0.32); background:rgba(250,248,255,0.52); }
     .chat-contact.child-ai.active { background:rgba(124,58,237,0.11); border-left-color:#7C3AED; }
@@ -1184,12 +1183,12 @@
     }
     .chat-contact:hover { background:rgba(30,127,125,0.06); }
     .chat-contact.active { background:rgba(30,127,125,0.12); }
-    .chat-thread { display:flex; flex-direction:column; min-width:0; min-height:0; height:100%; overflow:hidden; background:#fff; }
+    .chat-thread { display:flex; flex-direction:column; min-width:0; min-height:0; height:100%; overflow:auto; background:#fff; }
     .chat-thd-hd {
       padding:9px 13px; border-bottom:1px solid var(--border); display:flex; align-items:center;
-      justify-content:space-between; gap:8px; background:rgba(249,252,252,0.94); flex-shrink:0;
+      justify-content:space-between; gap:8px; flex-wrap:wrap; background:rgba(249,252,252,0.94); flex-shrink:0;
     }
-    .chat-bubbles { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:12px 14px; display:flex; flex-direction:column; gap:9px; }
+    .chat-bubbles { flex:1; min-height:6rem; overflow-y:auto; overscroll-behavior-y:auto; padding:12px 14px; display:flex; flex-direction:column; gap:9px; }
     .chat-row { display:flex; flex-direction:column; max-width:82%; }
     .chat-row.me { align-self:flex-end; align-items:flex-end; }
     .chat-row.peer { align-self:flex-start; align-items:flex-start; }
@@ -1199,14 +1198,24 @@
     }
     .chat-row.me .chat-bub { background:var(--t1-primary); color:#fff; border-bottom-right-radius:4px; }
     .chat-row.peer .chat-bub { background:#F1F5F6; color:var(--ink-1); border:1px solid rgba(15,42,45,0.06); border-bottom-left-radius:4px; }
-    .chat-meta { font-size:10.5px; color:var(--ink-3); margin-top:3px; display:flex; align-items:center; gap:6px; }
+    .chat-meta { font-size:10.5px; color:var(--ink-3); margin-top:3px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
     .chat-compose {
       padding:9px 12px; border-top:1px solid var(--border); display:flex; gap:8px; align-items:flex-end;
       background:rgba(249,252,252,0.96); flex-shrink:0;
     }
     .chat-back-btn { display:none; }
+    #chatPeerPolicy { min-width:0; max-width:100%; }
+    .dash-col > *, .dev-row, .dev-row-top > *, .model-top > *, #adminConsoleView > *, #pluginsList > *, #friendLookupResult { min-width:0; overflow-wrap:anywhere; }
+    .model-top { flex-wrap:wrap; }
+    #viewSeg { max-width:100%; overflow-x:auto; }
+    #viewSeg button { flex-shrink:0; }
+    .modal-mask, .video-modal-mask { overflow:auto; overscroll-behavior:contain; align-items:flex-start; justify-content:flex-start; }
+    .modal-mask > *, .video-modal-mask > * { min-width:0; margin:auto; }
+    #authModalMask > .login-card { max-height:min(90dvh, calc(100dvh - 32px)); overflow:auto; }
+    .modal, .login-card, .modal-card { overscroll-behavior:contain; overflow-wrap:anywhere; }
     @media (max-width: 1020px) {
-      #messagesView > #inboxCard { height: calc(100dvh - 148px); min-height: 460px; display:flex; flex-direction:column; }
+      #messagesView > #inboxCard { display:block; height:auto; min-height:0; }
+      #chatShell { height:clamp(20rem, 62dvh, 52rem); }
     }
     @media (max-width: 760px) {
       .wl-stage { grid-template-columns:120px minmax(0, 1fr); }
@@ -1238,7 +1247,7 @@
       box-shadow: 0 32px 90px -20px rgba(0, 0, 0, 0.65);
     }
     .video-modal-box video {
-      width: 100%; max-height: 78dvh; border-radius: 12px; display: block; background: #000;
+      width: 100%; max-height: min(78dvh, calc(100dvh - 66px)); border-radius: 12px; display: block; background: #000;
     }
     .video-modal-close {
       position: absolute; top: -14px; right: -14px; z-index: 20;
@@ -1301,7 +1310,7 @@
 
   </style>
 </head>
-<body data-tab="accounts">
+<body>
 
   <!-- PUBLIC PRODUCT WEBSITE + AUTH MODAL (Visible when unauthenticated) -->
   <section id="loginView" class="landing-wrap">
@@ -1925,7 +1934,7 @@
           <!-- Team Switcher & Management Bar (Visible in 'team' view) -->
           <section id="teamContextBar" class="card hidden" style="margin-bottom:14px; padding:12px 16px;">
             <div id="teamSwitcherRow" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;"></div>
-            <div id="teamActionForms" class="hidden" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border); display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px;">
+            <div id="teamActionForms" class="hidden" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border); display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap:12px;">
               <div style="background:var(--surface-muted); border:1px solid var(--border); border-radius:10px; padding:11px;">
                 <div style="font-size:12.5px; font-weight:600; margin-bottom:7px;">创建我的团队</div>
                 <div style="display:flex; flex-direction:column; gap:6px;">
@@ -1987,6 +1996,7 @@
                   </select>
                 </div>
               </div>
+              <div id="inboxTools">
               <div id="citizenViewBanner" class="hidden" style="margin-bottom:8px; padding:7px 11px; border-radius:9px; background:rgba(124,58,237,0.08); border:1px solid rgba(124,58,237,0.28); font-size:12px; color:#5B21B6; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; flex-shrink:0;">
                 <span id="citizenViewBannerText">正在巡检 AI 公民信箱（只读透明视角）</span>
                 <button type="button" class="chip-btn" id="exitCitizenViewBtn" style="height:24px; padding:0 9px; font-size:11px; border-color:#7C3AED; color:#5B21B6; background:#fff;">返回我的信箱</button>
@@ -1997,7 +2007,7 @@
               </div>
 
               <!-- AI Citizens & Digital Employees Panel -->
-              <div id="aiCitizensBox" class="hidden" style="padding:12px 14px; border:1px solid rgba(124,58,237,0.25); border-radius:12px; background:rgba(250,248,255,0.95); margin-bottom:10px; display:flex; flex-direction:column; gap:10px; max-height:360px; overflow-y:auto; overscroll-behavior:contain; flex-shrink:0;">
+              <div id="aiCitizensBox" class="hidden" style="padding:12px 14px; border:1px solid rgba(124,58,237,0.25); border-radius:12px; background:rgba(250,248,255,0.95); margin-bottom:10px; display:flex; flex-direction:column; gap:10px; flex-shrink:0;">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
                   <div>
                     <strong style="font-size:13px; color:#4C1D95;">我的 AI 公民与团队数字员工</strong>
@@ -2015,7 +2025,7 @@
                   </div>
                   <pre id="citizenInvitePreview" style="margin:0; padding:8px 10px; border-radius:7px; background:var(--surface-muted); border:1px solid var(--border); font-size:11.5px; line-height:1.5; color:var(--ink-1); white-space:pre-wrap; word-break:break-all; font-family:inherit;"></pre>
                 </div>
-                <form id="createCitizenForm" class="hidden" style="padding:10px 12px; border:1px solid rgba(124,58,237,0.2); border-radius:9px; background:#fff; display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px;">
+                <form id="createCitizenForm" class="hidden" style="padding:10px 12px; border:1px solid rgba(124,58,237,0.2); border-radius:9px; background:#fff; display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap:8px;">
                   <select id="citOwnerSel" style="height:32px; border:1px solid var(--border); border-radius:7px; padding:0 8px; font-size:12px; background:#fff; color:var(--ink-1);">
                     <option value="human">归属：我的个人 AI 公民</option>
                   </select>
@@ -2032,7 +2042,7 @@
                     <button type="submit" class="chip-btn" style="height:32px; padding:0 12px; font-size:12px; border-color:#7C3AED; background:#7C3AED; color:#fff; flex:1;">点亮并签发独立令牌</button>
                   </div>
                 </form>
-                <div id="aiCitizensList" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px;"></div>
+                <div id="aiCitizensList" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap:8px;"></div>
               </div>
 
               <!-- Shareable Invite Card (Human Link + Optional Team Code + AI-Ready Copy) -->
@@ -2064,6 +2074,7 @@
               <div id="friendReqBar" class="hidden" style="margin-bottom:10px; padding:8px 10px; border-radius:10px; background:rgba(30,127,125,0.06); border:1px solid rgba(30,127,125,0.25); display:flex; flex-direction:column; gap:6px; flex-shrink:0;"></div>
 
               <div id="inboxFeedback" style="font-size:11.5px; color:var(--t1-primary-deep); min-height:0; margin-bottom:6px; flex-shrink:0;"></div>
+              </div>
 
               <!-- Full-Height Contact + Bubble Conversation Stream -->
               <div class="chat-shell" id="chatShell">
@@ -2073,7 +2084,7 @@
                     <div style="display:flex; align-items:center; gap:6px; min-width:0; flex-wrap:wrap;">
                       <button type="button" class="chip-btn chat-back-btn" id="chatBackBtn" style="height:24px; padding:0 7px; font-size:11px; flex-shrink:0; white-space:nowrap;">← 返回</button>
                       <strong id="chatPeerTitle" style="font-size:13.5px; color:var(--ink-1); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">选择一位联系人</strong>
-                      <span id="chatPeerBadge" class="hidden" style="font-size:10.5px; padding:1px 7px; border-radius:999px; font-weight:500; white-space:nowrap;"></span>
+                      <span id="chatPeerBadge" class="hidden" style="font-size:10.5px; padding:1px 7px; border-radius:999px; font-weight:500; white-space:normal; overflow-wrap:anywhere;"></span>
                       <span id="chatPeerYu" class="mono" style="font-size:11px; color:var(--ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></span>
                     </div>
                     <select id="chatPeerPolicy" class="hidden" aria-label="该好友的 AI 协作权限" style="height:26px; border:1px solid var(--border); border-radius:6px; padding:0 7px; font-size:11.5px; background:#fff; color:var(--ink-2);">
@@ -4154,6 +4165,10 @@
       const row = $("teamSwitcherRow");
       const forms = $("teamActionForms");
       const adminDrawer = $("teamAdminDrawer");
+      const teamKey = activeTeam ? String(activeTeam.id || "") : "";
+      const sameTeam = Boolean(teamKey && bar.dataset.team === teamKey);
+      const prevScrollTop = bar.scrollTop;
+      bar.dataset.team = teamKey;
 
       if (!myTeams.length) {
         row.innerHTML = `
@@ -4180,8 +4195,9 @@
             ${isTAdmin ? `<button type="button" class="chip-btn" id="toggleTeamAdminBtn" style="height:26px; font-size:11.5px; border-color:var(--t1-primary); color:var(--t1-primary-deep);">团队邀请码 (${(activeTeam.invites || []).length})</button>` : ""}
             ${activeTeam ? `<button type="button" class="chip-btn danger" id="leaveTeamBtn" style="height:26px; font-size:11.5px;">退出本团队</button>` : ""}
           </div>`;
-        forms.classList.add("hidden");
-        adminDrawer.classList.add("hidden");
+        if (!sameTeam) forms.classList.add("hidden");
+        if (!sameTeam || !isTAdmin) adminDrawer.classList.add("hidden");
+        if (!isTAdmin) adminDrawer.replaceChildren();
 
         row.querySelectorAll("[data-switch-team]").forEach(b => {
           b.onclick = () => {
@@ -4215,7 +4231,8 @@
               ${invs.length ? invs.map(e => `
                 <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; padding:6px 9px; border:1px solid var(--border); border-radius:8px; background:var(--surface-muted); font-size:12px;">
                   <span><code class="mono" style="font-weight:700; color:var(--t1-primary-deep);">${esc(e.code)}</code> <span style="color:var(--ink-3); font-size:11px;">已用 ${e.uses || 0} 次</span></span>
-                  <div style="display:flex; gap:6px;">
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="chip-btn" data-copy-tlink="${esc(e.code)}" style="height:23px; font-size:11px; border-color:var(--t1-primary); color:var(--t1-primary-deep);">复制网页邀请链接</button>
                     <button type="button" class="chip-btn" data-copy-tinv="${esc(e.code)}" style="height:23px; font-size:11px;">复制 AI 邀请话术</button>
                     <button type="button" class="chip-btn danger" data-rev-tinv="${esc(e.code)}" style="height:23px; font-size:11px;">作废</button>
                   </div>
@@ -4233,6 +4250,16 @@
               if (r.ok) fetchDashboard();
             };
           }
+          adminDrawer.querySelectorAll("[data-copy-tlink]").forEach(btn => {
+            btn.onclick = async () => {
+              const code = btn.dataset.copyTlink;
+              const webUrl = `${baseUrl()}?team=${encodeURIComponent(code)}`;
+              const txt = `邀请你加入「${activeTeam.name}」小玉团队！\n直接点击链接登录或注册即可自动加入：${webUrl}\n（也可以直接把本段发给你的 AI，阅读 ${joinUrl} 并用邀请码 ${code} 一键接入）`;
+              try { await navigator.clipboard.writeText(txt); } catch {}
+              btn.textContent = "已复制";
+              setTimeout(() => (btn.textContent = "复制网页邀请链接"), 1400);
+            };
+          });
           adminDrawer.querySelectorAll("[data-copy-tinv]").forEach(btn => {
             btn.onclick = async () => {
               const txt = `请阅读 ${joinUrl} 并按里面的步骤，帮我接入「小玉」并加入「${activeTeam.name}」团队。团队邀请码：${btn.dataset.copyTinv}`;
@@ -4253,6 +4280,7 @@
             };
           });
         }
+        bar.scrollTop = sameTeam ? prevScrollTop : 0;
       }
 
       $("createTeamBtn").onclick = async () => {
@@ -5701,8 +5729,10 @@
         // Forward vertical wheel over left label column to main scroller
         if (lblWrap) {
           lblWrap.addEventListener("wheel", e => {
+            if (e.ctrlKey || !e.deltaY) return;
+            const before = scroller.scrollTop;
             scroller.scrollTop += e.deltaY;
-            e.preventDefault();
+            if (scroller.scrollTop !== before) e.preventDefault();
           }, { passive: false });
         }
         // Smooth mouse drag-to-pan on timeline canvas
