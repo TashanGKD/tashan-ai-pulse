@@ -115,10 +115,25 @@ class MultiTeamPlazaTests(unittest.TestCase):
         lab_code = created["invite_code"]
         self.assertEqual(created["team"]["role"], "admin")
 
-        # 4. Alice ALSO joins Tashan using Tashan's invite code -> multi-team (N:M)!
-        st, joined, _ = self.req("POST", "/api/teams/join", {"invite_code": tashan_code}, cookie=cookie_alice)
+        # 4. Alice ALSO joins Tashan using Tashan's invite code (requires real_name + admin approval by default)
+        st, joined, _ = self.req("POST", "/api/teams/join", {
+            "invite_code": tashan_code,
+            "real_name": "林小爱",
+            "note": "量子小组协作者",
+        }, cookie=cookie_alice)
         self.assertEqual(st, 200)
+        self.assertTrue(joined["pending_approval"])
         self.assertEqual(joined["team"]["id"], "tashan")
+        req_id = joined["request"]["id"]
+
+        # Admin Boyuan approves Alice's join request -> Alice becomes a member of Tashan (N:M)!
+        st, rev, _ = self.req("POST", "/api/teams/requests/review", {
+            "team_id": "tashan",
+            "request_id": req_id,
+            "action": "approve",
+        }, cookie=cookie_admin)
+        self.assertEqual(st, 200)
+        self.assertEqual(rev["status"], "approved")
 
         st, my_teams, _ = self.req("GET", "/api/my/teams", cookie=cookie_alice)
         self.assertEqual(st, 200)

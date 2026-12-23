@@ -1953,6 +1953,7 @@
               </div>
             </div>
             <div id="teamAdminDrawer" class="hidden" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);"></div>
+            <div id="teamRequestsDrawer" class="hidden" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);"></div>
             <div id="teamActionMsg" style="font-size:11.5px; color:var(--t1-primary-deep); margin-top:6px;"></div>
           </section>
 
@@ -2582,6 +2583,54 @@
           <button type="button" class="chip-btn" id="copyLocalAiPromptBtn">复制给 AI 的接入指令</button>
           <span id="addDevLocalFeedback" style="font-size:12px; color:var(--t1-primary-deep);"></span>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dedicated Team Join Modal (Real Name + Optional Note + Approval Status) -->
+  <div id="teamJoinModal" class="modal-mask hidden" role="dialog" aria-modal="true" aria-label="加入团队">
+    <div class="modal-card" style="max-width:440px; width:min(94vw, 440px); position:relative;">
+      <button type="button" class="modal-x-btn" id="closeTeamJoinModal" aria-label="关闭">✕</button>
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px; padding-right:28px;">
+        <h3 class="card-title" id="tjTitle" style="margin:0;">加入团队</h3>
+        <span class="pill t1" id="tjApprovalPill" style="font-size:11px;">需管理员审核</span>
+      </div>
+      <div id="tjDesc" style="font-size:12.5px; color:var(--ink-3); margin-bottom:14px; line-height:1.55;">填写你的团内实名即可提交入团申请。</div>
+      <form id="teamJoinForm" style="display:flex; flex-direction:column; gap:11px;">
+        <input type="hidden" id="tjCode" />
+        <div class="field" style="margin:0;">
+          <label for="tjRealName">团内实名 <span style="color:#DC2626;">*</span></label>
+          <input id="tjRealName" maxlength="24" placeholder="请填写真实姓名（2–24 字，团队内展示为：实名（昵称））" required />
+        </div>
+        <div class="field" style="margin:0;">
+          <label for="tjNote">申请备注（选填）</label>
+          <textarea id="tjNote" rows="2" maxlength="120" placeholder="可填写单位、研究方向或推荐人，方便管理员快速识别（可留空）" style="width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:9px; font-size:13px; font-family:inherit; resize:vertical;"></textarea>
+        </div>
+        <div id="tjFeedback" style="font-size:12px; color:var(--t1-primary-deep); min-height:16px;"></div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:2px;">
+          <button type="button" class="chip-btn" id="tjCancelBtn">取消</button>
+          <button type="submit" class="btn-primary" id="tjSubmitBtn" style="width:auto; padding:8px 18px;">提交入团申请</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Team Invite QR Code Modal -->
+  <div id="teamQrModal" class="modal-mask hidden" role="dialog" aria-modal="true" aria-label="扫码加入团队">
+    <div class="modal-card" style="max-width:380px; width:min(92vw, 380px); position:relative; text-align:center;">
+      <button type="button" class="modal-x-btn" id="closeTeamQrModal" aria-label="关闭">✕</button>
+      <h3 class="card-title" id="tqrTitle" style="margin:0 0 4px;">扫码加入团队</h3>
+      <div id="tqrSub" style="font-size:12px; color:var(--ink-3); margin-bottom:12px;">微信或浏览器扫码，登录/注册后填写团内实名即可申请加入</div>
+      <div style="display:inline-flex; padding:12px; border-radius:14px; background:#fff; border:1px solid var(--border); box-shadow:0 8px 24px -10px rgba(15,42,45,0.16); margin-bottom:10px;">
+        <img id="teamQrImg" alt="团队入团二维码" style="width:220px; height:220px; display:block;" />
+      </div>
+      <div style="font-size:12px; color:var(--ink-2); margin-bottom:12px;">
+        邀请码：<code class="mono" id="tqrCode" style="font-weight:700; color:var(--t1-primary-deep);"></code>
+        <span id="tqrPolicy" style="margin-left:6px; font-size:11px; color:var(--ink-3);"></span>
+      </div>
+      <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+        <button type="button" class="chip-btn" id="tqrSavePngBtn" style="border-color:var(--t1-primary); background:var(--t1-primary); color:#fff;">保存二维码图片</button>
+        <button type="button" class="chip-btn" id="tqrCopyLinkBtn">复制网页链接</button>
       </div>
     </div>
   </div>
@@ -4165,19 +4214,24 @@
       const row = $("teamSwitcherRow");
       const forms = $("teamActionForms");
       const adminDrawer = $("teamAdminDrawer");
+      const reqDrawer = $("teamRequestsDrawer");
       const teamKey = activeTeam ? String(activeTeam.id || "") : "";
       const sameTeam = Boolean(teamKey && bar.dataset.team === teamKey);
       const prevScrollTop = bar.scrollTop;
       bar.dataset.team = teamKey;
 
       if (!myTeams.length) {
+        const myPend = data.my_pending_team_requests || [];
+        const pendHtml = myPend.length ? `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(217,119,6,0.08); border:1px solid rgba(217,119,6,0.28); font-size:12px; color:#92400E;">待管理员审核：${myPend.map(p => `「${esc(p.team_name)}」（实名：${esc(p.real_name)}）`).join("、")}</div>` : "";
         row.innerHTML = `
           <div>
             <div style="font-size:14px; font-weight:700; color:var(--ink-1);">你当前是独立个人模式，尚未加入任何团队</div>
-            <div style="font-size:12px; color:var(--ink-3); margin-top:2px;">你可以一直作为个人独立使用「小玉」，也可以随时创建一个属于自己的团队，或用邀请码加入朋友的团队。</div>
+            <div style="font-size:12px; color:var(--ink-3); margin-top:2px;">你可以一直作为个人独立使用「小玉」，也可以随时创建一个属于自己的团队，或用邀请码/扫码申请加入朋友的团队。</div>
+            ${pendHtml}
           </div>`;
         forms.classList.remove("hidden");
         adminDrawer.classList.add("hidden");
+        if (reqDrawer) reqDrawer.classList.add("hidden");
       } else {
         const pills = myTeams.map(t => `
           <button type="button" class="chip-btn" data-switch-team="${esc(t.id)}" style="height:28px; padding:0 11px; font-size:12px; ${activeTeam && activeTeam.id === t.id ? "background:var(--t1-primary); color:#fff; border-color:var(--t1-primary);" : ""}">
@@ -4185,19 +4239,50 @@
           </button>
         `).join("");
         const isTAdmin = Boolean(activeTeam && (activeTeam.role === "admin" || (state.user && state.user.role === "admin")));
+        const pendReqs = (activeTeam && activeTeam.pending_requests) || [];
+        const myRealName = (activeTeam && activeTeam.my_real_name) || "";
+        const realNameBtn = activeTeam
+          ? `<button type="button" class="chip-btn" id="editMyTeamRealNameBtn" style="height:26px; font-size:11.5px; ${myRealName ? "" : "border-color:#D97706; color:#92400E; background:rgba(217,119,6,0.07);"}">${myRealName ? `团内实名：${esc(myRealName)}` : "补填团内实名"}</button>`
+          : "";
+        const pendBtn = isTAdmin
+          ? `<button type="button" class="chip-btn" id="toggleTeamReqsBtn" style="height:26px; font-size:11.5px; ${pendReqs.length ? "border-color:#D97706; background:rgba(217,119,6,0.12); color:#92400E; font-weight:600;" : ""}">待审核 (${pendReqs.length})</button>`
+          : "";
         row.innerHTML = `
           <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
             <span style="font-size:12px; color:var(--ink-3);">当前团队：</span>
             ${pills}
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            ${realNameBtn}
             <button type="button" class="chip-btn" id="toggleTeamFormsBtn" style="height:26px; font-size:11.5px;">+ 创建 / 加入团队</button>
+            ${pendBtn}
             ${isTAdmin ? `<button type="button" class="chip-btn" id="toggleTeamAdminBtn" style="height:26px; font-size:11.5px; border-color:var(--t1-primary); color:var(--t1-primary-deep);">团队邀请码 (${(activeTeam.invites || []).length})</button>` : ""}
             ${activeTeam ? `<button type="button" class="chip-btn danger" id="leaveTeamBtn" style="height:26px; font-size:11.5px;">退出本团队</button>` : ""}
           </div>`;
         if (!sameTeam) forms.classList.add("hidden");
-        if (!sameTeam || !isTAdmin) adminDrawer.classList.add("hidden");
-        if (!isTAdmin) adminDrawer.replaceChildren();
+        if (!sameTeam || !isTAdmin) {
+          adminDrawer.classList.add("hidden");
+          if (reqDrawer) reqDrawer.classList.add("hidden");
+        }
+        if (!isTAdmin) {
+          adminDrawer.replaceChildren();
+          if (reqDrawer) reqDrawer.replaceChildren();
+        }
+        if ($("editMyTeamRealNameBtn") && activeTeam) {
+          $("editMyTeamRealNameBtn").onclick = async () => {
+            const val = prompt(`请输入你在「${activeTeam.name}」团队内的真实姓名（2–24 字，团队内展示为：实名（昵称））：`, myRealName);
+            if (val === null) return;
+            const r = await fetch("api/teams/my-real-name", {
+              method: "POST", credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ team_id: activeTeam.id, real_name: val.trim() }),
+            });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) { $("teamActionMsg").textContent = d.error || "保存失败"; return; }
+            $("teamActionMsg").textContent = `✓ 已更新团内实名为「${d.real_name}」`;
+            fetchDashboard();
+          };
+        }
 
         row.querySelectorAll("[data-switch-team]").forEach(b => {
           b.onclick = () => {
@@ -4219,19 +4304,77 @@
             if (r.ok) { state.teamId = ""; fetchDashboard(); }
           };
         }
+        if ($("toggleTeamReqsBtn") && reqDrawer && activeTeam) {
+          const pendReqs = activeTeam.pending_requests || [];
+          reqDrawer.innerHTML = `
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+              <strong style="font-size:12.5px;">「${esc(activeTeam.name)}」入团待审核申请（${pendReqs.length}）</strong>
+              <span style="font-size:11px; color:var(--ink-3);">通过后自动写入团内实名并向对方发送小玉欢迎传书</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:7px;">
+              ${pendReqs.length ? pendReqs.map(r => `
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:8px 10px; border:1px solid rgba(217,119,6,0.28); border-radius:9px; background:rgba(255,251,235,0.75); font-size:12px;">
+                  <div style="min-width:0; flex:1;">
+                    <div><strong>${esc(r.real_name)}</strong> <span style="color:var(--ink-3);">（${esc(r.display_name || r.account_id)} · 玉号 #${esc(r.yu_number || "—")}）</span></div>
+                    ${r.note ? `<div style="font-size:11.5px; color:var(--ink-2); margin-top:2px;">备注：${esc(r.note)}</div>` : ""}
+                    <div style="font-size:11px; color:var(--ink-3); margin-top:2px;">邀请码：<code class="mono">${esc(r.invite_code)}</code> · ${esc((r.created_at || "").slice(0, 16).replace("T", " "))}</div>
+                  </div>
+                  <div style="display:flex; gap:6px; flex-shrink:0;">
+                    <button type="button" class="chip-btn" data-req-approve="${esc(r.id)}" style="height:26px; font-size:11.5px; border-color:var(--t1-primary); background:var(--t1-primary); color:#fff;">通过</button>
+                    <button type="button" class="chip-btn danger" data-req-reject="${esc(r.id)}" style="height:26px; font-size:11.5px;">拒绝</button>
+                  </div>
+                </div>
+              `).join("") : `<div style="font-size:12px; color:var(--ink-3);">当前没有待审核的入团申请。</div>`}
+            </div>`;
+          $("toggleTeamReqsBtn").onclick = () => reqDrawer.classList.toggle("hidden");
+          reqDrawer.querySelectorAll("[data-req-approve]").forEach(btn => {
+            btn.onclick = async () => {
+              btn.disabled = true;
+              const r = await fetch("api/teams/requests/review", {
+                method: "POST", credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ team_id: activeTeam.id, request_id: btn.dataset.reqApprove, action: "approve" }),
+              });
+              if (r.ok) { $("teamActionMsg").textContent = "✓ 已通过入团申请并发送欢迎传书"; fetchDashboard(); }
+              else btn.disabled = false;
+            };
+          });
+          reqDrawer.querySelectorAll("[data-req-reject]").forEach(btn => {
+            btn.onclick = async () => {
+              const reason = prompt("可填写拒绝原因（选填，留空可直接拒绝）：", "");
+              if (reason === null) return;
+              btn.disabled = true;
+              const r = await fetch("api/teams/requests/review", {
+                method: "POST", credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ team_id: activeTeam.id, request_id: btn.dataset.reqReject, action: "reject", reason: reason.trim() }),
+              });
+              if (r.ok) { $("teamActionMsg").textContent = "已拒绝该入团申请"; fetchDashboard(); }
+              else btn.disabled = false;
+            };
+          });
+        }
         if ($("toggleTeamAdminBtn") && activeTeam) {
           const invs = activeTeam.invites || [];
           const joinUrl = `${baseUrl()}join.md`;
+          const reqApp = activeTeam.require_approval !== false;
           adminDrawer.innerHTML = `
             <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-              <strong style="font-size:12.5px;">「${esc(activeTeam.name)}」团队邀请码管理（仅本团队管理员可见）</strong>
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <strong style="font-size:12.5px;">「${esc(activeTeam.name)}」团队邀请码管理（支持一码多用）</strong>
+                <label style="display:inline-flex; align-items:center; gap:5px; font-size:11.5px; color:var(--ink-2); cursor:pointer; padding:2px 8px; border-radius:999px; background:var(--surface-muted); border:1px solid var(--border);">
+                  <input type="checkbox" id="teamRequireApprovalChk" ${reqApp ? "checked" : ""} />
+                  <span>新成员入团需管理员审核</span>
+                </label>
+              </div>
               <button type="button" class="chip-btn" id="genTeamInvBtn" style="height:26px; font-size:11.5px; border-color:var(--t1-primary); color:var(--t1-primary-deep);">+ 生成 3 个新邀请码</button>
             </div>
             <div style="display:flex; flex-direction:column; gap:6px;">
               ${invs.length ? invs.map(e => `
                 <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; padding:6px 9px; border:1px solid var(--border); border-radius:8px; background:var(--surface-muted); font-size:12px;">
-                  <span><code class="mono" style="font-weight:700; color:var(--t1-primary-deep);">${esc(e.code)}</code> <span style="color:var(--ink-3); font-size:11px;">已用 ${e.uses || 0} 次</span></span>
+                  <span><code class="mono" style="font-weight:700; color:var(--t1-primary-deep);">${esc(e.code)}</code> <span style="color:var(--ink-3); font-size:11px;">已用 ${e.uses || 0} 次 · 可多次使用</span></span>
                   <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="chip-btn" data-qr-tcode="${esc(e.code)}" style="height:23px; font-size:11px; border-color:var(--t1-primary); background:rgba(30,127,125,0.08); color:var(--t1-primary-deep);">二维码</button>
                     <button type="button" class="chip-btn" data-copy-tlink="${esc(e.code)}" style="height:23px; font-size:11px; border-color:var(--t1-primary); color:var(--t1-primary-deep);">复制网页邀请链接</button>
                     <button type="button" class="chip-btn" data-copy-tinv="${esc(e.code)}" style="height:23px; font-size:11px;">复制 AI 邀请话术</button>
                     <button type="button" class="chip-btn danger" data-rev-tinv="${esc(e.code)}" style="height:23px; font-size:11px;">作废</button>
@@ -4240,6 +4383,23 @@
               `).join("") : `<div style="font-size:12px; color:var(--ink-3);">暂无邀请码，点击右上角生成。</div>`}
             </div>`;
           $("toggleTeamAdminBtn").onclick = () => adminDrawer.classList.toggle("hidden");
+          if ($("teamRequireApprovalChk")) {
+            $("teamRequireApprovalChk").onchange = async (ev) => {
+              const checked = Boolean(ev.target.checked);
+              const r = await fetch("api/teams/settings", {
+                method: "POST", credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ team_id: activeTeam.id, require_approval: checked }),
+              });
+              if (r.ok) {
+                $("teamActionMsg").textContent = checked ? "✓ 已开启：新成员扫码/凭码入团需管理员审核" : "✓ 已切换为免审直入模式（仍需填写团内实名）";
+                fetchDashboard();
+              }
+            };
+          }
+          adminDrawer.querySelectorAll("[data-qr-tcode]").forEach(btn => {
+            btn.onclick = () => openTeamQrModal(activeTeam.name, btn.dataset.qrTcode, reqApp);
+          });
           if ($("genTeamInvBtn")) {
             $("genTeamInvBtn").onclick = async () => {
               const r = await fetch("api/teams/invites", {
@@ -4299,20 +4459,10 @@
         $("teamActionMsg").textContent = `✓ 已创建团队「${d.team.name}」，初始邀请码：${d.invite_code}`;
         fetchDashboard();
       };
-      $("joinTeamBtn").onclick = async () => {
+      $("joinTeamBtn").onclick = () => {
         const invite_code = $("joinTeamCode").value.trim();
         if (!invite_code) { $("teamActionMsg").textContent = "请输入团队邀请码"; return; }
-        const r = await fetch("api/teams/join", {
-          method: "POST", credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ invite_code }),
-        });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) { $("teamActionMsg").textContent = d.error || "加入失败"; return; }
-        $("joinTeamCode").value = "";
-        state.teamId = d.team.id;
-        $("teamActionMsg").textContent = `✓ 已加入团队「${d.team.name}」`;
-        fetchDashboard();
+        openTeamJoinModal(invite_code);
       };
     }
 
@@ -4695,7 +4845,11 @@
             <div class="acct-top">
               <div>
                 <div class="acct-name">
-                  ${esc(a.account_name)}
+                  ${state.view === "team" && a.team_real_name
+                    ? (a.team_real_name !== a.account_name
+                        ? `${esc(a.team_real_name)}<span style="font-size:12.5px; font-weight:500; color:var(--ink-3);">（${esc(a.account_name)}）</span>`
+                        : esc(a.team_real_name))
+                    : esc(a.account_name)}
                   ${presSelHtml}
                   ${roleTag}
                   ${isMyCard ? '<button class="chip-btn nickname-edit" type="button" data-edit-member aria-haspopup="dialog">改成员昵称</button>' : ''}
@@ -5821,13 +5975,147 @@
     if ($("closeWlFullModal")) $("closeWlFullModal").onclick = () => $("worldlineModal") && $("worldlineModal").classList.add("hidden");
     if ($("worldlineModal")) $("worldlineModal").onclick = (e) => { if (e.target === $("worldlineModal")) $("worldlineModal").classList.add("hidden"); };
 
+    // Dedicated Team Join Modal & QR Code Modal helpers
+    let _activeQrMeta = { teamName: "", code: "", requireApproval: true };
+    function openTeamQrModal(teamName, code, requireApproval) {
+      _activeQrMeta = { teamName, code, requireApproval };
+      $("tqrTitle").textContent = `扫码加入「${teamName}」`;
+      $("tqrCode").textContent = code;
+      $("tqrPolicy").textContent = requireApproval ? "· 需管理员审核" : "· 免审直入";
+      $("teamQrImg").src = `api/teams/invite-qr.svg?code=${encodeURIComponent(code)}&_=${Date.now()}`;
+      $("teamQrModal").classList.remove("hidden");
+    }
+    if ($("closeTeamQrModal")) $("closeTeamQrModal").onclick = () => $("teamQrModal").classList.add("hidden");
+    if ($("teamQrModal")) $("teamQrModal").onclick = (e) => { if (e.target === $("teamQrModal")) $("teamQrModal").classList.add("hidden"); };
+    if ($("tqrCopyLinkBtn")) {
+      $("tqrCopyLinkBtn").onclick = async () => {
+        const webUrl = `${baseUrl()}?team=${encodeURIComponent(_activeQrMeta.code)}`;
+        try { await navigator.clipboard.writeText(webUrl); } catch {}
+        $("tqrCopyLinkBtn").textContent = "已复制链接";
+        setTimeout(() => ($("tqrCopyLinkBtn").textContent = "复制网页链接"), 1400);
+      };
+    }
+    if ($("tqrSavePngBtn")) {
+      $("tqrSavePngBtn").onclick = () => {
+        const img = $("teamQrImg");
+        if (!img || !img.complete) return;
+        const canvas = document.createElement("canvas");
+        canvas.width = 560; canvas.height = 680;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#F7FAFA"; ctx.fillRect(0, 0, 560, 680);
+        ctx.fillStyle = "#FFFFFF"; ctx.fillRect(28, 28, 504, 624);
+        ctx.strokeStyle = "#DCE7E7"; ctx.lineWidth = 2; ctx.strokeRect(28, 28, 504, 624);
+        ctx.fillStyle = "#0F2A2D"; ctx.font = "bold 28px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`扫码加入「${_activeQrMeta.teamName}」`, 280, 92);
+        ctx.fillStyle = "#5B7478"; ctx.font = "16px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText("他山之石（小玉）· 实名团队邀请码", 280, 126);
+        ctx.drawImage(img, 100, 152, 360, 360);
+        ctx.fillStyle = "#1E7F7D"; ctx.font = "bold 22px Menlo, monospace";
+        ctx.fillText(_activeQrMeta.code, 280, 558);
+        ctx.fillStyle = "#5B7478"; ctx.font = "15px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText(_activeQrMeta.requireApproval ? "扫码登录/注册并填写真实姓名，经管理员审核后入团" : "扫码登录/注册并填写真实姓名即可加入团队", 280, 598);
+        const a = document.createElement("a");
+        a.download = `tashan-team-${_activeQrMeta.code}.png`;
+        a.href = canvas.toDataURL("image/png");
+        a.click();
+      };
+    }
+
+    async function openTeamJoinModal(code) {
+      const cleanCode = String(code || "").trim().toUpperCase();
+      if (!cleanCode) return;
+      $("tjCode").value = cleanCode;
+      $("tjFeedback").style.color = "var(--t1-primary-deep)";
+      $("tjFeedback").textContent = "正在核验邀请码…";
+      $("tjTitle").textContent = "加入团队";
+      $("tjDesc").textContent = `邀请码：${cleanCode}`;
+      $("tjSubmitBtn").disabled = true;
+      $("teamJoinModal").classList.remove("hidden");
+      try {
+        const r = await fetch(`api/teams/invite-preview?code=${encodeURIComponent(cleanCode)}`, { credentials: "same-origin" });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) {
+          $("tjFeedback").style.color = "#DC2626";
+          $("tjFeedback").textContent = d.error || "邀请码无效或已失效";
+          return;
+        }
+        $("tjTitle").textContent = `加入「${d.team_name}」团队`;
+        $("tjDesc").textContent = (d.team_desc ? `${d.team_desc} · ` : "") + `当前 ${d.member_count || 0} 位成员`;
+        $("tjApprovalPill").textContent = d.require_approval ? "需管理员审核" : "免审直入";
+        $("tjSubmitBtn").textContent = d.require_approval ? "提交入团申请" : "确认加入团队";
+        $("tjFeedback").textContent = "";
+        $("tjSubmitBtn").disabled = false;
+        setTimeout(() => $("tjRealName") && $("tjRealName").focus(), 40);
+      } catch {
+        $("tjFeedback").style.color = "#DC2626";
+        $("tjFeedback").textContent = "网络异常，请稍后重试";
+      }
+    }
+    const closeTjModal = () => $("teamJoinModal") && $("teamJoinModal").classList.add("hidden");
+    if ($("closeTeamJoinModal")) $("closeTeamJoinModal").onclick = closeTjModal;
+    if ($("tjCancelBtn")) $("tjCancelBtn").onclick = closeTjModal;
+    if ($("teamJoinModal")) $("teamJoinModal").onclick = (e) => { if (e.target === $("teamJoinModal")) closeTjModal(); };
+    if ($("teamJoinForm")) {
+      $("teamJoinForm").onsubmit = async (ev) => {
+        ev.preventDefault();
+        const invite_code = $("tjCode").value.trim();
+        const real_name = $("tjRealName").value.trim();
+        const note = $("tjNote").value.trim();
+        if (real_name.length < 2) {
+          $("tjFeedback").style.color = "#DC2626";
+          $("tjFeedback").textContent = "请填写真实姓名（至少 2 个字）";
+          return;
+        }
+        $("tjSubmitBtn").disabled = true;
+        $("tjFeedback").style.color = "var(--t1-primary-deep)";
+        $("tjFeedback").textContent = "正在提交…";
+        try {
+          const r = await fetch("api/teams/join", {
+            method: "POST", credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ invite_code, real_name, note }),
+          });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || !d.ok) {
+            $("tjFeedback").style.color = "#DC2626";
+            $("tjFeedback").textContent = d.error || "提交失败";
+            $("tjSubmitBtn").disabled = false;
+            return;
+          }
+          $("tjRealName").value = "";
+          $("tjNote").value = "";
+          if ($("joinTeamCode")) $("joinTeamCode").value = "";
+          if (d.pending_approval) {
+            $("tjFeedback").style.color = "var(--t1-primary-deep)";
+            $("tjFeedback").textContent = `✓ 已提交加入「${d.team.name}」的实名申请，等待管理员审核（通过后会收到小玉传书通知）`;
+            setTimeout(() => { closeTjModal(); fetchDashboard(); }, 1800);
+          } else {
+            state.teamId = d.team.id;
+            $("tjFeedback").style.color = "var(--t1-primary-deep)";
+            $("tjFeedback").textContent = d.already_member ? `✓ 你已在「${d.team.name}」团队中，已更新团内实名` : `✓ 已加入团队「${d.team.name}」`;
+            setTimeout(() => { closeTjModal(); enterWorkspace(); setActiveView("team"); fetchDashboard(); }, 900);
+          }
+        } catch {
+          $("tjFeedback").style.color = "#DC2626";
+          $("tjFeedback").textContent = "网络异常，请稍后重试";
+          $("tjSubmitBtn").disabled = false;
+        }
+      };
+    }
+
     // Parse shareable invite deep-link (?add=10001&team=TS-XXXX)
     (function captureDeepLink() {
       const sp = new URLSearchParams(location.search);
       const addYu = (sp.get("add") || "").trim();
-      const teamCode = (sp.get("team") || sp.get("invite") || "").trim();
+      const teamCode = (sp.get("team") || sp.get("invite") || "").trim().toUpperCase();
       if (addYu) try { sessionStorage.setItem("pending_add_yu", addYu); } catch {}
-      if (teamCode) try { sessionStorage.setItem("pending_team_code", teamCode); } catch {}
+      if (teamCode) {
+        try {
+          sessionStorage.setItem("pending_team_code", teamCode);
+          localStorage.setItem("tashan_pending_team_invite", JSON.stringify({ code: teamCode, ts: Date.now() }));
+        } catch {}
+      }
     })();
 
     async function handlePendingDeepLink() {
@@ -5835,12 +6123,35 @@
       try {
         addYu = sessionStorage.getItem("pending_add_yu") || "";
         teamCode = sessionStorage.getItem("pending_team_code") || "";
+        if (!teamCode) {
+          const raw = localStorage.getItem("tashan_pending_team_invite");
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.code && (Date.now() - Number(parsed.ts || 0) < 24 * 3600 * 1000)) {
+              teamCode = String(parsed.code);
+            } else {
+              localStorage.removeItem("tashan_pending_team_invite");
+            }
+          }
+        }
       } catch {}
       if (!addYu && !teamCode) return;
       if (!state.user) {
         openAuthModal("register");
         if (teamCode && $("regInvite")) $("regInvite").value = teamCode;
-        if ($("loginErr") && addYu) {
+        if (teamCode && $("loginErr")) {
+          let label = `受邀加入团队（${teamCode}），登录或注册后将打开实名入团窗口`;
+          try {
+            const pr = await fetch(`api/teams/invite-preview?code=${encodeURIComponent(teamCode)}`);
+            const pd = await pr.json().catch(() => ({}));
+            if (pr.ok && pd.ok) {
+              label = `受邀加入「${pd.team_name}」团队，登录或注册他山账号后即可填写团内实名加入`;
+            }
+          } catch {}
+          $("loginErr").style.color = "var(--t1-primary-deep)";
+          $("loginErr").textContent = label;
+          $("loginErr").classList.remove("hidden");
+        } else if ($("loginErr") && addYu) {
           $("loginErr").style.color = "var(--t1-primary-deep)";
           $("loginErr").textContent = `注册或登录后，将自动打开向玉号 ${addYu} 发送好友申请`;
           $("loginErr").classList.remove("hidden");
@@ -5850,15 +6161,14 @@
       try {
         sessionStorage.removeItem("pending_add_yu");
         sessionStorage.removeItem("pending_team_code");
+        localStorage.removeItem("tashan_pending_team_invite");
       } catch {}
-      if (teamCode && state.ssoEnabled) {
-        $("joinTeamCode").value = teamCode;
-        if (!addYu) {
-          enterWorkspace();
-          setActiveView("team");
-        }
+      if (teamCode) {
+        enterWorkspace();
+        setActiveView("team");
+        setTimeout(() => openTeamJoinModal(teamCode), 250);
       }
-      if (addYu) {
+      if (addYu && !teamCode) {
         enterWorkspace();
         setActiveView("messages");
         setTimeout(() => {

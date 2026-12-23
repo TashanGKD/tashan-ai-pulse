@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 import urllib.error
 import urllib.request
 
+import qr_svg
 import shoushu
 
 
@@ -666,7 +667,51 @@ def get_account_teams(data_dir: Path, account_id: str) -> list[dict[str, Any]]:
     return out
 
 
-def add_member_to_team(data_dir: Path, team_id: str, account_id: str, role: str = "member") -> dict[str, Any] | None:
+def team_requires_approval(team: dict[str, Any] | None) -> bool:
+    if not isinstance(team, dict):
+        return True
+    if "require_approval" not in team:
+        return True
+    return bool(team.get("require_approval"))
+
+
+def validate_team_real_name(raw: Any) -> tuple[bool, str]:
+    s = str(raw or "").strip()
+    if len(s) < 2 or len(s) > 24:
+        return False, "请填写真实姓名（2–24 个字）"
+    if re.search(r"[\x00-\x1f\x7f\u2028\u2029]", s):
+        return False, "真实姓名不能包含控制字符"
+    return True, s
+
+
+def _emit_system_message(data_dir: Path, to_account_id: str, title: str, body: str) -> None:
+    if not to_account_id:
+        return
+    msg_file = data_dir / "messages.json"
+    store = read_json(msg_file, {"messages": []})
+    msgs = list(store.get("messages") or [])
+    msgs.append({
+        "id": f"msg_{datetime.now(CST).strftime('%Y%m%d%H%M%S')}_{secrets.token_hex(4)}",
+        "from_account_id": "tashan-support",
+        "from_name": "他山客服",
+        "from_member_type": "system",
+        "to_account_id": to_account_id,
+        "title": title[:80],
+        "body": body[:4000],
+        "ref_url": "",
+        "via": "system",
+        "level": "L2",
+        "approved_by_human": True,
+        "source_agent": "system",
+        "created_at": now_iso(),
+        "read_at": None,
+    })
+    if len(msgs) > 2000:
+        msgs = msgs[-2000:]
+    atomic_write_json(msg_file, {"messages": msgs, "updated_at": now_iso()})
+
+
+def add_member_to_team(data_dir: Path, team_id: str, account_id: str, role: str = "member", real_name: str = "") -> dict[str, Any] | None:
     store = ensure_teams_store(data_dir)
     teams = store.setdefault("teams", {})
     t = teams.get(team_id)
@@ -678,14 +723,25 @@ def add_member_to_team(data_dir: Path, team_id: str, account_id: str, role: str 
                 "description": "他山科学智能社区",
                 "created_by": account_id,
                 "created_at": now_iso(),
+                "require_approval": True,
                 "members": {},
+                "member_real_names": {},
+                "join_requests": [],
             }
             teams["tashan"] = t
         else:
             return None
     members = t.setdefault("members", {})
+    changed = False
     if account_id not in members:
         members[account_id] = {"role": role, "joined_at": now_iso()}
+        changed = True
+    if real_name:
+        rnames = t.setdefault("member_real_names", {})
+        if rnames.get(account_id) != real_name:
+            rnames[account_id] = real_name
+            changed = True
+    if changed:
         save_teams_store(data_dir, store)
     return {
         "id": team_id,
@@ -693,6 +749,7 @@ def add_member_to_team(data_dir: Path, team_id: str, account_id: str, role: str 
         "description": str(t.get("description") or ""),
         "role": str(members[account_id].get("role") or "member"),
         "member_count": len(members),
+        "require_approval": team_requires_approval(t),
     }
 
 
@@ -2051,6 +2108,59 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 sort_by = str((qs.get("sort") or ["usage"])[0]).strip()
                 self.send_json(200, build_plaza_leaderboard(data_dir, scope=scope, sort_by=sort_by))
                 return
+            if path == "/api/teams/invite-preview":
+                qs = parse_qs(parsed.query)
+                code = str((qs.get("code") or [""])[0]).strip().upper()
+                if not code:
+                    self.send_json(400, {"error": "缺少邀请码"})
+                    return
+                invs = load_invites(data_dir)
+                matched = next((e for e in invs if hmac.compare_digest(code, str(e.get("code", "")).upper())), None)
+                if not matched:
+                    self.send_json(404, {"error": "邀请码无效或已失效"})
+                    return
+                tid = str(matched.get("team_id") or "tashan")
+                trec = (ensure_teams_store(data_dir).get("teams") or {}).get(tid)
+                if not trec:
+                    self.send_json(404, {"error": "对应团队不存在"})
+                    return
+                self.send_json(200, {
+                    "ok": True,
+                    "code": code,
+                    "team_id": tid,
+                    "team_name": str(trec.get("name") or tid),
+                    "team_desc": str(trec.get("description") or ""),
+                    "require_approval": team_requires_approval(trec),
+                    "member_count": len(trec.get("members") or {}),
+                })
+                return
+            if path == "/api/teams/invite-qr.svg":
+                qs = parse_qs(parsed.query)
+                code = str((qs.get("code") or [""])[0]).strip().upper()
+                if not code:
+                    self.send_json(400, {"error": "missing_code"})
+                    return
+                invs = load_invites(data_dir)
+                matched = next((e for e in invs if hmac.compare_digest(code, str(e.get("code", "")).upper())), None)
+                if not matched:
+                    self.send_json(404, {"error": "invalid_code"})
+                    return
+                base_origin = str(self.headers.get("X-Forwarded-Origin") or "").strip()
+                if not base_origin:
+                    proto = str(self.headers.get("X-Forwarded-Proto") or "https").strip()
+                    host = str(self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "preview.tashan.ac.cn").strip()
+                    prefix = "/quota" if "tashan.ac.cn" in host else ""
+                    base_origin = f"{proto}://{host}{prefix}"
+                join_url = f"{base_origin.rstrip('/')}/?team={code}"
+                svg_bytes = qr_svg.render_qr_svg(join_url, module_px=8, border=4).encode("utf-8")
+                self.send_response(200)
+                self.send_common_headers()
+                self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(svg_bytes)))
+                self.end_headers()
+                self.wfile.write(svg_bytes)
+                return
             if path == "/api/my/teams":
                 user = self.get_current_user()
                 if not user:
@@ -2100,15 +2210,22 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     trec = teams_map[active_tid]
                     team_member_ids = list((trec.get("members") or {}).keys())
                     my_role = str(((trec.get("members") or {}).get(my_acct_id) or {}).get("role") or "member")
+                    real_names_map = trec.get("member_real_names") or {}
                     active_team_obj = {
                         "id": active_tid,
                         "name": str(trec.get("name") or active_tid),
                         "description": str(trec.get("description") or ""),
                         "role": my_role,
                         "member_count": len(team_member_ids),
+                        "require_approval": team_requires_approval(trec),
+                        "my_real_name": str(real_names_map.get(my_acct_id) or ""),
                     }
                     if my_role == "admin" or is_admin:
                         active_team_obj["invites"] = [e for e in all_invs if str(e.get("team_id") or "tashan") == active_tid]
+                        active_team_obj["pending_requests"] = [
+                            r for r in (trec.get("join_requests") or [])
+                            if isinstance(r, dict) and r.get("status") == "pending"
+                        ]
 
                 # Scope visible accounts to caller's own account + active team members (site admin sees all)
                 if not is_admin:
@@ -2116,6 +2233,27 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     if my_acct_id:
                         allowed_ids.add(my_acct_id)
                     dash["accounts"] = [a for a in (dash.get("accounts") or []) if a.get("account_id") in allowed_ids]
+
+                # Annotate each account with its per-team real name in active_team
+                if active_tid and active_tid in teams_map:
+                    rnames_map = (teams_map[active_tid].get("member_real_names") or {})
+                    for a in (dash.get("accounts") or []):
+                        aid = str(a.get("account_id") or "")
+                        a["team_real_name"] = str(rnames_map.get(aid) or "")
+
+                my_pending_reqs = []
+                if my_acct_id:
+                    for tid_k, trec_k in teams_map.items():
+                        for r in (trec_k.get("join_requests") or []):
+                            if isinstance(r, dict) and r.get("account_id") == my_acct_id and r.get("status") == "pending":
+                                my_pending_reqs.append({
+                                    "team_id": tid_k,
+                                    "team_name": str(trec_k.get("name") or tid_k),
+                                    "real_name": str(r.get("real_name") or ""),
+                                    "note": str(r.get("note") or ""),
+                                    "created_at": str(r.get("created_at") or ""),
+                                })
+                dash["my_pending_team_requests"] = my_pending_reqs
 
                 profiles = (read_json(data_dir / "profiles.json", {"profiles": {}}).get("profiles")) or {}
                 my_prof = profiles.get(my_acct_id) or {}
@@ -3541,13 +3679,21 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         "description": tdesc,
                         "created_by": my_acct_id,
                         "created_at": now_iso(),
+                        "require_approval": True,
                         "members": {my_acct_id: {"role": "admin", "joined_at": now_iso()}},
+                        "member_real_names": {},
+                        "join_requests": [],
                     }
+                    creator_rn = str(body.get("real_name") or "").strip()
+                    if creator_rn:
+                        ok_rn, clean_rn = validate_team_real_name(creator_rn)
+                        if ok_rn:
+                            teams[tid]["member_real_names"][my_acct_id] = clean_rn
                     save_teams_store(data_dir, store)
                     created_invs = add_invites(data_dir, count=1, label=f"{tname}邀请码", team_id=tid)
                 self.send_json(200, {
                     "ok": True,
-                    "team": {"id": tid, "name": tname, "description": tdesc, "role": "admin", "member_count": 1},
+                    "team": {"id": tid, "name": tname, "description": tdesc, "role": "admin", "member_count": 1, "require_approval": True},
                     "invite_code": created_invs[0]["code"],
                 })
                 return
@@ -3561,9 +3707,15 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 if not code:
                     self.send_json(400, {"error": "请输入团队邀请码"})
                     return
+                ok_rn, clean_rn = validate_team_real_name(body.get("real_name"))
+                if not ok_rn:
+                    self.send_json(400, {"error": clean_rn})
+                    return
+                note = str(body.get("note") or "").strip()[:120]
                 ureg = read_json(users_file, {"users": {}}).get("users") or {}
                 urec = ureg.get(str(user.get("u") or "").lower()) or {}
                 my_acct_id = str(urec.get("account_id") or user.get("u") or "").strip()
+                my_disp = str(urec.get("display_name") or user.get("name") or my_acct_id).strip()
                 with _STORE_LOCK:
                     invs = load_invites(data_dir)
                     matched = next((e for e in invs if hmac.compare_digest(code, str(e.get("code", "")).upper())), None)
@@ -3571,14 +3723,217 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         self.send_json(403, {"error": "邀请码无效或已失效"})
                         return
                     tid = str(matched.get("team_id") or "tashan")
-                    joined = add_member_to_team(data_dir, tid, my_acct_id, role="member")
+                    store = ensure_teams_store(data_dir)
+                    trec = (store.get("teams") or {}).get(tid)
+                    if not trec:
+                        self.send_json(404, {"error": "该邀请码对应的团队不存在"})
+                        return
+                    tname = str(trec.get("name") or tid)
+                    members = trec.setdefault("members", {})
+                    if my_acct_id in members:
+                        trec.setdefault("member_real_names", {})[my_acct_id] = clean_rn
+                        save_teams_store(data_dir, store)
+                        self.send_json(200, {
+                            "ok": True,
+                            "already_member": True,
+                            "pending_approval": False,
+                            "team": {
+                                "id": tid, "name": tname, "description": str(trec.get("description") or ""),
+                                "role": str(members[my_acct_id].get("role") or "member"),
+                                "member_count": len(members),
+                                "require_approval": team_requires_approval(trec),
+                            },
+                        })
+                        return
+                    if team_requires_approval(trec):
+                        my_yu = str(ensure_yu_numbers(data_dir).get(my_acct_id) or "")
+                        reqs = trec.setdefault("join_requests", [])
+                        existing_req = next(
+                            (r for r in reqs if isinstance(r, dict) and r.get("account_id") == my_acct_id and r.get("status") == "pending"),
+                            None,
+                        )
+                        if existing_req:
+                            existing_req["real_name"] = clean_rn
+                            existing_req["note"] = note
+                            existing_req["invite_code"] = code
+                            existing_req["display_name"] = my_disp
+                            existing_req["yu_number"] = my_yu
+                            existing_req["created_at"] = now_iso()
+                            req_obj = existing_req
+                        else:
+                            req_obj = {
+                                "id": f"treq_{datetime.now(CST).strftime('%Y%m%d%H%M%S')}_{secrets.token_hex(3)}",
+                                "account_id": my_acct_id,
+                                "display_name": my_disp,
+                                "yu_number": my_yu,
+                                "real_name": clean_rn,
+                                "note": note,
+                                "invite_code": code,
+                                "status": "pending",
+                                "created_at": now_iso(),
+                                "reviewed_at": "",
+                                "reviewed_by": "",
+                                "reject_reason": "",
+                            }
+                            reqs.append(req_obj)
+                        save_teams_store(data_dir, store)
+                        admin_ids = [aid for aid, m in members.items() if isinstance(m, dict) and m.get("role") == "admin"]
+                        note_line = f"\n申请备注：{note}" if note else ""
+                        for adm_id in admin_ids:
+                            _emit_system_message(
+                                data_dir,
+                                adm_id,
+                                f"【入团申请】{clean_rn} 申请加入「{tname}」",
+                                f"申请人：{clean_rn}（{my_disp}，玉号 #{my_yu}）\n使用邀请码：{code}{note_line}\n\n请前往「团队」页顶部「待审核」处一键通过或拒绝。",
+                            )
+                        self.send_json(200, {
+                            "ok": True,
+                            "pending_approval": True,
+                            "team": {"id": tid, "name": tname, "description": str(trec.get("description") or ""), "require_approval": True},
+                            "request": req_obj,
+                        })
+                        return
+                    joined = add_member_to_team(data_dir, tid, my_acct_id, role="member", real_name=clean_rn)
                     if not joined:
                         self.send_json(404, {"error": "该邀请码对应的团队不存在"})
                         return
                     matched["uses"] = int(matched.get("uses") or 0) + 1
                     matched["last_used_at"] = now_iso()
                     atomic_write_json(data_dir / "invite.json", {"codes": invs, "updated_at": now_iso()})
-                self.send_json(200, {"ok": True, "team": joined})
+                self.send_json(200, {"ok": True, "pending_approval": False, "team": joined})
+                return
+
+            if path == "/api/teams/settings":
+                user = self.get_current_user()
+                if not user:
+                    self.send_json(401, {"error": "请先登录"})
+                    return
+                tid = str(body.get("team_id") or "").strip()
+                if not tid:
+                    self.send_json(400, {"error": "缺少 team_id"})
+                    return
+                ureg = read_json(users_file, {"users": {}}).get("users") or {}
+                urec = ureg.get(str(user.get("u") or "").lower()) or {}
+                my_acct_id = str(urec.get("account_id") or user.get("u") or "").strip()
+                is_site_admin = user.get("role") == "admin"
+                with _STORE_LOCK:
+                    store = ensure_teams_store(data_dir)
+                    trec = (store.get("teams") or {}).get(tid)
+                    if not trec:
+                        self.send_json(404, {"error": "团队不存在"})
+                        return
+                    my_role = str(((trec.get("members") or {}).get(my_acct_id) or {}).get("role") or "")
+                    if my_role != "admin" and not is_site_admin:
+                        self.send_json(403, {"error": "仅团队管理员可修改审核设置"})
+                        return
+                    if "require_approval" in body:
+                        trec["require_approval"] = bool(body.get("require_approval"))
+                    save_teams_store(data_dir, store)
+                    cur_val = team_requires_approval(trec)
+                self.send_json(200, {"ok": True, "team_id": tid, "require_approval": cur_val})
+                return
+
+            if path == "/api/teams/requests/review":
+                user = self.get_current_user()
+                if not user:
+                    self.send_json(401, {"error": "请先登录"})
+                    return
+                tid = str(body.get("team_id") or "").strip()
+                req_id = str(body.get("request_id") or "").strip()
+                action = str(body.get("action") or "").strip().lower()
+                reason = str(body.get("reason") or "").strip()[:120]
+                if not tid or not req_id or action not in ("approve", "reject"):
+                    self.send_json(400, {"error": "参数不完整"})
+                    return
+                ureg = read_json(users_file, {"users": {}}).get("users") or {}
+                urec = ureg.get(str(user.get("u") or "").lower()) or {}
+                my_acct_id = str(urec.get("account_id") or user.get("u") or "").strip()
+                is_site_admin = user.get("role") == "admin"
+                with _STORE_LOCK:
+                    store = ensure_teams_store(data_dir)
+                    trec = (store.get("teams") or {}).get(tid)
+                    if not trec:
+                        self.send_json(404, {"error": "团队不存在"})
+                        return
+                    my_role = str(((trec.get("members") or {}).get(my_acct_id) or {}).get("role") or "")
+                    if my_role != "admin" and not is_site_admin:
+                        self.send_json(403, {"error": "仅团队管理员可审核入团申请"})
+                        return
+                    reqs = trec.get("join_requests") or []
+                    target_req = next((r for r in reqs if isinstance(r, dict) and r.get("id") == req_id), None)
+                    if not target_req:
+                        self.send_json(404, {"error": "申请记录不存在"})
+                        return
+                    if target_req.get("status") != "pending":
+                        self.send_json(400, {"error": "该申请已处理"})
+                        return
+                    tname = str(trec.get("name") or tid)
+                    applicant_id = str(target_req.get("account_id") or "")
+                    real_name = str(target_req.get("real_name") or "").strip()
+                    target_req["reviewed_at"] = now_iso()
+                    target_req["reviewed_by"] = my_acct_id
+                    if action == "approve":
+                        target_req["status"] = "approved"
+                        members = trec.setdefault("members", {})
+                        if applicant_id and applicant_id not in members:
+                            members[applicant_id] = {"role": "member", "joined_at": now_iso()}
+                        if applicant_id and real_name:
+                            trec.setdefault("member_real_names", {})[applicant_id] = real_name
+                        save_teams_store(data_dir, store)
+                        inv_code = str(target_req.get("invite_code") or "").upper()
+                        if inv_code:
+                            invs = load_invites(data_dir)
+                            for e in invs:
+                                if str(e.get("code", "")).upper() == inv_code:
+                                    e["uses"] = int(e.get("uses") or 0) + 1
+                                    e["last_used_at"] = now_iso()
+                                    break
+                            atomic_write_json(data_dir / "invite.json", {"codes": invs, "updated_at": now_iso()})
+                        _emit_system_message(
+                            data_dir,
+                            applicant_id,
+                            f"【入团通过】欢迎加入「{tname}」",
+                            f"{real_name} 你好！你的入团申请已通过，现已正式加入「{tname}」团队。刷新页面即可在「团队」看板查看团队动态。",
+                        )
+                    else:
+                        target_req["status"] = "rejected"
+                        target_req["reject_reason"] = reason
+                        save_teams_store(data_dir, store)
+                        reason_line = f"\n说明：{reason}" if reason else ""
+                        _emit_system_message(
+                            data_dir,
+                            applicant_id,
+                            f"【入团申请未通过】「{tname}」",
+                            f"你申请加入「{tname}」团队暂未通过审核。{reason_line}\n如有需要，可补充备注后重新提交申请。",
+                        )
+                self.send_json(200, {"ok": True, "request_id": req_id, "status": target_req["status"]})
+                return
+
+            if path == "/api/teams/my-real-name":
+                user = self.get_current_user()
+                if not user:
+                    self.send_json(401, {"error": "请先登录"})
+                    return
+                tid = str(body.get("team_id") or "").strip()
+                ok_rn, clean_rn = validate_team_real_name(body.get("real_name"))
+                if not tid:
+                    self.send_json(400, {"error": "缺少 team_id"})
+                    return
+                if not ok_rn:
+                    self.send_json(400, {"error": clean_rn})
+                    return
+                ureg = read_json(users_file, {"users": {}}).get("users") or {}
+                urec = ureg.get(str(user.get("u") or "").lower()) or {}
+                my_acct_id = str(urec.get("account_id") or user.get("u") or "").strip()
+                with _STORE_LOCK:
+                    store = ensure_teams_store(data_dir)
+                    trec = (store.get("teams") or {}).get(tid)
+                    if not trec or my_acct_id not in (trec.get("members") or {}):
+                        self.send_json(403, {"error": "你不在该团队中"})
+                        return
+                    trec.setdefault("member_real_names", {})[my_acct_id] = clean_rn
+                    save_teams_store(data_dir, store)
+                self.send_json(200, {"ok": True, "team_id": tid, "real_name": clean_rn})
                 return
 
             if path == "/api/teams/leave":
