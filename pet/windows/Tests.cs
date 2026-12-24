@@ -318,10 +318,20 @@ namespace TashanStone
                     Check(pet.Find<Border>("Deck").Visibility==Visibility.Collapsed,"close");
                     var msg = new Message { id="msg_fixture", from_name="青松", title="图表确认",
                         body="周五的协作图表已更新。\n\n请核对图注里的单位，保留 **原始格式**。",ref_url="https://example.test/notes" };
-                    data.inbox=new Inbox { unread_count=2,latest=msg };
+                    var msg2 = new Message { id="msg_fixture_2", from_name="明月", title="实验数据",
+                        body="第二封未读传书正文。",ref_url="" };
+                    data.inbox=new Inbox { unread_count=2,latest=msg,items=new[]{msg,msg2} };
                     pet.Render(data,"小玉已同步  ·  14:25:36");
                     pet.Panel(true,false);
+                    Check(pet.Find<StackPanel>("InboxRows").Children.Count==2 &&
+                        pet.Find<StackPanel>("InboxDetail").Visibility==Visibility.Collapsed,"folded inbox list by default");
+                    ((Button)pet.Find<StackPanel>("InboxRows").Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(pet.Find<StackPanel>("InboxDetail").Visibility==Visibility.Visible &&
+                        pet.Find<TextBlock>("Letter").Text==msg2.body,"expand chosen message row");
+                    ((Button)pet.Find<StackPanel>("InboxRows").Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Check(pet.Find<TextBlock>("Letter").Text==msg.body && msg.CopyText().EndsWith(msg.body),"plain text and Markdown");
+                    ((Button)pet.Find<StackPanel>("InboxRows").Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(pet.Find<StackPanel>("InboxDetail").Visibility==Visibility.Collapsed,"collapse on second click");
                     Check(pet.Find<TextBlock>("Badge").Text.Contains("青松"),"unread alert");
                     Preview(pet,"inbox");
                     data.team=null;

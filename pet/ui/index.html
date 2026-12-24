@@ -350,27 +350,56 @@
   .ctx-sep { height: 1px; background: rgba(148, 163, 184, 0.2); margin: 2px 6px; }
   .hidden { display: none !important; }
   .mp-inbox {
-    background: rgba(79, 168, 170, 0.10);
-    border: 1px solid rgba(79, 168, 170, 0.28);
+    background: rgba(79, 168, 170, 0.08);
+    border: 1px solid rgba(79, 168, 170, 0.26);
     border-radius: 12px;
-    padding: 8px 10px;
+    padding: 7px 9px;
     display: flex; flex-direction: column; gap: 5px;
   }
   .mp-inbox-hd {
     display: flex; align-items: center; justify-content: space-between;
     font-size: 11px; font-weight: 600; color: var(--teal-dark);
   }
+  .mp-inbox-list {
+    display: flex; flex-direction: column; gap: 4px;
+    max-height: 152px; overflow-y: auto;
+  }
+  .mp-inbox-item {
+    border-radius: 9px; background: rgba(255, 255, 255, 0.84);
+    border: 1px solid rgba(79, 168, 170, 0.16);
+    overflow: hidden; transition: border-color 0.14s, background 0.14s;
+  }
+  .mp-inbox-item.open {
+    background: #fff; border-color: rgba(79, 168, 170, 0.42);
+  }
+  .mp-inbox-row {
+    width: 100%; border: none; background: transparent; cursor: pointer;
+    padding: 5px 8px; text-align: left; display: flex; flex-direction: column; gap: 2px;
+  }
+  .mp-inbox-row:hover { background: rgba(79, 168, 170, 0.08); }
+  .mp-inbox-row-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 11px; font-weight: 600; color: var(--teal-dark);
+  }
+  .mp-inbox-row-prev {
+    font-size: 11px; color: var(--ink); opacity: 0.82;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mp-inbox-detail {
+    padding: 4px 8px 7px; border-top: 1px dashed rgba(79, 168, 170, 0.2);
+    display: flex; flex-direction: column; gap: 5px;
+  }
   .mp-inbox-body {
     font-size: 11.5px; line-height: 1.45; color: var(--ink);
-    max-height: 56px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+    max-height: 82px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
   }
   .mp-inbox-acts { display: flex; gap: 6px; margin-top: 2px; }
   .mp-inbox-btn {
     flex: 1; border: none; border-radius: 7px; padding: 4px 6px;
     font-size: 11px; font-weight: 600; cursor: pointer;
-    background: rgba(255,255,255,0.88); color: var(--teal-dark);
+    background: rgba(241, 247, 246, 0.96); color: var(--teal-dark);
   }
-  .mp-inbox-btn:hover { background: #fff; }
+  .mp-inbox-btn:hover { background: #e6f2f0; }
   .mp-inbox-btn.primary { background: var(--teal); color: #fff; }
   .p-card {
     cursor: pointer;
@@ -511,11 +540,7 @@
           <span id="mpInboxFrom">✉ 小玉传书</span>
           <span id="mpInboxCount" class="mono"></span>
         </div>
-        <div class="mp-inbox-body" id="mpInboxBody"></div>
-        <div class="mp-inbox-acts">
-          <button class="mp-inbox-btn" id="btnInboxCopy">复制原文给 AI</button>
-          <button class="mp-inbox-btn primary" id="btnInboxRead">标为已读</button>
-        </div>
+        <div class="mp-inbox-list" id="mpInboxList"></div>
       </div>
 
       <div id="mpEmeraldWrap" class="hidden">
@@ -833,7 +858,10 @@ function applyVisualState() {
   if (!d?.inbox?.unread_count || !d.inbox.latest) {
     currentLatestMsg = null;
     document.getElementById("mpInboxCard").classList.add("hidden");
-    for (const id of ["mpInboxBody", "mpInboxFrom", "mpInboxCount"]) document.getElementById(id).textContent = "";
+    const l = document.getElementById("mpInboxList");
+    if (l) l.innerHTML = "";
+    document.getElementById("mpInboxFrom").textContent = "✉ 小玉传书";
+    document.getElementById("mpInboxCount").textContent = "";
   }
   if (!d) {
     document.getElementById("bubbleTitle").textContent = petName + " · 暂无当日数据";
@@ -846,28 +874,95 @@ function applyVisualState() {
   const m = d.member || {};
   const t = d.team || {};
   const q = d.quota || {};
-  const inbox = d.inbox || { unread_count: 0, latest: null };
+  const inbox = d.inbox || { unread_count: 0, latest: null, items: [] };
   const myTotal = (m.today_input || 0) + (m.today_output || 0);
 
   const inboxCard = document.getElementById("mpInboxCard");
-  if (inbox.unread_count > 0 && inbox.latest) {
-    currentLatestMsg = inbox.latest;
+  const inboxItems = Array.isArray(inbox.items) && inbox.items.length
+    ? inbox.items
+    : (inbox.latest ? [inbox.latest] : []);
+  if (inbox.unread_count > 0 && inboxItems.length) {
+    currentLatestMsg = inboxItems[0];
     inboxCard.classList.remove("hidden");
-    const sender = inbox.latest.from_name || inbox.latest.from_account_id || "伙伴";
-    const srcParts = [inbox.latest.from_device_name, inbox.latest.from_agent].filter(Boolean);
-    const srcNote = srcParts.length ? ` · ${srcParts.join("/")}` : "";
-    const title = inbox.latest.title ? `「${inbox.latest.title}」\n` : "";
-    document.getElementById("mpInboxFrom").textContent = `✉ ${sender}${inbox.latest.from_member_type === "agent" ? " 🤖" : ""}${srcNote}`;
+    document.getElementById("mpInboxFrom").textContent = "✉ 小玉传书（点条目展开）";
     document.getElementById("mpInboxCount").textContent = `${inbox.unread_count} 条未读`;
-    const body = document.getElementById("mpInboxBody");
-    const message = title + (inbox.latest.body || "");
-    if (body.textContent !== message) body.textContent = message;
-    document.getElementById("btnInboxRead").disabled = false;
-    if (inbox.latest.id && inbox.latest.id !== lastNotifiedMsgId) {
-      lastNotifiedMsgId = inbox.latest.id;
-      document.getElementById("monitorBody").scrollTop = 0;
-      body.scrollTop = 0;
-      if (!inbox.latest.silent) triggerBoing();
+    if (window._expandedInboxId && !inboxItems.some(x => x.id === window._expandedInboxId)) {
+      window._expandedInboxId = null;
+    }
+    const listEl = document.getElementById("mpInboxList");
+    const renderInboxRows = () => {
+      listEl.innerHTML = "";
+      inboxItems.forEach(item => {
+        const isOpen = window._expandedInboxId === item.id;
+        const sender = item.from_name || item.from_account_id || "伙伴";
+        const hhmm = (item.created_at || "").slice(11, 16);
+        const prev = ((item.title ? `${item.title} · ` : "") + (item.body || "")).replace(/\s+/g, " ").trim();
+        const wrap = document.createElement("div");
+        wrap.className = "mp-inbox-item" + (isOpen ? " open" : "");
+        const rowBtn = document.createElement("button");
+        rowBtn.type = "button";
+        rowBtn.className = "mp-inbox-row";
+        const topDiv = document.createElement("div");
+        topDiv.className = "mp-inbox-row-top";
+        const leftSpan = document.createElement("span");
+        leftSpan.textContent = `${sender}${item.from_member_type === "agent" ? " 🤖" : ""}`;
+        const rightSpan = document.createElement("span");
+        rightSpan.className = "mono";
+        rightSpan.style.cssText = "font-size:10px; opacity:0.75; flex-shrink:0;";
+        rightSpan.textContent = `${hhmm ? hhmm + " " : ""}${isOpen ? "▾" : "▸"}`;
+        topDiv.append(leftSpan, rightSpan);
+        const prevDiv = document.createElement("div");
+        prevDiv.className = "mp-inbox-row-prev";
+        prevDiv.textContent = prev || "(无正文)";
+        rowBtn.append(topDiv, prevDiv);
+        rowBtn.onclick = () => {
+          window._expandedInboxId = (window._expandedInboxId === item.id) ? null : item.id;
+          currentLatestMsg = item;
+          renderInboxRows();
+        };
+        wrap.appendChild(rowBtn);
+        if (isOpen) {
+          const det = document.createElement("div");
+          det.className = "mp-inbox-detail";
+          const bodyDiv = document.createElement("div");
+          bodyDiv.className = "mp-inbox-body";
+          bodyDiv.textContent = (item.title ? `「${item.title}」\n` : "") + (item.body || "");
+          const acts = document.createElement("div");
+          acts.className = "mp-inbox-acts";
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "mp-inbox-btn";
+          copyBtn.textContent = "复制原文给 AI";
+          copyBtn.onclick = () => {
+            const lines = [];
+            if (item.title) lines.push(`# ${item.title}`);
+            lines.push(`发件人：${sender}`);
+            if (item.ref_url) lines.push(`关联链接：${item.ref_url}`);
+            lines.push("", item.body || "");
+            postNative({ type: "copyText", text: lines.join("\n") });
+            copyBtn.textContent = "已复制 ✓";
+            setTimeout(() => { copyBtn.textContent = "复制原文给 AI"; }, 1200);
+          };
+          const readBtn = document.createElement("button");
+          readBtn.type = "button";
+          readBtn.className = "mp-inbox-btn primary";
+          readBtn.textContent = "标为已读";
+          readBtn.onclick = () => {
+            readBtn.disabled = true;
+            window._expandedInboxId = null;
+            postNative({ type: "markMessageRead", id: item.id });
+          };
+          acts.append(copyBtn, readBtn);
+          det.append(bodyDiv, acts);
+          wrap.appendChild(det);
+        }
+        listEl.appendChild(wrap);
+      });
+    };
+    renderInboxRows();
+    if (inboxItems[0].id && inboxItems[0].id !== lastNotifiedMsgId) {
+      lastNotifiedMsgId = inboxItems[0].id;
+      if (!inboxItems[0].silent) triggerBoing();
     }
   }
 
@@ -1541,23 +1636,6 @@ document.getElementById("btnOpenWeb").onclick = () => postNative({ type: "openUr
 document.getElementById("btnRefresh").onclick = () => {
   document.getElementById("bubbleSub").textContent = "正在刷新...";
   postNative({ type: "refresh" });
-};
-document.getElementById("btnInboxCopy").onclick = () => {
-  if (!currentLatestMsg) return;
-  const lines = [];
-  if (currentLatestMsg.title) lines.push(`# ${currentLatestMsg.title}`);
-  lines.push(`发件人：${currentLatestMsg.from_name || currentLatestMsg.from_account_id}`);
-  if (currentLatestMsg.ref_url) lines.push(`关联链接：${currentLatestMsg.ref_url}`);
-  lines.push("", currentLatestMsg.body || "");
-  postNative({ type: "copyText", text: lines.join("\n") });
-  const btn = document.getElementById("btnInboxCopy");
-  btn.textContent = "已复制 ✓";
-  setTimeout(() => { btn.textContent = "复制原文给 AI"; }, 1200);
-};
-document.getElementById("btnInboxRead").onclick = () => {
-  if (!currentLatestMsg || !currentLatestMsg.id) return;
-  document.getElementById("btnInboxRead").disabled = true;
-  postNative({ type: "markMessageRead", id: currentLatestMsg.id });
 };
 document.getElementById("btnCloseMonitor").onclick = () => closePanel();
 document.getElementById("btnCloseSettings").onclick = () => closePanel();

@@ -324,23 +324,88 @@ namespace TashanStone
             }
             Text("Badge", m != null && snapshot.LocalCache ? "本机统计" : label);
         }
-        void RenderInbox(Inbox inbox)
+        string expandedInboxId;
+        void SelectInboxMessage(Message m, bool expand)
         {
-            var next = inbox != null && inbox.unread_count > 0 ? inbox.latest : null;
-            bool changed = next != null && (letter == null || next.id != letter.id);
-            letter = next;
+            letter = m;
+            expandedInboxId = expand && m != null ? m.id : null;
             Find<Button>("DriveFile").Visibility = letter!=null && CitizenMailbox.IsDriveFile(letter.ref_url)
                 ? Visibility.Visible : Visibility.Collapsed;
-            Find<Border>("InboxCard").Visibility = letter == null ? Visibility.Collapsed : Visibility.Visible;
-            Text("Unread",letter == null ? "" : inbox.unread_count + " 封未读");
-            Text("Sender",letter == null ? "" : "✉  来自 " + (letter.from_member_type=="agent" ? "AI · " : "") + letter.Sender);
             Text("Subject",letter == null ? "" : letter.title ?? "");
             Text("Letter",letter == null ? "" : letter.body ?? "");
             Find<TextBlock>("Subject").Visibility = letter==null || String.IsNullOrEmpty(letter.title) ? Visibility.Collapsed : Visibility.Visible;
             Find<Button>("ReadLetter").IsEnabled = letter != null && !String.IsNullOrEmpty(letter.id);
-            if (changed) {
-                Find<ScrollViewer>("MonitorScroll").ScrollToTop();
-                Find<ScrollViewer>("LetterScroll").ScrollToTop();
+            Find<StackPanel>("InboxDetail").Visibility = expand && letter != null ? Visibility.Visible : Visibility.Collapsed;
+            if (expand) Find<ScrollViewer>("LetterScroll").ScrollToTop();
+        }
+        void RenderInbox(Inbox inbox)
+        {
+            Message[] list = null;
+            if (inbox != null && inbox.unread_count > 0) {
+                if (inbox.items != null && inbox.items.Length > 0) list = inbox.items;
+                else if (inbox.latest != null) list = new[] { inbox.latest };
+            }
+            var rows = Find<StackPanel>("InboxRows");
+            rows.Children.Clear();
+            if (list == null || list.Length == 0) {
+                Find<Border>("InboxCard").Visibility = Visibility.Collapsed;
+                Text("Unread", "");
+                Text("Sender", "");
+                SelectInboxMessage(null, false);
+                return;
+            }
+            Find<Border>("InboxCard").Visibility = Visibility.Visible;
+            Text("Unread", inbox.unread_count + " 封未读");
+            Text("Sender", "✉  小玉传书（点条目展开）");
+            Message active = null;
+            if (!String.IsNullOrEmpty(expandedInboxId)) {
+                foreach (var it in list) if (it != null && it.id == expandedInboxId) { active = it; break; }
+            }
+            bool isExpanded = active != null;
+            SelectInboxMessage(active ?? list[0], isExpanded);
+            foreach (var item in list) {
+                if (item == null) continue;
+                Message captured = item;
+                bool open = isExpanded && captured.id == expandedInboxId;
+                string hhmm = (captured.created_at != null && captured.created_at.Length >= 16) ? captured.created_at.Substring(11, 5) : "";
+                string preview = ((String.IsNullOrEmpty(captured.title) ? "" : captured.title + " · ") + (captured.body ?? "")).Replace("\r", " ").Replace("\n", " ").Trim();
+                var grid = new Grid { Width = 248 };
+                grid.ColumnDefinitions.Add(new ColumnDefinition());
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var stack = new StackPanel();
+                stack.Children.Add(new TextBlock {
+                    Text = (captured.from_member_type == "agent" ? "AI · " : "") + captured.Sender,
+                    FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = ColorOf("#1C5A50"),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                stack.Children.Add(new TextBlock {
+                    Text = String.IsNullOrEmpty(preview) ? "(无正文)" : preview,
+                    FontSize = 11, Foreground = ColorOf("#3E5B57"),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                grid.Children.Add(stack);
+                var right = new TextBlock {
+                    Text = (String.IsNullOrEmpty(hhmm) ? "" : hhmm + " ") + (open ? "▾" : "▸"),
+                    FontSize = 10, Foreground = ColorOf("#537670"), VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(6, 0, 0, 0)
+                };
+                Grid.SetColumn(right, 1);
+                grid.Children.Add(right);
+                var rowBtn = new Button {
+                    Content = grid,
+                    Background = ColorOf(open ? "#FFFFFF" : "#F5FBF9"),
+                    BorderBrush = ColorOf(open ? "#8EC6B8" : "#D6EAE3"),
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(7, 5, 7, 5),
+                    Margin = new Thickness(0, 0, 0, 4),
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch
+                };
+                rowBtn.Click += delegate {
+                    bool nextOpen = !(expandedInboxId == captured.id);
+                    expandedInboxId = nextOpen ? captured.id : null;
+                    RenderInbox(inbox);
+                };
+                rows.Children.Add(rowBtn);
             }
         }
         static string PresenceColor(string p, bool online)

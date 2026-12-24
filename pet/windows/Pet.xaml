@@ -90,23 +90,29 @@
                       VerticalScrollBarVisibility="Auto" Focusable="False">
         <StackPanel x:Name="Stats">
           <Border x:Name="InboxCard" Visibility="Collapsed" CornerRadius="12" Background="#E9F5F1"
-                  BorderBrush="#CBE5DC" BorderThickness="1" Padding="11,9" Margin="0,0,0,9">
+                  BorderBrush="#CBE5DC" BorderThickness="1" Padding="10,8" Margin="0,0,0,9">
             <StackPanel>
-              <DockPanel>
+              <DockPanel Margin="1,0,1,4">
                 <TextBlock x:Name="Unread" DockPanel.Dock="Right" FontSize="11" Foreground="#256B60" Margin="5,0,0,0"/>
                 <TextBlock x:Name="Sender" FontSize="11" FontWeight="SemiBold" Foreground="#256B60" TextTrimming="CharacterEllipsis"/>
               </DockPanel>
-              <TextBlock x:Name="Subject" FontWeight="DemiBold" TextTrimming="CharacterEllipsis" Margin="0,5,0,0"/>
-              <ScrollViewer x:Name="LetterScroll" MaxHeight="86" HorizontalScrollBarVisibility="Disabled"
-                            VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,4,0,8">
-                <TextBlock x:Name="Letter" TextWrapping="Wrap" LineHeight="18"/>
+              <ScrollViewer MaxHeight="104" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel x:Name="InboxRows"/>
               </ScrollViewer>
-              <Button x:Name="DriveFile" Content="打开飞书文件  ↗" Visibility="Collapsed"
-                      Background="#FFFFFF" Padding="10,5" Margin="0,0,0,6" ToolTip="用默认浏览器打开飞书文件，访问权限由飞书核验"/>
-              <Grid>
-                <Button x:Name="CopyLetter" Content="复制原文" HorizontalAlignment="Left" Background="#FFFFFF" Padding="13,5"/>
-                <Button x:Name="ReadLetter" Content="标为已读" HorizontalAlignment="Right" Background="#176654" Foreground="White" Padding="13,5"/>
-              </Grid>
+              <StackPanel x:Name="InboxDetail" Visibility="Collapsed" Margin="0,6,0,0">
+                <Border Height="1" Background="#CBE5DC" Margin="0,0,0,6"/>
+                <TextBlock x:Name="Subject" FontWeight="DemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,3"/>
+                <ScrollViewer x:Name="LetterScroll" MaxHeight="86" HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,2,0,8">
+                  <TextBlock x:Name="Letter" TextWrapping="Wrap" LineHeight="18"/>
+                </ScrollViewer>
+                <Button x:Name="DriveFile" Content="打开飞书文件  ↗" Visibility="Collapsed"
+                        Background="#FFFFFF" Padding="10,5" Margin="0,0,0,6" ToolTip="用默认浏览器打开飞书文件，访问权限由飞书核验"/>
+                <Grid>
+                  <Button x:Name="CopyLetter" Content="复制原文" HorizontalAlignment="Left" Background="#FFFFFF" Padding="13,5"/>
+                  <Button x:Name="ReadLetter" Content="标为已读" HorizontalAlignment="Right" Background="#176654" Foreground="White" Padding="13,5"/>
+                </Grid>
+              </StackPanel>
             </StackPanel>
           </Border>
           <Expander x:Name="CitizenCard" Header="我的 AI  ·  未读传书" Visibility="Collapsed"

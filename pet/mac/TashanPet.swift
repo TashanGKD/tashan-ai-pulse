@@ -24,6 +24,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var revision: UInt = 0
     var pendingReadID: String?
     var displayedMessageID: String?
+    var displayedMessageIDs = Set<String>()
     var audioMapCache = [String: String]()
     let session = URLSession(configuration: .ephemeral, delegate: PetSessionDelegate(), delegateQueue: nil)
 
@@ -250,7 +251,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
         case "markMessageRead":
             if let msgId = body["id"] as? String, !msgId.isEmpty {
-                guard msgId == displayedMessageID, pendingReadID == nil else { return }
+                guard (msgId == displayedMessageID || displayedMessageIDs.contains(msgId)), pendingReadID == nil else { return }
                 pendingReadID = msgId
                 revision &+= 1
                 fetchAndPushData()
@@ -832,6 +833,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         let inbox = online?["inbox"] as? [String: Any]
         let latest = inbox?["latest"] as? [String: Any]
         displayedMessageID = latest?["id"] as? String
+        var ids = Set<String>()
+        if let lid = displayedMessageID { ids.insert(lid) }
+        if let items = inbox?["items"] as? [[String: Any]] {
+            for it in items {
+                if let iid = it["id"] as? String, !iid.isEmpty { ids.insert(iid) }
+            }
+        }
+        displayedMessageIDs = ids
         let payload = online ?? PetProtocol.offline()
         let text = payload.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
             .flatMap { String(data: $0, encoding: .utf8) } ?? "null"

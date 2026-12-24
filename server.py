@@ -1448,16 +1448,15 @@ def is_member_name_taken(data_dir: Path, name: str, exclude_account_id: str = ""
 
 
 def get_inbox_summary(data_dir: Path, account_id: str) -> dict[str, Any]:
-    """Return unread message count and latest unread message for a member (for pet-summary)."""
+    """Return unread message count, latest unread message, and up to 8 unread items (for pet-summary)."""
     if not account_id:
-        return {"unread_count": 0, "latest": None}
+        return {"unread_count": 0, "latest": None, "items": []}
     msgs = read_json(data_dir / "messages.json", {"messages": []}).get("messages") or []
     unread = [m for m in msgs if m.get("to_account_id") == account_id and not m.get("read_at")]
     unread.sort(key=lambda m: str(m.get("created_at") or ""), reverse=True)
-    latest = None
-    if unread:
-        m = unread[0]
-        latest = {
+
+    def _fmt(m: dict[str, Any]) -> dict[str, Any]:
+        return {
             "id": m.get("id") or "",
             "from_account_id": m.get("from_account_id") or "",
             "from_name": m.get("from_name") or "",
@@ -1473,7 +1472,9 @@ def get_inbox_summary(data_dir: Path, account_id: str) -> dict[str, Any]:
             "ref_url": m.get("ref_url") or "",
             "created_at": m.get("created_at") or "",
         }
-    return {"unread_count": len(unread), "latest": latest}
+
+    items = [_fmt(m) for m in unread[:8]]
+    return {"unread_count": len(unread), "latest": items[0] if items else None, "items": items}
 
 
 def render_agent_join_markdown(base_url: str) -> str:
@@ -2559,7 +2560,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 return
             if path == "/api/pet-release":
                 ver_file = APP_DIR / "pet" / "VERSION"
-                pet_ver = "3.1.1"
+                pet_ver = "3.1.2"
                 if ver_file.is_file():
                     try:
                         v = ver_file.read_text(encoding="utf-8").strip()
@@ -2576,7 +2577,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     {
                         "ok": True,
                         "version": pet_ver,
-                        "notes": "他山之石（小玉）v3.1.1：三端（macOS/Windows/Linux）桌面 ⬆ 更新角标与一键自更新闭环、小玉设计商店云端按需换肤（《青山明月》与小奇 WebP）、个人收件箱与插件微窗。",
+                        "notes": "他山之石（小玉）v3.1.2：桌宠传书升级为微信式折叠信息条目（按需展开、不遮挡用量卡片）、Windows 个人 AI 七位玉号只读预览与三端 ⬆ 更新角标。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
                         "plugins": [{"id": p["id"], "name": p["name"], "version": p["version"]} for p in plist],
@@ -4573,7 +4574,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 return
             if path == "/api/pet-release":
                 ver_file = APP_DIR / "pet" / "VERSION"
-                pet_ver = "3.1.1"
+                pet_ver = "3.1.2"
                 if ver_file.is_file():
                     try:
                         v = ver_file.read_text(encoding="utf-8").strip()
@@ -4590,7 +4591,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     {
                         "ok": True,
                         "version": pet_ver,
-                        "notes": "他山之石（小玉）v3.1.1：三端（macOS/Windows/Linux）桌面 ⬆ 更新角标与一键自更新闭环、小玉设计商店云端按需换肤（《青山明月》与小奇 WebP）、个人收件箱与插件微窗。",
+                        "notes": "他山之石（小玉）v3.1.2：桌宠传书升级为微信式折叠信息条目（按需展开、不遮挡用量卡片）、Windows 个人 AI 七位玉号只读预览与三端 ⬆ 更新角标。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
                         "plugins": [{"id": p["id"], "name": p["name"], "version": p["version"]} for p in plist],

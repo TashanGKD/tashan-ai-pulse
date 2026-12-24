@@ -63,6 +63,7 @@ namespace TashanStone
         [DataMember] public string title;
         [DataMember] public string body;
         [DataMember] public string ref_url;
+        [DataMember] public string created_at;
         public string Sender { get { return String.IsNullOrEmpty(from_name) ? from_account_id ?? "伙伴" : from_name; } }
         public string CopyText()
         {
@@ -74,6 +75,7 @@ namespace TashanStone
     {
         [DataMember] public int unread_count;
         [DataMember] public Message latest;
+        [DataMember] public Message[] items;
     }
     [DataContract] internal sealed class ReadReceipt
     {
