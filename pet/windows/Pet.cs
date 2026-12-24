@@ -78,6 +78,7 @@ namespace TashanStone
             Text("PetName",Config.default_name);
             stone = Find<Image>("Stone");
             stone.Source = Sprite("pose_thinking");
+            Find<Image>("PanelLogo").Source = Sprite("pose_working");
             Button auto = Find<Button>("AutoSkin");
             swatches["auto"] = auto;
             auto.Click += delegate { Select("auto"); };

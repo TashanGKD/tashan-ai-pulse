@@ -2560,7 +2560,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 return
             if path == "/api/pet-release":
                 ver_file = APP_DIR / "pet" / "VERSION"
-                pet_ver = "3.1.2"
+                pet_ver = "3.1.3"
                 if ver_file.is_file():
                     try:
                         v = ver_file.read_text(encoding="utf-8").strip()
@@ -2577,7 +2577,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     {
                         "ok": True,
                         "version": pet_ver,
-                        "notes": "他山之石（小玉）v3.1.2：桌宠传书升级为微信式折叠信息条目（按需展开、不遮挡用量卡片）、Windows 个人 AI 七位玉号只读预览与三端 ⬆ 更新角标。",
+                        "notes": "他山之石（小玉）v3.1.3：全端品牌图标统一升级为小玉形象（macOS 应用图标、Windows 桌面/任务栏图标、网页标签页与登录页 Logo）、微信式折叠传书与三端 ⬆ 更新角标。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
                         "plugins": [{"id": p["id"], "name": p["name"], "version": p["version"]} for p in plist],
@@ -4574,7 +4574,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 return
             if path == "/api/pet-release":
                 ver_file = APP_DIR / "pet" / "VERSION"
-                pet_ver = "3.1.2"
+                pet_ver = "3.1.3"
                 if ver_file.is_file():
                     try:
                         v = ver_file.read_text(encoding="utf-8").strip()
@@ -4591,7 +4591,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     {
                         "ok": True,
                         "version": pet_ver,
-                        "notes": "他山之石（小玉）v3.1.2：桌宠传书升级为微信式折叠信息条目（按需展开、不遮挡用量卡片）、Windows 个人 AI 七位玉号只读预览与三端 ⬆ 更新角标。",
+                        "notes": "他山之石（小玉）v3.1.3：全端品牌图标统一升级为小玉形象（macOS 应用图标、Windows 桌面/任务栏图标、网页标签页与登录页 Logo）、微信式折叠传书与三端 ⬆ 更新角标。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
                         "plugins": [{"id": p["id"], "name": p["name"], "version": p["version"]} for p in plist],

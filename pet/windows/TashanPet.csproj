@@ -28,7 +28,7 @@
     <WriteLinesToFile File="$(OutputPath)\PetVersion.g.cs" Overwrite="true" Encoding="UTF-8"
       Lines="[assembly: System.Reflection.AssemblyVersion(&quot;$(PetVersion).0&quot;)]"/>
     <Csc Sources="@(Source);$(OutputPath)\PetVersion.g.cs" References="@(Reference)" Resources="@(Asset)"
-         OutputAssembly="$(OutputPath)\$(TargetName).exe" TargetType="$(Kind)"
+         OutputAssembly="$(OutputPath)\$(TargetName).exe" TargetType="$(Kind)" Win32Icon="TashanPet.ico"
          MainEntryPoint="$(Entry)" Platform="anycpu" CodePage="65001"
          Optimize="true" DisabledWarnings="0649" WarningLevel="4" TreatWarningsAsErrors="true"/>
   </Target>

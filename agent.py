@@ -37,7 +37,7 @@ import urllib.request
 
 
 CST = timezone(timedelta(hours=8))
-AGENT_VERSION = "3.1.2"
+AGENT_VERSION = "3.1.3"
 DEFAULT_RELEASE_BASE = "https://preview.tashan.ac.cn/quota"
 CACHE_VERSION = 2
 MAX_FILE_BYTES = 250 * 1024 * 1024  # Skip pathological >250MB single logs to stay fast
