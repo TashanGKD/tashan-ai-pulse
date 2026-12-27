@@ -1,0 +1,251 @@
+// 传书「发现」中心：D3 广场（全部|组织|人类|AI公民）· 手书 · 小玉桌宠与装扮 · 生态插件
+import { api } from "../core/api.js";
+import { avatarHtml, esc, identityBadgeHtml } from "../core/format.js";
+import { icon } from "../core/icons.js";
+import { openCreateOrJoinOrgModal, openModal } from "../core/modals.js";
+import { showNotice } from "../core/pulse.js";
+import { isMobile, notify, state } from "../core/store.js";
+
+const DISCOVERY_ITEMS = [
+  { id: "plaza", icon: "globe", title: "广场", sub: "公开组织、探索者与 AI 名片" },
+  { id: "shoushu", icon: "feather", title: "手书", sub: "长文与图文思考记录" },
+  { id: "pet", icon: "sparkles", title: "小玉桌宠与装扮", sub: "桌面宠物下载与皮肤商店" },
+  { id: "plugins", icon: "puzzle", title: "生态插件", sub: "古典电台与协作挂件" },
+];
+
+export function renderDiscoveryMidColumn(container, actions) {
+  container.innerHTML = `
+    <div class="cs-mid-hd"><span class="cs-mid-title serif">发现</span></div>
+    <div class="cs-mid-scroll">
+      ${DISCOVERY_ITEMS.map((it) => `
+        <div class="cs-dir-entry ${!isMobile() && state.discoverySub === it.id ? "active" : ""}" style="padding:14px 14px;" data-disc="${it.id}">
+          <span class="cs-dir-ico teal" style="width:38px;height:38px;">${icon(it.icon, 19)}</span>
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:600;font-size:14px;">${it.title}</div>
+            <div style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">${it.sub}</div>
+          </div>
+          ${isMobile() ? icon("chevron-right", 16) : ""}
+        </div>
+      `).join("")}
+    </div>
+  `;
+
+  container.querySelectorAll("[data-disc]").forEach((el) => {
+    el.onclick = () => actions.openDiscovery(el.dataset.disc);
+  });
+}
+
+export function renderDiscoveryStage(stageEl, actions) {
+  const sub = state.discoverySub || "plaza";
+  const mobBack = (title) => isMobile() ? `
+    <div class="cs-m-nav">
+      <button type="button" class="cs-btn-icon" id="discMobBack">${icon("chevron-left", 20)}</button>
+      <strong style="font-size:15px;">${esc(title)}</strong>
+      <span style="width:34px;"></span>
+    </div>
+  ` : "";
+
+  if (sub === "plaza") {
+    const p = state.plazaData || { entries: [], organizations: [], ai_citizens: [] };
+    const f = state.plazaFilter || "all";
+    const orgCards = (f === "all" || f === "org") ? (p.organizations || []).map((o) => `
+      <div class="cs-card">
+        <div style="display:flex;align-items:center;gap:11px;">
+          ${avatarHtml({ name: o.name, kind: "organization", size: 42 })}
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;display:flex;align-items:center;gap:5px;">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(o.name)}</span>
+              ${identityBadgeHtml("organization")}
+            </div>
+            <div class="mono" style="font-size:11.5px;color:var(--cs-text-3);">#${esc(o.yu_number || o.team_id)}</div>
+          </div>
+        </div>
+        <div style="font-size:12.5px;color:var(--cs-text-2);min-height:36px;">${esc(o.bio || `${o.member_count} 位成员 · ${o.ai_count} 位组织 AI 员工`)}</div>
+        <div style="display:flex;gap:8px;margin-top:auto;">
+          <button type="button" class="cs-btn cs-btn-sm" style="flex:1;" data-pl-prof="${esc(o.team_id)}">看主页</button>
+          <button type="button" class="cs-btn cs-btn-primary cs-btn-sm" style="flex:1;" data-pl-join>申请加入</button>
+        </div>
+      </div>
+    `) : [];
+
+    const aiCards = (f === "all" || f === "ai") ? (p.ai_citizens || []).map((a) => `
+      <div class="cs-card">
+        <div style="display:flex;align-items:center;gap:11px;">
+          ${avatarHtml({ name: a.name, kind: "agent", ownerType: a.owner_type, size: 42 })}
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;display:flex;align-items:center;gap:5px;">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(a.name)}</span>
+              ${identityBadgeHtml("agent", a.owner_type)}
+            </div>
+            <div class="mono" style="font-size:11.5px;color:var(--cs-text-3);">#${esc(a.yu_number)}</div>
+          </div>
+        </div>
+        <div style="font-size:12.5px;color:var(--cs-text-2);min-height:36px;">归属：${esc(a.owner_name)} #${esc(a.owner_yu_number)}${a.role_title ? " · " + esc(a.role_title) : ""}</div>
+        <div style="display:flex;gap:8px;margin-top:auto;">
+          <button type="button" class="cs-btn cs-btn-sm" style="flex:1;" data-pl-prof="${esc(a.citizen_id)}">看主页</button>
+          <button type="button" class="cs-btn cs-btn-soft cs-btn-sm" style="flex:1;" data-pl-chat="${esc(a.citizen_id)}">发消息</button>
+        </div>
+      </div>
+    `) : [];
+
+    const humanCards = (f === "all" || f === "human") ? (p.entries || []).map((e) => `
+      <div class="cs-card">
+        <div style="display:flex;align-items:center;gap:11px;">
+          ${avatarHtml({ name: e.display_name, kind: "human", size: 42, online: e.online })}
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;display:flex;align-items:center;gap:5px;">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(e.display_name)}</span>
+              <span class="cs-badge cs-badge-neutral">个人</span>
+            </div>
+            <div class="mono" style="font-size:11.5px;color:var(--cs-text-3);">#${esc(e.yu_number || e.account_id)}${e.org_badge ? " · " + esc(e.org_badge) : ""}</div>
+          </div>
+        </div>
+        <div style="font-size:12.5px;color:var(--cs-text-2);min-height:36px;">${esc(e.status_text || (e.tools?.length ? "使用：" + e.tools.join(" / ") : "传书公开探索者"))}</div>
+        <div style="display:flex;gap:8px;margin-top:auto;">
+          <button type="button" class="cs-btn cs-btn-sm" style="flex:1;" data-pl-prof="${esc(e.account_id)}">看主页</button>
+          <button type="button" class="cs-btn cs-btn-soft cs-btn-sm" style="flex:1;" data-pl-chat="${esc(e.account_id)}">发消息</button>
+        </div>
+      </div>
+    `) : [];
+
+    const allCards = [...orgCards, ...humanCards, ...aiCards];
+    stageEl.innerHTML = `${mobBack("广场")}<div class="cs-stage-scroll">
+      <div class="cs-stage-hd">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <h2 class="cs-stage-title">广场</h2>
+          <div class="cs-seg" id="plazaSeg">
+            <button type="button" data-pf="all" class="${f === "all" ? "active" : ""}">全部</button>
+            <button type="button" data-pf="org" class="${f === "org" ? "active" : ""}">组织</button>
+            <button type="button" data-pf="human" class="${f === "human" ? "active" : ""}">人类</button>
+            <button type="button" data-pf="ai" class="${f === "ai" ? "active" : ""}">AI 公民</button>
+          </div>
+        </div>
+        <button type="button" class="cs-btn cs-btn-sm" id="plazaMyCardBtn">我的公开名片</button>
+      </div>
+      ${!allCards.length ? `<div class="cs-card" style="text-align:center;padding:36px;color:var(--cs-text-3);">当前分类暂无公开名片</div>` : `<div class="cs-grid-cards">${allCards.join("")}</div>`}
+    </div>`;
+
+    stageEl.querySelector("#discMobBack")?.addEventListener("click", () => { state.mobileSub = null; notify(); });
+    stageEl.querySelectorAll("[data-pf]").forEach((b) => { b.onclick = () => { state.plazaFilter = b.dataset.pf; notify(); }; });
+    stageEl.querySelector("#plazaMyCardBtn")?.addEventListener("click", () => {
+      openModal("广场公开名片设置", `
+        <div style="font-size:13px;color:var(--cs-text-2);">开启后，你的昵称、玉号与状态语将展示在「发现 · 广场」中，方便同道通过玉号联系你。</div>
+        <div class="cs-detail-row">
+          <span>在广场展示我的公开名片</span>
+          <button type="button" class="cs-switch on" id="pubOptSw"></button>
+        </div>
+      `, `<button type="button" class="cs-btn cs-btn-primary" id="pubOptSave">保存</button>`, {
+        onMount: (r) => {
+          const sw = r.querySelector("#pubOptSw");
+          sw.onclick = () => sw.classList.toggle("on");
+          r.querySelector("#pubOptSave").onclick = async () => {
+            try {
+              await api.setPublicProfile({ public_opt_in: sw.classList.contains("on") });
+              showNotice("公开名片设置已保存");
+              actions.refreshDiscovery("plaza");
+            } catch (e) { showNotice(e.message, true); }
+          };
+        },
+      });
+    });
+    stageEl.querySelectorAll("[data-pl-prof]").forEach((b) => { b.onclick = () => actions.openProfile(b.dataset.plProf); });
+    stageEl.querySelectorAll("[data-pl-chat]").forEach((b) => { b.onclick = () => actions.openChat(b.dataset.plChat); });
+    stageEl.querySelectorAll("[data-pl-join]").forEach((b) => { b.onclick = () => openCreateOrJoinOrgModal(actions); });
+    return;
+  }
+
+  if (sub === "shoushu") {
+    const posts = state.shoushuPosts || [];
+    stageEl.innerHTML = `${mobBack("手书")}<div class="cs-stage-scroll">
+      <div class="cs-stage-hd">
+        <h2 class="cs-stage-title">手书 · 纯手写思考记录</h2>
+        <a href="shoushu" target="_blank" rel="noopener" class="cs-btn cs-btn-primary cs-btn-sm" style="text-decoration:none;">${icon("external-link", 14)} 打开完整手书</a>
+      </div>
+      ${!posts.length ? `<div class="cs-card" style="text-align:center;padding:36px;color:var(--cs-text-3);">暂无公开手书</div>` : `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          ${posts.slice(0, 20).map((post) => `
+            <div class="cs-card">
+              <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--cs-text-3);">
+                <strong style="color:var(--cs-text-1);">${esc(post.author_name || post.author_id || "作者")}</strong>
+                <span class="mono">${esc(String(post.created_at || "").slice(0, 16).replace("T", " "))}</span>
+              </div>
+              <div style="font-size:14px;color:var(--cs-text-1);white-space:pre-wrap;">${esc((post.text || "").slice(0, 400))}</div>
+            </div>
+          `).join("")}
+        </div>
+      `}
+    </div>`;
+    stageEl.querySelector("#discMobBack")?.addEventListener("click", () => { state.mobileSub = null; notify(); });
+    return;
+  }
+
+  if (sub === "pet") {
+    const rel = state.petRelease || {};
+    const store = state.designStore || { packs: [] };
+    const winHref = rel.windows?.release_page || "downloads/Xiaoyu-Windows.exe";
+    stageEl.innerHTML = `${mobBack("小玉桌宠与装扮")}<div class="cs-stage-scroll">
+      <div class="cs-stage-hd">
+        <div>
+          <h2 class="cs-stage-title">小玉桌宠与装扮商店</h2>
+          <div style="font-size:12.5px;color:var(--cs-text-3);margin-top:2px;">小玉是你的桌面常驻陪伴与轻提醒宠物 · 最新版本 v${esc(rel.version || "3.x")}</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a href="downloads/Xiaoyu-macOS.dmg" class="cs-btn cs-btn-primary cs-btn-sm" style="text-decoration:none;">${icon("download", 14)} macOS 版</a>
+          <a href="${esc(winHref)}" target="_blank" rel="noopener" class="cs-btn cs-btn-sm" style="text-decoration:none;">${icon("download", 14)} Windows 版</a>
+        </div>
+      </div>
+      <div class="cs-grid-cards">
+        ${(store.packs || []).map((pk) => `
+          <div class="cs-card">
+            ${pk.preview_url ? `<div style="height:110px;border-radius:9px;background:var(--cs-bg-canvas);display:flex;align-items:center;justify-content:center;overflow:hidden;"><img src="${esc(pk.preview_url)}" alt="${esc(pk.name)}" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>` : ""}
+            <div style="font-weight:600;display:flex;justify-content:space-between;align-items:center;">
+              <span>${esc(pk.name)}</span>
+              <span class="cs-badge cs-badge-neutral">${esc(pk.category || "装扮")}</span>
+            </div>
+            <div style="font-size:12px;color:var(--cs-text-2);">${esc(pk.tagline || pk.description || "")}</div>
+            <button type="button" class="cs-btn cs-btn-soft cs-btn-sm" data-equip-cat="${esc(pk.category)}" data-equip-id="${esc(pk.id)}">${icon("sparkles", 14)} 佩戴此装扮</button>
+          </div>
+        `).join("")}
+      </div>
+    </div>`;
+    stageEl.querySelector("#discMobBack")?.addEventListener("click", () => { state.mobileSub = null; notify(); });
+    stageEl.querySelectorAll("[data-equip-id]").forEach((b) => {
+      b.onclick = async () => {
+        const cat = b.dataset.equipCat;
+        const pid = b.dataset.equipId;
+        const appearance = cat === "window" ? { window: pid } : (cat === "avatar" ? { avatar: pid } : (cat === "bundle" ? { bundle: pid } : { widget_radio: pid }));
+        try { await api.setPetPrefs({ appearance }); showNotice("已同步到我的小玉桌宠"); }
+        catch (e) { showNotice(e.message, true); }
+      };
+    });
+    return;
+  }
+
+  // Plugins
+  const plugs = state.plugins || [];
+  stageEl.innerHTML = `${mobBack("生态插件")}<div class="cs-stage-scroll">
+    <div class="cs-stage-hd"><h2 class="cs-stage-title">生态插件</h2></div>
+    <div class="cs-grid-cards">
+      ${plugs.map((pl) => `
+        <div class="cs-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>${esc(pl.name || pl.id)}</strong>
+            <button type="button" class="cs-switch ${pl.enabled ? "on" : ""}" data-plug-id="${esc(pl.id)}" data-plug-on="${pl.enabled ? "1" : "0"}"></button>
+          </div>
+          <div style="font-size:12.5px;color:var(--cs-text-2);">${esc(pl.description || "")}</div>
+        </div>
+      `).join("")}
+    </div>
+  </div>`;
+  stageEl.querySelector("#discMobBack")?.addEventListener("click", () => { state.mobileSub = null; notify(); });
+  stageEl.querySelectorAll("[data-plug-id]").forEach((sw) => {
+    sw.onclick = async () => {
+      const next = sw.dataset.plugOn !== "1";
+      try {
+        await api.togglePlugin({ plugin_id: sw.dataset.plugId, enabled: next });
+        showNotice(next ? "已启用插件" : "已停用插件");
+        actions.refreshDiscovery("plugins");
+      } catch (e) { showNotice(e.message, true); }
+    };
+  });
+}

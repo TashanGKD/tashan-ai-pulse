@@ -1,0 +1,194 @@
+// 传书全站实时消息脉冲：红点、免打扰静默、WebAudio 轻提示音、桌面通知、标签页闪烁、交互浮窗
+import { api } from "./api.js";
+import { avatarHtml, esc } from "./format.js";
+import { icon } from "./icons.js";
+import { isMobile, notify, state } from "./store.js";
+
+const BASE_TITLE = "传书 · AI 时代的协作与对话";
+let pulseTimer = null;
+let titleTimer = null;
+let titleFlip = false;
+let flashSender = "";
+let onOpenPeerCallback = null;
+let onRefreshMessagesCallback = null;
+
+export function bindPulseCallbacks({ onOpenPeer, onRefreshMessages }) {
+  onOpenPeerCallback = onOpenPeer;
+  onRefreshMessagesCallback = onRefreshMessages;
+}
+
+export function playChime() {
+  if (!state.soundEnabled) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    const now = ctx.currentTime;
+    const tone = (freq, start, dur, peak) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(peak, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+    };
+    tone(1318.5, now, 0.11, 0.08);
+    tone(1760.0, now + 0.095, 0.15, 0.085);
+    setTimeout(() => { try { ctx.close(); } catch {} }, 420);
+  } catch {}
+}
+
+export function showNotice(text, isWarn = false) {
+  const host = document.getElementById("toastHost");
+  if (!host) return;
+  const el = document.createElement("div");
+  el.className = `cs-toast ${isWarn ? "warn" : ""}`;
+  el.innerHTML = `<span style="flex:1;">${esc(text)}</span>`;
+  host.appendChild(el);
+  setTimeout(() => { try { el.remove(); } catch {} }, 2800);
+}
+
+export function showMsgToast(msg) {
+  const host = document.getElementById("toastHost");
+  if (!host || !msg) return;
+  while (host.children.length >= 2) host.firstElementChild.remove();
+  const el = document.createElement("div");
+  el.className = "cs-toast msg";
+  el.innerHTML = `
+    ${avatarHtml({ name: msg.from_name || msg.from_account_id, kind: msg.from_member_type === "agent" ? "agent" : "human", size: 38 })}
+    <div style="flex:1;min-width:0;">
+      <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
+        <strong style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(msg.from_name || msg.from_account_id)}</strong>
+        <span style="font-size:10.5px;color:var(--cs-unread);font-weight:600;">新消息</span>
+      </div>
+      <div style="font-size:12px;color:var(--cs-text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;">${esc(msg.preview || "发来一条新消息")}</div>
+    </div>
+    <button type="button" class="cs-btn-icon" data-close aria-label="关闭">${icon("x", 15)}</button>
+  `;
+  const close = () => { try { el.remove(); } catch {} };
+  el.onclick = (e) => {
+    if (e.target.closest("[data-close]")) { close(); return; }
+    close();
+    if (onOpenPeerCallback) onOpenPeerCallback(msg.from_account_id);
+  };
+  host.appendChild(el);
+  setTimeout(close, 8000);
+}
+
+function syncDocumentTitle(unmutedCount, sender = "") {
+  if (sender) flashSender = sender;
+  if (unmutedCount > 0) {
+    const lbl = unmutedCount > 99 ? "99+" : String(unmutedCount);
+    if (!titleTimer) {
+      titleFlip = true;
+      document.title = `【新消息(${lbl})】${flashSender ? flashSender + " · " : ""}传书`;
+      titleTimer = setInterval(() => {
+        const n = state.pulse.unmutedUnreadCount;
+        if (n <= 0) {
+          clearInterval(titleTimer);
+          titleTimer = null;
+          document.title = BASE_TITLE;
+          return;
+        }
+        titleFlip = !titleFlip;
+        const c = n > 99 ? "99+" : String(n);
+        document.title = titleFlip ? `【新消息(${c})】${flashSender ? flashSender + " · " : ""}传书` : `(${c}) 传书`;
+      }, 1400);
+    }
+  } else {
+    if (titleTimer) { clearInterval(titleTimer); titleTimer = null; }
+    flashSender = "";
+    document.title = BASE_TITLE;
+  }
+}
+
+export function syncUnreadTitle(unmutedCount, sender = "") {
+  state.pulse.unmutedUnreadCount = Math.max(0, Number(unmutedCount || 0));
+  syncDocumentTitle(state.pulse.unmutedUnreadCount, sender);
+}
+
+export async function pollPulseOnce() {
+  if (!state.user) return;
+  try {
+    const d = await api.messagesPulse();
+    if (!d.ok) return;
+    const prevLatest = state.pulse.latestMsgId;
+    const lu = d.latest_unread || null;
+    const unreadTotal = Number(d.unread_count || 0);
+    const unmutedCount = Number(d.unmuted_unread_count ?? unreadTotal);
+    const isFresh = Boolean(
+      state.pulse.initialized && lu && lu.id && lu.id !== state.pulse.lastAlertedId && lu.id !== prevLatest
+    );
+
+    state.pulse.latestMsgId = String(d.latest_msg_id || "");
+    state.pulse.unreadCount = unreadTotal;
+    state.pulse.unmutedUnreadCount = unmutedCount;
+
+    if (!state.pulse.initialized) {
+      state.pulse.initialized = true;
+      if (lu && lu.id) state.pulse.lastAlertedId = lu.id;
+      syncDocumentTitle(unmutedCount, lu && !lu.muted ? lu.from_name : "");
+      notify();
+      return;
+    }
+
+    const activelyViewing = Boolean(
+      lu
+      && !document.hidden
+      && state.nav === "messages"
+      && !state.inspectCitizenId
+      && state.activePeerId === lu.from_account_id
+      && (!isMobile() || state.mobileSub === "chat")
+    );
+
+    if (isFresh) {
+      state.pulse.lastAlertedId = lu.id;
+      if (activelyViewing) {
+        api.markRead({ from_account_id: lu.from_account_id }).catch(() => {});
+      } else if (!lu.muted) {
+        playChime();
+        showMsgToast(lu);
+        if (document.hidden && typeof Notification !== "undefined" && Notification.permission === "granted") {
+          try {
+            const n = new Notification(`传书 · ${lu.from_name || lu.from_account_id}`, {
+              body: lu.preview || "发来一条新消息",
+              tag: `cs_${lu.from_account_id}`,
+              renotify: true,
+            });
+            n.onclick = () => { window.focus(); if (onOpenPeerCallback) onOpenPeerCallback(lu.from_account_id); n.close(); };
+          } catch {}
+        }
+      }
+    }
+
+    syncDocumentTitle(activelyViewing && isFresh ? Math.max(0, unmutedCount - 1) : unmutedCount, lu && !lu.muted ? lu.from_name : "");
+
+    if (state.nav === "messages" && (isFresh || (prevLatest && state.pulse.latestMsgId !== prevLatest))) {
+      if (onRefreshMessagesCallback) onRefreshMessagesCallback({ fromPulse: true });
+    } else {
+      notify();
+    }
+  } catch {}
+}
+
+export function startPulse() {
+  stopPulse();
+  pollPulseOnce();
+  const loop = () => {
+    pulseTimer = setTimeout(async () => {
+      await pollPulseOnce();
+      if (state.user) loop();
+    }, document.hidden ? 15000 : 5000);
+  };
+  loop();
+}
+
+export function stopPulse() {
+  if (pulseTimer) { clearTimeout(pulseTimer); pulseTimer = null; }
+  syncDocumentTitle(0);
+}

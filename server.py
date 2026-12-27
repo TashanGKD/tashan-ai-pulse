@@ -654,12 +654,14 @@ def save_teams_store(data_dir: Path, store: dict[str, Any]) -> None:
 def get_account_teams(data_dir: Path, account_id: str) -> list[dict[str, Any]]:
     store = ensure_teams_store(data_dir)
     teams = store.get("teams") or {}
+    team_nums = ensure_team_numbers(data_dir)
     out: list[dict[str, Any]] = []
     for tid, t in teams.items():
         members = t.get("members") or {}
         if account_id in members:
             out.append({
                 "id": tid,
+                "yu_number": str(team_nums.get(tid) or ""),
                 "name": str(t.get("name") or tid),
                 "description": str(t.get("description") or ""),
                 "role": str((members.get(account_id) or {}).get("role") or "member"),
@@ -827,12 +829,262 @@ def build_plaza_leaderboard(data_dir: Path, scope: str = "7d", sort_by: str = "u
     for idx, row in enumerate(entries, start=1):
         row["rank"] = idx
 
+    yu_map = ensure_yu_numbers(data_dir)
+    team_nums = ensure_team_numbers(data_dir)
+    citizens = (ensure_ai_citizens(data_dir).get("citizens")) or {}
+    for row in entries:
+        row["yu_number"] = yu_map.get(row["account_id"], "")
+
+    orgs_out: list[dict[str, Any]] = []
+    for tid, trec in teams.items():
+        t_members = trec.get("members") or {}
+        t_ais = [
+            c for c in citizens.values()
+            if c.get("status") == "active" and c.get("owner_type") == "team" and c.get("owner_id") == tid
+        ]
+        orgs_out.append({
+            "team_id": tid,
+            "name": str(trec.get("name") or tid),
+            "yu_number": team_nums.get(tid, ""),
+            "bio": str(trec.get("bio") or ""),
+            "member_count": len(t_members),
+            "ai_count": len(t_ais),
+            "require_approval": bool(trec.get("require_approval", True)),
+        })
+    orgs_out.sort(key=lambda o: (-o["member_count"], o["yu_number"]))
+
+    public_ais: list[dict[str, Any]] = []
+    for cid, c in citizens.items():
+        if c.get("status") != "active" or str(c.get("visibility") or "") != "public":
+            continue
+        public_ais.append({
+            "citizen_id": cid,
+            "name": str(c.get("name") or cid),
+            "yu_number": str(c.get("yu_number") or ""),
+            "role_title": str(c.get("role_title") or ""),
+            "background": str(c.get("background") or ""),
+            "owner_type": str(c.get("owner_type") or "human"),
+            "owner_id": str(c.get("owner_id") or ""),
+            "owner_name": str(c.get("owner_name") or ""),
+            "owner_yu_number": str(c.get("owner_yu_number") or ""),
+        })
+    public_ais.sort(key=lambda a: a["yu_number"])
+
     return {
         "ok": True,
         "scope": scope,
         "sort": sort_by,
         "total_public": len(entries),
         "entries": entries,
+        "organizations": orgs_out,
+        "ai_citizens": public_ais,
+    }
+
+
+def build_entity_profile(
+    data_dir: Path,
+    target_raw: str,
+    viewer_id: str,
+    viewer_role: str,
+    viewer_kind: str,
+) -> tuple[int, dict[str, Any]]:
+    """Build strict dual-sovereign profile for Individual (#1xxxx), Organization (#8xxxx), or AI (#1xxxx01/#8xxxx01)."""
+    needle = str(target_raw or "").strip().lstrip("#")
+    if not needle:
+        return 400, {"error": "缺少目标编号或 ID"}
+
+    teams_store = ensure_teams_store(data_dir)
+    teams = teams_store.get("teams") or {}
+    team_nums = ensure_team_numbers(data_dir)
+    yu_map = ensure_yu_numbers(data_dir)
+    citizens = (ensure_ai_citizens(data_dir).get("citizens")) or {}
+    profiles = (read_json(data_dir / "profiles.json", {"profiles": {}}).get("profiles")) or {}
+    fstore = ensure_friends_store(data_dir)
+    all_members = list_known_members(data_dir)
+    mem_by_id = {m["account_id"]: m for m in all_members}
+
+    # 1. Check Organization (#8xxxx or team_id)
+    matched_tid = ""
+    if needle in teams:
+        matched_tid = needle
+    else:
+        for tid, tyu in team_nums.items():
+            if tyu == needle and tid in teams:
+                matched_tid = tid
+                break
+    if matched_tid:
+        trec = teams[matched_tid]
+        t_members = trec.get("members") or {}
+        is_member = viewer_id in t_members
+        is_admin = viewer_role == "admin" or (is_member and str((t_members.get(viewer_id) or {}).get("role") or "") in ("owner", "admin"))
+        # Strictly ONLY organization AI employees (#8xxxx01)
+        org_ais = []
+        for cid, c in citizens.items():
+            if c.get("status") != "active" or c.get("owner_type") != "team" or c.get("owner_id") != matched_tid:
+                continue
+            can_msg, _ = can_message_peer(data_dir, fstore, viewer_id, cid)
+            can_mng = viewer_kind != "agent" and is_citizen_owner_or_admin(data_dir, viewer_id, viewer_role, c)
+            if not (is_member or can_mng or str(c.get("visibility") or "") == "public"):
+                continue
+            org_ais.append({
+                "citizen_id": cid,
+                "name": str(c.get("name") or cid),
+                "yu_number": str(c.get("yu_number") or ""),
+                "role_title": str(c.get("role_title") or ""),
+                "background": str(c.get("background") or ""),
+                "visibility": str(c.get("visibility") or "team"),
+                "can_message": can_msg,
+                "can_manage": can_mng,
+            })
+        org_ais.sort(key=lambda x: x["yu_number"])
+
+        human_members = []
+        if is_member or is_admin:
+            for mid, mmeta in t_members.items():
+                mm = mem_by_id.get(mid) or {}
+                mprof = profiles.get(mid) or {}
+                human_members.append({
+                    "account_id": mid,
+                    "name": mm.get("name") or mid,
+                    "real_name": str((mmeta or {}).get("real_name") or ""),
+                    "yu_number": yu_map.get(mid, ""),
+                    "role": str((mmeta or {}).get("role") or "member"),
+                    "presence": str(mprof.get("presence") or ""),
+                })
+            human_members.sort(key=lambda x: (0 if x["role"] in ("owner", "admin") else 1, x["name"].lower()))
+
+        pending_reqs = [r for r in (trec.get("join_requests") or []) if r.get("status") == "pending"]
+        invites = list(trec.get("invites") or []) if is_admin else []
+        return 200, {
+            "ok": True,
+            "entity_type": "organization",
+            "profile": {
+                "team_id": matched_tid,
+                "name": str(trec.get("name") or matched_tid),
+                "yu_number": team_nums.get(matched_tid, ""),
+                "bio": str(trec.get("bio") or ""),
+                "require_approval": bool(trec.get("require_approval", True)),
+                "is_member": is_member,
+                "is_admin": is_admin,
+                "member_count": len(t_members),
+                "ai_count": len(org_ais),
+                "org_ai_employees": org_ais,
+                "human_members": human_members,
+                "pending_requests_count": len(pending_reqs) if is_admin else 0,
+                "invites": invites,
+            },
+        }
+
+    # 2. Check AI Employee (#1xxxx01 or #8xxxx01 or citizen_id)
+    matched_cid = ""
+    if needle in citizens and citizens[needle].get("status") == "active":
+        matched_cid = needle
+    else:
+        for cid, c in citizens.items():
+            if c.get("status") == "active" and str(c.get("yu_number") or "") == needle:
+                matched_cid = cid
+                break
+    if matched_cid:
+        c = citizens[matched_cid]
+        can_msg, _ = can_message_peer(data_dir, fstore, viewer_id, matched_cid)
+        can_mng = viewer_kind != "agent" and is_citizen_owner_or_admin(data_dir, viewer_id, viewer_role, c)
+        is_fr = are_friends(fstore, viewer_id, matched_cid)
+        edge = ((fstore.get("edges") or {}).get(viewer_id) or {}).get(matched_cid) or {}
+        return 200, {
+            "ok": True,
+            "entity_type": "ai",
+            "profile": {
+                "citizen_id": matched_cid,
+                "account_id": matched_cid,
+                "name": str(c.get("name") or matched_cid),
+                "yu_number": str(c.get("yu_number") or ""),
+                "role_title": str(c.get("role_title") or ""),
+                "background": str(c.get("background") or ""),
+                "visibility": str(c.get("visibility") or "team"),
+                "owner_type": str(c.get("owner_type") or "human"),
+                "owner_id": str(c.get("owner_id") or ""),
+                "owner_name": str(c.get("owner_name") or ""),
+                "owner_yu_number": str(c.get("owner_yu_number") or ""),
+                "can_message": can_msg,
+                "can_manage": can_mng,
+                "is_friend": is_fr,
+                "ai_policy": str(edge.get("ai_policy") or "strategy_a"),
+            },
+        }
+
+    # 3. Check Individual (#1xxxx or account_id)
+    matched_aid = ""
+    if needle in mem_by_id and mem_by_id[needle].get("kind") != "agent":
+        matched_aid = needle
+    else:
+        for aid, ayu in yu_map.items():
+            if ayu == needle and aid in mem_by_id and mem_by_id[aid].get("kind") != "agent":
+                matched_aid = aid
+                break
+    if not matched_aid:
+        return 404, {"error": f"未找到该主体：{target_raw}"}
+
+    mm = mem_by_id[matched_aid]
+    prof = profiles.get(matched_aid) or {}
+    is_me = matched_aid == viewer_id
+    is_fr = are_friends(fstore, viewer_id, matched_aid)
+    in_same_team = share_any_team(data_dir, viewer_id, matched_aid)
+    can_msg = (not is_me) and (is_fr or in_same_team)
+    edge = ((fstore.get("edges") or {}).get(viewer_id) or {}).get(matched_aid) or {}
+
+    # STRICT prefix sovereignty: ONLY personal AI employees owned by matched_aid (#1xxxx01), NEVER org AI (#8xxxx01)!
+    personal_ais = []
+    for cid, c in citizens.items():
+        if c.get("status") != "active" or c.get("owner_type") != "human" or c.get("owner_id") != matched_aid:
+            continue
+        vis = str(c.get("visibility") or "team")
+        visible = is_me or vis == "public" or (vis in ("friends", "team") and is_fr) or (vis == "team" and in_same_team)
+        if not visible:
+            continue
+        c_can_msg, _ = can_message_peer(data_dir, fstore, viewer_id, cid)
+        personal_ais.append({
+            "citizen_id": cid,
+            "name": str(c.get("name") or cid),
+            "yu_number": str(c.get("yu_number") or ""),
+            "role_title": str(c.get("role_title") or ""),
+            "background": str(c.get("background") or ""),
+            "visibility": vis,
+            "can_message": c_can_msg,
+        })
+    personal_ais.sort(key=lambda x: x["yu_number"])
+
+    orgs = []
+    for tid, trec in teams.items():
+        tm = trec.get("members") or {}
+        if matched_aid not in tm:
+            continue
+        # Show shared orgs, or all orgs if viewing self, or user's selected public org badge
+        if is_me or viewer_id in tm or str(prof.get("public_team_id") or "") == tid:
+            orgs.append({
+                "team_id": tid,
+                "name": str(trec.get("name") or tid),
+                "yu_number": team_nums.get(tid, ""),
+                "role": str((tm.get(matched_aid) or {}).get("role") or "member"),
+                "member_count": len(tm),
+            })
+
+    return 200, {
+        "ok": True,
+        "entity_type": "individual",
+        "profile": {
+            "account_id": matched_aid,
+            "name": mm.get("name") or matched_aid,
+            "yu_number": yu_map.get(matched_aid, ""),
+            "status_text": str(prof.get("status_text") or ""),
+            "presence": str(prof.get("presence") or ""),
+            "public_opt_in": bool(prof.get("public_opt_in")),
+            "is_me": is_me,
+            "is_friend": is_fr,
+            "can_message": can_msg,
+            "ai_policy": str(edge.get("ai_policy") or "strategy_a"),
+            "personal_ai_employees": personal_ais,
+            "organizations": orgs,
+        },
     }
 
 
@@ -1635,12 +1887,17 @@ _SAFE_PLUGIN_EXTS = {
     ".md": "text/markdown; charset=utf-8",
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8",
     ".mp3": "audio/mpeg",
     ".ogg": "audio/ogg",
     ".wav": "audio/wav",
     ".svg": "image/svg+xml",
     ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
     ".webp": "image/webp",
+    ".woff2": "font/woff2",
     ".zip": "application/zip",
 }
 
@@ -2108,8 +2365,23 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 self.wfile.write(body)
                 return
             if path in ("/", "/index.html"):
-                if not index_path.exists():
+                web_index = APP_DIR / "web" / "index.html"
+                target_index = web_index if web_index.is_file() else index_path
+                if not target_index.exists():
                     self.send_json(500, {"error": "index.html missing"})
+                    return
+                body = target_index.read_bytes()
+                self.send_response(200)
+                self.send_common_headers()
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if path in ("/legacy", "/legacy/"):
+                if not index_path.exists():
+                    self.send_json(404, {"error": "legacy index missing"})
                     return
                 body = index_path.read_bytes()
                 self.send_response(200)
@@ -2119,6 +2391,42 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+                return
+            if path.startswith("/web/"):
+                rel = path[len("/web/"):]
+                web_root = (APP_DIR / "web").resolve()
+                try:
+                    target = (web_root / rel).resolve()
+                except Exception:
+                    self.send_json(400, {"error": "invalid_path"})
+                    return
+                if os.path.commonpath([str(web_root), str(target)]) != str(web_root) or not target.is_file():
+                    self.send_json(404, {"error": "not_found"})
+                    return
+                ctype = _SAFE_PLUGIN_EXTS.get(target.suffix.lower())
+                if not ctype:
+                    self.send_json(403, {"error": "forbidden_file_type"})
+                    return
+                body = target.read_bytes()
+                self.send_response(200)
+                self.send_common_headers()
+                self.send_header("Content-Type", ctype)
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if path.startswith("/api/profile/"):
+                ident = self.resolve_auth_account()
+                if not ident:
+                    self.send_json(401, {"error": "unauthorized"})
+                    return
+                viewer_id, _vname, viewer_kind, _vdev = ident
+                user_sess = self.get_current_user()
+                viewer_role = str((user_sess or {}).get("r") or "member")
+                target_id = unquote(path[len("/api/profile/"):]).strip("/")
+                code, res_obj = build_entity_profile(data_dir, target_id, viewer_id, viewer_role, viewer_kind)
+                self.send_json(code, res_obj)
                 return
             if path in ("/auth/login", "/auth/callback"):
                 sso_cfg = load_tashan_sso_config(data_dir)
@@ -2821,12 +3129,16 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     self.send_json(401, {"error": "unauthorized"})
                     return
                 my_acct_id = ident[0]
+                profiles = (read_json(data_dir / "profiles.json", {"profiles": {}}).get("profiles")) or {}
+                my_prof = profiles.get(my_acct_id) or {}
+                muted_peers = set(str(x) for x in (my_prof.get("muted_peers") or []) if str(x))
                 all_msgs = read_json(data_dir / "messages.json", {"messages": []}).get("messages") or []
                 unread_msgs = [m for m in all_msgs if m.get("to_account_id") == my_acct_id and not m.get("read_at")]
                 unread_msgs.sort(key=lambda m: str(m.get("created_at") or ""), reverse=True)
+                unmuted_unread = [m for m in unread_msgs if str(m.get("from_account_id") or "") not in muted_peers]
                 mine_msgs = [m for m in all_msgs if m.get("to_account_id") == my_acct_id or m.get("from_account_id") == my_acct_id]
                 latest_any = max(mine_msgs, key=lambda m: str(m.get("created_at") or ""), default=None)
-                latest_un = unread_msgs[0] if unread_msgs else None
+                latest_un = unmuted_unread[0] if unmuted_unread else (unread_msgs[0] if unread_msgs else None)
                 latest_un_out = None
                 if latest_un:
                     raw_b = " ".join(str(latest_un.get("body") or "").split())
@@ -2834,18 +3146,22 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     prev = raw_b if raw_b else att_s
                     if raw_b and att_s:
                         prev = f"{raw_b} {att_s}"
+                    from_aid = str(latest_un.get("from_account_id") or "")
                     latest_un_out = {
                         "id": str(latest_un.get("id") or ""),
-                        "from_account_id": str(latest_un.get("from_account_id") or ""),
-                        "from_name": str(latest_un.get("from_name") or latest_un.get("from_account_id") or ""),
+                        "from_account_id": from_aid,
+                        "from_name": str(latest_un.get("from_name") or from_aid),
                         "from_member_type": str(latest_un.get("from_member_type") or "human"),
                         "title": str(latest_un.get("title") or ""),
                         "preview": prev[:120],
+                        "muted": from_aid in muted_peers,
                         "created_at": str(latest_un.get("created_at") or ""),
                     }
                 self.send_json(200, {
                     "ok": True,
                     "unread_count": len(unread_msgs),
+                    "unmuted_unread_count": len(unmuted_unread),
+                    "muted_peers": sorted(muted_peers),
                     "latest_msg_id": str((latest_any or {}).get("id") or ""),
                     "latest_msg_at": str((latest_any or {}).get("created_at") or ""),
                     "latest_unread": latest_un_out,
@@ -2955,6 +3271,11 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         contact_ids.add(str(m["from_account_id"]))
                     elif m.get("from_account_id") == my_acct_id and m.get("to_account_id") and m.get("to_account_id") != my_acct_id:
                         contact_ids.add(str(m["to_account_id"]))
+                my_prof_msg = profiles.get(my_acct_id) or {}
+                pinned_peers_list = [str(x) for x in (my_prof_msg.get("pinned_peers") or []) if str(x)]
+                muted_peers_list = [str(x) for x in (my_prof_msg.get("muted_peers") or []) if str(x)]
+                pinned_peers_set = set(pinned_peers_list)
+                muted_peers_set = set(muted_peers_list)
                 contacts = []
                 for cid in contact_ids:
                     cm = mem_by_id.get(cid)
@@ -3001,13 +3322,15 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         "team_ids": member_shared_teams.get(cid, []),
                         "relation": rel,
                         "ai_policy": str((my_edges.get(cid) or {}).get("ai_policy") or "strategy_a"),
+                        "pinned": cid in pinned_peers_set,
+                        "muted": cid in muted_peers_set,
                         "unread_count": c_unread,
                         "last_message_at": c_last,
                         "last_message_id": c_last_id,
                         "last_message_from_me": c_last_from_me,
                         "last_message_preview": c_last_prev,
                     })
-                contacts.sort(key=lambda c: (c["unread_count"] > 0, c["last_message_at"], c["relation"] == "my_ai", c["name"].lower()), reverse=True)
+                contacts.sort(key=lambda c: (c["pinned"], c["unread_count"] > 0 and not c["muted"], c["last_message_at"], c["relation"] == "my_ai", c["name"].lower()), reverse=True)
                 yu_map = ensure_yu_numbers(data_dir)
                 my_yu = yu_map.get(my_acct_id) or str((citizens.get(my_acct_id) or {}).get("yu_number") or "")
                 self.send_json(200, {
@@ -3017,6 +3340,8 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     "my_teams_meta": my_teams_meta,
                     "viewing_as_citizen": viewing_as_citizen,
                     "inbox_policy": my_policy,
+                    "pinned_peers": pinned_peers_list,
+                    "muted_peers": muted_peers_list,
                     "unread_count": unread_count,
                     "messages": filtered[:limit],
                     "members": all_members,
@@ -3300,7 +3625,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 self.send_json(400, {"error": "invalid_json"})
                 return
 
-            if path.startswith("/api/my/") or path.startswith("/api/teams/") or path.startswith("/api/friends/") or (path.startswith("/api/citizens/") and path != "/api/citizens/claim-invite") or path in {"/api/messages", "/api/messages/read"}:
+            if path.startswith("/api/my/") or path.startswith("/api/teams/") or path.startswith("/api/friends/") or (path.startswith("/api/citizens/") and path != "/api/citizens/claim-invite") or path in {"/api/messages", "/api/messages/read", "/api/messages/preferences"}:
                 # Cookie-backed writes share this guard. Native pet clients use
                 # JSON with a device bearer token but have no browser Origin.
                 if self.headers.get_content_type() != "application/json":
@@ -4950,12 +5275,16 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     self.send_json(401, {"error": "unauthorized"})
                     return
                 my_acct_id = ident[0]
+                profiles = (read_json(data_dir / "profiles.json", {"profiles": {}}).get("profiles")) or {}
+                my_prof = profiles.get(my_acct_id) or {}
+                muted_peers = set(str(x) for x in (my_prof.get("muted_peers") or []) if str(x))
                 all_msgs = read_json(data_dir / "messages.json", {"messages": []}).get("messages") or []
                 unread_msgs = [m for m in all_msgs if m.get("to_account_id") == my_acct_id and not m.get("read_at")]
                 unread_msgs.sort(key=lambda m: str(m.get("created_at") or ""), reverse=True)
+                unmuted_unread = [m for m in unread_msgs if str(m.get("from_account_id") or "") not in muted_peers]
                 mine_msgs = [m for m in all_msgs if m.get("to_account_id") == my_acct_id or m.get("from_account_id") == my_acct_id]
                 latest_any = max(mine_msgs, key=lambda m: str(m.get("created_at") or ""), default=None)
-                latest_un = unread_msgs[0] if unread_msgs else None
+                latest_un = unmuted_unread[0] if unmuted_unread else (unread_msgs[0] if unread_msgs else None)
                 latest_un_out = None
                 if latest_un:
                     raw_b = " ".join(str(latest_un.get("body") or "").split())
@@ -4963,18 +5292,22 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     prev = raw_b if raw_b else att_s
                     if raw_b and att_s:
                         prev = f"{raw_b} {att_s}"
+                    from_aid = str(latest_un.get("from_account_id") or "")
                     latest_un_out = {
                         "id": str(latest_un.get("id") or ""),
-                        "from_account_id": str(latest_un.get("from_account_id") or ""),
-                        "from_name": str(latest_un.get("from_name") or latest_un.get("from_account_id") or ""),
+                        "from_account_id": from_aid,
+                        "from_name": str(latest_un.get("from_name") or from_aid),
                         "from_member_type": str(latest_un.get("from_member_type") or "human"),
                         "title": str(latest_un.get("title") or ""),
                         "preview": prev[:120],
+                        "muted": from_aid in muted_peers,
                         "created_at": str(latest_un.get("created_at") or ""),
                     }
                 self.send_json(200, {
                     "ok": True,
                     "unread_count": len(unread_msgs),
+                    "unmuted_unread_count": len(unmuted_unread),
+                    "muted_peers": sorted(muted_peers),
                     "latest_msg_id": str((latest_any or {}).get("id") or ""),
                     "latest_msg_at": str((latest_any or {}).get("created_at") or ""),
                     "latest_unread": latest_un_out,
@@ -5066,6 +5399,24 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     msg_file = data_dir / "messages.json"
                     store = read_json(msg_file, {"messages": []})
                     msgs = list(store.get("messages") or [])
+                    reply_to_obj = None
+                    reply_to_id = str(body.get("reply_to_id") or "").strip()
+                    if reply_to_id:
+                        pair_set = {from_id, target["account_id"]}
+                        ref_m = next(
+                            (m for m in msgs if m.get("id") == reply_to_id and {m.get("from_account_id"), m.get("to_account_id")} <= pair_set),
+                            None,
+                        )
+                        if ref_m:
+                            rb = " ".join(str(ref_m.get("body") or "").split())
+                            ra = msg_attachments.format_attachment_summary(ref_m.get("attachments"))
+                            rprev = (f"{rb} {ra}".strip() if (rb and ra) else (rb or ra or str(ref_m.get("title") or "")))[:120]
+                            reply_to_obj = {
+                                "id": str(ref_m.get("id") or ""),
+                                "from_account_id": str(ref_m.get("from_account_id") or ""),
+                                "from_name": str(ref_m.get("from_name") or ref_m.get("from_account_id") or ""),
+                                "preview": rprev,
+                            }
                     msg_id = f"msg_{datetime.now(CST).strftime('%Y%m%d%H%M%S')}_{secrets.token_hex(4)}"
                     try:
                         bound_atts = msg_attachments.bind_attachments_to_message(
@@ -5089,6 +5440,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         "title": title,
                         "body": msg_body,
                         "attachments": bound_atts,
+                        "reply_to": reply_to_obj,
                         "ref_url": ref_url,
                         "level": level,
                         "via": via,
@@ -5103,6 +5455,48 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         msgs = msgs[-msg_attachments.MAX_MESSAGES_RETENTION:]
                     atomic_write_json(msg_file, {"messages": msgs})
                 self.send_json(201, {"ok": True, "message": msg_obj})
+                return
+
+            if path == "/api/messages/preferences":
+                ident = self.resolve_auth_account()
+                if not ident:
+                    self.send_json(401, {"error": "unauthorized"})
+                    return
+                my_acct_id = ident[0]
+                peer_id = str(body.get("peer_id") or "").strip()
+                if not peer_id:
+                    self.send_json(400, {"error": "缺少 peer_id"})
+                    return
+                with _STORE_LOCK:
+                    pfile = data_dir / "profiles.json"
+                    pstore = read_json(pfile, {"profiles": {}})
+                    profs = dict(pstore.get("profiles") or {})
+                    rec = dict(profs.get(my_acct_id) or {})
+                    pinned = [str(x) for x in (rec.get("pinned_peers") or []) if str(x)]
+                    muted = [str(x) for x in (rec.get("muted_peers") or []) if str(x)]
+                    if "pinned" in body:
+                        want_pin = bool(body.get("pinned"))
+                        pinned = [x for x in pinned if x != peer_id]
+                        if want_pin:
+                            pinned.insert(0, peer_id)
+                        rec["pinned_peers"] = pinned[:50]
+                    if "muted" in body:
+                        want_mute = bool(body.get("muted"))
+                        muted = [x for x in muted if x != peer_id]
+                        if want_mute:
+                            muted.append(peer_id)
+                        rec["muted_peers"] = muted[:200]
+                    rec["updated_at"] = now_iso()
+                    profs[my_acct_id] = rec
+                    atomic_write_json(pfile, {"profiles": profs})
+                self.send_json(200, {
+                    "ok": True,
+                    "peer_id": peer_id,
+                    "pinned": peer_id in (rec.get("pinned_peers") or []),
+                    "muted": peer_id in (rec.get("muted_peers") or []),
+                    "pinned_peers": rec.get("pinned_peers") or [],
+                    "muted_peers": rec.get("muted_peers") or [],
+                })
                 return
 
             if path == "/api/messages/read":

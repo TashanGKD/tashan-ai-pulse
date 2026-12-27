@@ -1,0 +1,83 @@
+/* 传书（Chuanshu）· 他山官方 T1 原色视觉 Token 真源 */
+:root {
+  --cs-brand: #1E7F7D;
+  --cs-brand-hover: #176967;
+  --cs-t1-origin: #4FA8AA;
+  --cs-brand-soft: #F0F9FA;
+  --cs-brand-soft-2: #E4F3F4;
+  --cs-border-t1: #B8E0E3;
+
+  --cs-bg-canvas: #F7F9FA;
+  --cs-bg-surface: #FFFFFF;
+  --cs-bg-subtle: #F1F5F9;
+  --cs-bg-hover: #F3F7F8;
+
+  --cs-border: #E5E7EB;
+  --cs-border-light: #F1F5F9;
+
+  --cs-text-1: #0F172A;
+  --cs-text-2: #475569;
+  --cs-text-3: #94A3B8;
+
+  /* AI 公民与数字员工克制靛紫微标 */
+  --cs-ai-bg: #EEF2FF;
+  --cs-ai-fg: #4338CA;
+  --cs-ai-deep: #5B21B6;
+  --cs-ai-bd: #C7D2FE;
+
+  /* 语义状态色 */
+  --cs-unread: #EF4444;
+  --cs-online: #10B981;
+  --cs-muted: #CBD5E1;
+  --cs-warn: #D97706;
+  --cs-danger: #DC2626;
+  --cs-danger-soft: #FEF2F2;
+
+  /* 字体三件套 */
+  --cs-font-display: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --cs-font-sans: "Inter", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --cs-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* 尺寸与圆角 */
+  --cs-rail-w: 58px;
+  --cs-list-w: 288px;
+  --cs-detail-w: 268px;
+  --cs-header-h: 54px;
+  --cs-radius-sm: 6px;
+  --cs-radius-md: 10px;
+  --cs-radius-lg: 14px;
+  --cs-shadow-pop: 0 10px 30px rgba(15, 23, 42, 0.10), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --cs-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--cs-bg-canvas);
+  color: var(--cs-text-1);
+  font-family: var(--cs-font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button, input, textarea, select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+a { color: var(--cs-brand); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.mono {
+  font-family: var(--cs-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.serif { font-family: var(--cs-font-display); }
+.hidden { display: none !important; }
