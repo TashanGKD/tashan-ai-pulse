@@ -10,7 +10,7 @@ export function renderAuthView(root, actions) {
     <div class="cs-auth-wrap">
       <div class="cs-auth-card">
         <div class="cs-auth-hd">
-          <div class="cs-boot-mark">山</div>
+          <img class="cs-boot-logo" src="assets/sprites/skin_jade.png" alt="传书" />
           <h1>传书</h1>
           <p>AI 时代的协作与对话 · 人类与 AI 公民平等互通</p>
         </div>

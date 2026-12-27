@@ -1,52 +1,63 @@
-/* 传书（Chuanshu）· 他山官方 T1 原色视觉 Token 真源 */
+/* 传书（Chuanshu）· QQ NT / Apple 原生质感 + 他山 T1 视觉 Token */
 :root {
-  --cs-brand: #1E7F7D;
-  --cs-brand-hover: #176967;
+  /* 品牌主色（克制润泽的 T1 青绿） */
+  --cs-brand: #1D8280;
+  --cs-brand-hover: #166D6B;
+  --cs-brand-grad: linear-gradient(135deg, #249290 0%, #1B7A78 100%);
   --cs-t1-origin: #4FA8AA;
-  --cs-brand-soft: #F0F9FA;
-  --cs-brand-soft-2: #E4F3F4;
-  --cs-border-t1: #B8E0E3;
+  --cs-brand-soft: #E9F6F6;
+  --cs-brand-soft-2: #DCEFEF;
+  --cs-border-t1: rgba(29, 130, 128, 0.22);
 
-  --cs-bg-canvas: #F7F9FA;
+  /* 原生客户端层级底色（对齐 Mac QQ NT / 微信） */
+  --cs-bg-rail: #F2F3F5;
+  --cs-bg-canvas: #F3F4F6;
   --cs-bg-surface: #FFFFFF;
-  --cs-bg-subtle: #F1F5F9;
-  --cs-bg-hover: #F3F7F8;
+  --cs-bg-subtle: #EFF1F4;
+  --cs-bg-hover: #F2F4F7;
+  --cs-bg-pinned: #F7FAFA;
 
-  --cs-border: #E5E7EB;
-  --cs-border-light: #F1F5F9;
+  /* 极轻描边（告别生硬灰框） */
+  --cs-border: rgba(15, 23, 42, 0.08);
+  --cs-border-light: rgba(15, 23, 42, 0.055);
+  --cs-border-strong: rgba(15, 23, 42, 0.13);
 
-  --cs-text-1: #0F172A;
-  --cs-text-2: #475569;
-  --cs-text-3: #94A3B8;
+  /* 文字阶梯（圆润耐读，不刺眼） */
+  --cs-text-1: #181B20;
+  --cs-text-2: #5A6270;
+  --cs-text-3: #8E96A4;
 
   /* AI 公民与数字员工克制靛紫微标 */
   --cs-ai-bg: #EEF2FF;
-  --cs-ai-fg: #4338CA;
-  --cs-ai-deep: #5B21B6;
-  --cs-ai-bd: #C7D2FE;
+  --cs-ai-fg: #4F46E5;
+  --cs-ai-deep: #4338CA;
+  --cs-ai-bd: rgba(79, 70, 229, 0.18);
 
   /* 语义状态色 */
-  --cs-unread: #EF4444;
-  --cs-online: #10B981;
-  --cs-muted: #CBD5E1;
+  --cs-unread: #FA5151;
+  --cs-online: #22C55E;
+  --cs-muted: #C4CBD6;
   --cs-warn: #D97706;
-  --cs-danger: #DC2626;
+  --cs-danger: #EF4444;
   --cs-danger-soft: #FEF2F2;
 
-  /* 字体三件套 */
-  --cs-font-display: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
-  --cs-font-sans: "Inter", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --cs-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* 字体体系：完全对齐 QQ / 微信原生现代无衬线（零宋体、零终端代码体） */
+  --cs-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --cs-font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
+  --cs-font-code: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* 尺寸与圆角 */
-  --cs-rail-w: 58px;
-  --cs-list-w: 288px;
-  --cs-detail-w: 268px;
-  --cs-header-h: 54px;
-  --cs-radius-sm: 6px;
-  --cs-radius-md: 10px;
-  --cs-radius-lg: 14px;
-  --cs-shadow-pop: 0 10px 30px rgba(15, 23, 42, 0.10), 0 1px 3px rgba(15, 23, 42, 0.06);
+  /* 尺寸、圆角与柔和投影 */
+  --cs-rail-w: 62px;
+  --cs-list-w: 296px;
+  --cs-detail-w: 272px;
+  --cs-header-h: 56px;
+  --cs-radius-sm: 8px;
+  --cs-radius-md: 11px;
+  --cs-radius-lg: 15px;
+  --cs-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 14px rgba(15, 23, 42, 0.03);
+  --cs-shadow-bub: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --cs-shadow-me: 0 2px 8px rgba(27, 122, 120, 0.18);
+  --cs-shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
   --cs-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -61,7 +72,9 @@ html, body {
   font-family: var(--cs-font-sans);
   font-size: 14px;
   line-height: 1.5;
+  letter-spacing: -0.005em;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
@@ -71,13 +84,29 @@ button, input, textarea, select {
   color: inherit;
 }
 
+pre, code {
+  font-family: var(--cs-font-code);
+}
+
 a { color: var(--cs-brand); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
+/* 数字类（时间、玉号、红点、统计）使用原生黑体 + 等宽对齐数字，像 QQ 一样清爽圆润 */
 .mono {
-  font-family: var(--cs-font-mono);
+  font-family: var(--cs-font-sans);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 
-.serif { font-family: var(--cs-font-display); }
+.serif {
+  font-family: var(--cs-font-display);
+  letter-spacing: -0.015em;
+}
+
 .hidden { display: none !important; }
+
+/* 极简苹果风滚动条 */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.12); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(15, 23, 42, 0.24); }

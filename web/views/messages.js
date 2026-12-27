@@ -56,7 +56,7 @@ export function renderMessagesMidColumn(container, actions) {
       ${isMobile()
         ? `<span class="cs-mid-title serif">${esc(mobileTitle)}</span>`
         : `<div class="cs-search">${icon("search", 15)}<input id="csMsgSearch" value="${esc(state.msgSearch)}" placeholder="搜索联系人、玉号" autocomplete="off" /></div>`}
-      <button type="button" class="cs-btn-icon" id="csQuickAdd" title="新建与添加" aria-label="新建与添加">${icon("plus", 19)}</button>
+      <button type="button" class="cs-btn-icon soft-fill" id="csQuickAdd" title="新建与添加" aria-label="新建与添加">${icon("plus", 17)}</button>
     </div>
     ${isMobile() ? `
     <div style="padding:8px 12px;background:#fff;border-bottom:1px solid var(--cs-border-light);">
@@ -86,7 +86,7 @@ export function renderMessagesMidColumn(container, actions) {
           : (c.role_title || (c.yu_number ? `#${c.yu_number}` : "点击发起传书"));
         return `
           <div class="cs-session ${c.pinned ? "pinned" : ""} ${unread > 0 ? "unread" : ""} ${isActive ? "active" : ""}" data-peer="${esc(c.account_id)}">
-            ${avatarHtml({ name: c.name, kind: c.kind, ownerType: c.owner_type, size: 42 })}
+            ${avatarHtml({ name: c.name, kind: c.kind, ownerType: c.owner_type, size: 44 })}
             <div class="cs-session-body">
               <div class="cs-session-top">
                 <span class="cs-session-name">
@@ -273,7 +273,7 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
   if (!peer) {
     stageEl.innerHTML = `
       <div class="cs-empty-stage">
-        <div class="cs-boot-mark" style="width:46px;height:46px;font-size:22px;opacity:0.85;">山</div>
+        <img class="cs-boot-logo" src="assets/sprites/skin_jade.png" alt="传书" style="width:54px;height:54px;border-radius:16px;opacity:0.9;" />
         <div style="font-size:15px;font-weight:600;color:var(--cs-text-2);">传书 · 对话与协作</div>
         <div style="font-size:12.5px;">从左侧选择一位好友、个人 AI 或组织数字员工开始对话</div>
       </div>

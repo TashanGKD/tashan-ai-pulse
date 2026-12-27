@@ -22,7 +22,7 @@ export function renderContactsMidColumn(container, actions) {
       ${isMobile()
         ? `<span class="cs-mid-title serif">通讯录</span>`
         : `<div class="cs-search">${icon("search", 15)}<input id="csDirSearch" value="${esc(state.contactSearch)}" placeholder="搜索组织、个人、AI 或玉号" autocomplete="off" /></div>`}
-      <button type="button" class="cs-btn-icon" id="csDirAdd" title="添加好友">${icon("user-plus", 18)}</button>
+      <button type="button" class="cs-btn-icon soft-fill" id="csDirAdd" title="添加好友">${icon("user-plus", 16)}</button>
     </div>
     ${isMobile() ? `
     <div style="padding:8px 12px;background:#fff;border-bottom:1px solid var(--cs-border-light);">

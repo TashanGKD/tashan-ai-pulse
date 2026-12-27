@@ -57,7 +57,15 @@ export function fmtDividerTime(iso) {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`;
 }
 
-const HUMAN_COLORS = ["#1E7F7D", "#2563EB", "#0F766E", "#0284C7", "#475569", "#059669", "#334155"];
+const HUMAN_COLORS = [
+  "linear-gradient(135deg, #2B9B98 0%, #1C7C7A 100%)",
+  "linear-gradient(135deg, #4F8DF5 0%, #2E6DE0 100%)",
+  "linear-gradient(135deg, #38A3A5 0%, #227C7E 100%)",
+  "linear-gradient(135deg, #38BDF8 0%, #0284C7 100%)",
+  "linear-gradient(135deg, #64748B 0%, #475569 100%)",
+  "linear-gradient(135deg, #34D399 0%, #059669 100%)",
+  "linear-gradient(135deg, #818CF8 0%, #4F46E5 100%)",
+];
 
 export function avatarColor(name) {
   const s = String(name || "?");
