@@ -25,8 +25,12 @@ function freshAccountFields() {
       messages: [],
       contacts: [],
       members: [],
+      managed_ai_threads: [],
     },
     peerMessagesCache: {}, // { [peerId]: Message[] } 按会话独立加载最多 100 条
+    aiThreadMessagesCache: {}, // { [thread_key]: Message[] } 受管 AI 对外会话缓存
+    activeAiThread: null, // 当前正在监看的 AI 对外会话对象（如 吾愿 ↔ Susie）
+    msgScopeFilter: "all", // "all" | "me" | "my_ai" | "org_ai"
     pendingPeerCard: null, // 首次给广场公开 AI / 非联系人发消息时的临时会话卡
     activePeerId: "",
     inspectCitizenId: "",
@@ -115,6 +119,7 @@ export function snapshotRoute() {
     discoverySub: state.discoverySub,
     devicesSpace: state.devicesSpace,
     activePeerId: state.activePeerId,
+    activeAiThread: state.activeAiThread,
     inspectCitizenId: state.inspectCitizenId,
     pendingPeerCard: state.pendingPeerCard,
   };
@@ -130,7 +135,8 @@ export function pushRoute(syncHistory = true) {
     && top.activeProfileKey === snap.activeProfileKey
     && top.discoverySub === snap.discoverySub
     && top.devicesSpace === snap.devicesSpace
-    && top.activePeerId === snap.activePeerId;
+    && top.activePeerId === snap.activePeerId
+    && (top.activeAiThread?.thread_key || "") === (snap.activeAiThread?.thread_key || "");
   if (!sameAsTop) {
     state.navStack.push(snap);
     if (state.navStack.length > 30) state.navStack.shift();
@@ -152,6 +158,7 @@ export function applyRouteSnapshot(snap) {
   state.discoverySub = snap.discoverySub || "plaza";
   state.devicesSpace = snap.devicesSpace || "personal";
   state.activePeerId = snap.activePeerId || "";
+  state.activeAiThread = snap.activeAiThread || null;
   state.inspectCitizenId = snap.inspectCitizenId || "";
   state.pendingPeerCard = snap.pendingPeerCard || null;
 }

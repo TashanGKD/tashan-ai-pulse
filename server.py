@@ -3302,6 +3302,36 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     m.pop("_ord", None)
                 all_members = list_known_members(data_dir)
                 mem_by_id = {m["account_id"]: m for m in all_members}
+
+                def _resolve_msg_sender(msg_obj: dict[str, Any]) -> tuple[str, bool, str]:
+                    fid = str(msg_obj.get("from_account_id") or "")
+                    fname = str(msg_obj.get("from_name") or (mem_by_id.get(fid) or {}).get("name") or fid)
+                    fkind = str(msg_obj.get("from_member_type") or ("agent" if fid in citizens else "human"))
+                    via_s = str(msg_obj.get("via") or "human").strip().lower()
+                    fagent = str(msg_obj.get("from_agent") or "").strip()
+                    if fkind == "agent" or fid in citizens or fid == "tashan-support":
+                        cit_m = citizens.get(fid)
+                        return str((cit_m or {}).get("name") or fname or fid), False, "agent"
+                    if via_s != "human" or (fagent and fagent.lower() not in ("web", "human", "browser", "desktop", "pet")):
+                        lbl = fagent if (fagent and fagent.lower() not in ("web", "human", "browser", "desktop", "pet")) else (str(msg_obj.get("from_device_name") or "").strip() or "AI 代理")
+                        return lbl, False, "agent_proxy"
+                    if fid == caller_acct_id and caller_kind != "agent":
+                        return "我", True, "human"
+                    return fname, False, "human"
+
+                def _msg_preview(msg_obj: dict[str, Any]) -> str:
+                    raw_b = " ".join(str(msg_obj.get("body") or "").split())
+                    att_s = msg_attachments.format_attachment_summary(msg_obj.get("attachments"))
+                    if raw_b and att_s:
+                        return f"{raw_b} {att_s}"[:100]
+                    return (raw_b or att_s or str(msg_obj.get("title") or ""))[:100]
+
+                for m in filtered:
+                    s_lbl, s_me, s_kind = _resolve_msg_sender(m)
+                    m["sender_label"] = s_lbl
+                    m["sender_is_me"] = s_me
+                    m["sender_kind"] = s_kind
+
                 fstore = ensure_friends_store(data_dir)
                 my_edges = (fstore.get("edges") or {}).get(my_acct_id) or {}
                 tstore = ensure_teams_store(data_dir)
@@ -3367,23 +3397,19 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         rel = "both" if (is_f and is_t) else ("friend" if is_f else ("team" if is_t else "history"))
                     c_unread = sum(1 for m in all_msgs if m.get("from_account_id") == cid and m.get("to_account_id") == my_acct_id and not m.get("read_at"))
                     peer_msgs = [
-                        m for m in all_msgs
+                        (idx_m, m) for idx_m, m in enumerate(all_msgs)
                         if (m.get("from_account_id") == cid and m.get("to_account_id") == my_acct_id)
                         or (m.get("from_account_id") == my_acct_id and m.get("to_account_id") == cid)
                     ]
-                    last_m = max(peer_msgs, key=lambda m: str(m.get("created_at") or ""), default=None)
+                    last_pair = max(peer_msgs, key=lambda pair: (str(pair[1].get("created_at") or ""), pair[0]), default=None)
+                    last_m = last_pair[1] if last_pair else None
                     c_last = str((last_m or {}).get("created_at") or "")
                     c_last_id = str((last_m or {}).get("id") or "")
-                    c_last_from_me = bool(last_m and last_m.get("from_account_id") == my_acct_id)
-                    c_last_prev = ""
+                    c_last_prev = _msg_preview(last_m) if last_m else ""
                     if last_m:
-                        raw_b = " ".join(str(last_m.get("body") or "").split())
-                        att_s = msg_attachments.format_attachment_summary(last_m.get("attachments"))
-                        if raw_b and att_s:
-                            c_last_prev = f"{raw_b} {att_s}"
-                        else:
-                            c_last_prev = raw_b or att_s or str(last_m.get("title") or "")
-                        c_last_prev = c_last_prev[:100]
+                        c_last_sender_label, c_last_from_me, c_last_sender_kind = _resolve_msg_sender(last_m)
+                    else:
+                        c_last_sender_label, c_last_from_me, c_last_sender_kind = "", False, "human"
                     contacts.append({
                         "account_id": cid,
                         "name": cm["name"],
@@ -3404,9 +3430,70 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         "last_message_at": c_last,
                         "last_message_id": c_last_id,
                         "last_message_from_me": c_last_from_me,
+                        "last_message_sender_label": c_last_sender_label,
+                        "last_message_sender_kind": c_last_sender_kind,
                         "last_message_preview": c_last_prev,
                     })
                 contacts.sort(key=lambda c: (c["pinned"], c["unread_count"] > 0 and not c["muted"], c["last_message_at"], c["relation"] == "my_ai", c["name"].lower()), reverse=True)
+
+                # Build managed AI external threads (AI <-> external peer, excluding caller <-> AI already in contacts)
+                managed_ai_threads: list[dict[str, Any]] = []
+                if not as_citizen_id and caller_kind != "agent":
+                    managed_ai_map = {
+                        aid: cit for aid, cit in citizens.items()
+                        if cit.get("status") == "active" and is_citizen_owner_or_admin(data_dir, caller_acct_id, caller_role, cit)
+                    }
+                    if managed_ai_map:
+                        thread_buckets: dict[tuple[str, str], list[tuple[int, dict[str, Any]]]] = defaultdict(list)
+                        for idx_m, m in enumerate(all_msgs):
+                            fa = str(m.get("from_account_id") or "")
+                            ta = str(m.get("to_account_id") or "")
+                            if not fa or not ta or fa == ta:
+                                continue
+                            if fa == caller_acct_id or ta == caller_acct_id:
+                                continue
+                            if fa in managed_ai_map and ta in managed_ai_map:
+                                pair_k = (fa, ta) if fa < ta else (ta, fa)
+                                thread_buckets[pair_k].append((idx_m, m))
+                            elif fa in managed_ai_map:
+                                thread_buckets[(fa, ta)].append((idx_m, m))
+                            elif ta in managed_ai_map:
+                                thread_buckets[(ta, fa)].append((idx_m, m))
+                        for (ai_id, ext_peer_id), pairs in thread_buckets.items():
+                            cit = managed_ai_map[ai_id]
+                            pm = mem_by_id.get(ext_peer_id)
+                            if not pm:
+                                if ext_peer_id == "tashan-support":
+                                    pm = {"account_id": "tashan-support", "name": "传书系统通知", "kind": "agent", "yu_number": "", "owner_type": "team", "owner_name": "传书"}
+                                else:
+                                    pm = {"account_id": ext_peer_id, "name": ext_peer_id, "kind": "human", "yu_number": "", "owner_type": "", "owner_name": ""}
+                            pairs.sort(key=lambda pair: (str(pair[1].get("created_at") or ""), pair[0]))
+                            last_m = pairs[-1][1]
+                            s_lbl, _s_me, s_kind = _resolve_msg_sender(last_m)
+                            ai_unread = sum(1 for _, mm in pairs if mm.get("to_account_id") == ai_id and not mm.get("read_at"))
+                            managed_ai_threads.append({
+                                "thread_key": f"ai:{ai_id}:{ext_peer_id}",
+                                "actor_id": ai_id,
+                                "actor_name": str(cit.get("name") or ai_id),
+                                "actor_yu_number": str(cit.get("yu_number") or ""),
+                                "actor_owner_type": str(cit.get("owner_type") or "human"),
+                                "actor_owner_name": str(cit.get("owner_name") or ""),
+                                "peer_id": ext_peer_id,
+                                "peer_name": str(pm.get("name") or ext_peer_id),
+                                "peer_kind": str(pm.get("kind") or "human"),
+                                "peer_yu_number": str(pm.get("yu_number") or ""),
+                                "peer_owner_type": str(pm.get("owner_type") or ""),
+                                "peer_owner_name": str(pm.get("owner_name") or ""),
+                                "unread_count": ai_unread,
+                                "last_message_at": str(last_m.get("created_at") or ""),
+                                "last_message_id": str(last_m.get("id") or ""),
+                                "last_message_preview": _msg_preview(last_m),
+                                "last_message_sender_label": s_lbl,
+                                "last_message_sender_kind": s_kind,
+                                "message_count": len(pairs),
+                            })
+                        managed_ai_threads.sort(key=lambda x: x["last_message_at"], reverse=True)
+
                 yu_map = ensure_yu_numbers(data_dir)
                 my_yu = yu_map.get(my_acct_id) or str((citizens.get(my_acct_id) or {}).get("yu_number") or "")
                 visible_members = [
@@ -3429,6 +3516,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     "messages": filtered[:limit],
                     "members": visible_members,
                     "contacts": contacts,
+                    "managed_ai_threads": managed_ai_threads,
                 })
                 return
             if path == "/api/citizens":

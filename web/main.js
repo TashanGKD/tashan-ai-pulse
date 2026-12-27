@@ -93,7 +93,13 @@ const actions = {
       state.dirtyMessages = false;
 
       // 同步刷新当前会话专属历史（最多 100 条），避免全局 100 条截断历史会话
-      if (state.activePeerId && !skipThreadReload) {
+      if (state.activeAiThread && !skipThreadReload) {
+        const t = state.activeAiThread;
+        const aiData = await api.messages({ box: "all", limit: 100, asCitizen: t.actor_id, peer: t.peer_id }).catch(() => null);
+        if (aiData && aiData.ok) {
+          state.aiThreadMessagesCache[t.thread_key] = aiData.messages || [];
+        }
+      } else if (state.activePeerId && !skipThreadReload) {
         const peerData = await api.messages({ box: "all", limit: 100, peer: state.activePeerId, asCitizen: state.inspectCitizenId }).catch(() => null);
         if (peerData && peerData.ok) {
           state.peerMessagesCache[state.activePeerId] = peerData.messages || [];
@@ -105,7 +111,7 @@ const actions = {
         state.pulse.unreadCount = Number(d.unread_count || 0);
         syncUnreadTitle(unmuted);
       }
-      if (!isMobile() && !state.activePeerId && (d.contacts || []).length) {
+      if (!isMobile() && !state.activePeerId && !state.activeAiThread && (d.contacts || []).length) {
         state.activePeerId = d.contacts[0].account_id;
       }
 
@@ -219,6 +225,7 @@ const actions = {
     }
 
     state.nav = "messages";
+    state.activeAiThread = null;
     state.activePeerId = peerId;
     state.replyingTo = null;
     if (isMobile()) state.mobileSub = "chat";
@@ -266,6 +273,35 @@ const actions = {
     if (state.dirtyMessages) {
       await actions.refreshMessages({ skipThreadReload: true });
     }
+  },
+  async openAiThread(threadObj) {
+    if (!threadObj || !threadObj.actor_id || !threadObj.peer_id) return;
+    const fromOther = state.nav !== "messages" || (isMobile() && state.mobileSub !== "chat") || (state.activeAiThread?.thread_key !== threadObj.thread_key);
+    if (fromOther) pushRoute(true);
+    state.nav = "messages";
+    state.activePeerId = "";
+    state.activeAiThread = threadObj;
+    state.replyingTo = null;
+    if (isMobile()) state.mobileSub = "chat";
+    notify();
+
+    const seq = ++threadReqSeq;
+    try {
+      const d = await api.messages({ box: "all", limit: 100, asCitizen: threadObj.actor_id, peer: threadObj.peer_id });
+      if (seq !== threadReqSeq || !state.user) return;
+      state.aiThreadMessagesCache[threadObj.thread_key] = d.messages || [];
+      notify();
+    } catch (e) {
+      showNotice(e.message || "无法加载该 AI 对话记录", true);
+    }
+  },
+  instructAiAboutPeer(actorId, actorHint, peerName) {
+    if (!actorId) return;
+    const prefix = `关于你与 ${peerName} 的对话，请`;
+    if (!state.chatDrafts[actorId]) {
+      state.chatDrafts[actorId] = prefix;
+    }
+    actions.openChat(actorId, actorHint);
   },
   async openProfile(idOrYu) {
     if (!idOrYu) return;

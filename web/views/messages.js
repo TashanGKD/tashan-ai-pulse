@@ -1,5 +1,5 @@
 // 传书核心视图：D1 桌面四段消息 + M1 手机首屏 + M2 全屏沉浸聊天 + M3 聊天详情
-// 修复：按会话隔离附件与历史消息、发送锁+IME 防误发、搜索不断中文输入法、触屏可点引用/复制、局部刷新同步右侧面板
+// 核心身份公理：「我」永远且只代表人类本人；谁发署谁名（吾愿/他山客服/小玉/from_agent）；主消息流支持聚合监看「我 + 受管 AI 对外对话（吾愿 ↔ Susie）」
 import { api } from "../core/api.js";
 import { avatarHtml, copyText, esc, extBadge, fmtBytes, fmtDividerTime, fmtTime, identityBadgeHtml } from "../core/format.js";
 import { icon } from "../core/icons.js";
@@ -7,25 +7,80 @@ import { openAddFriendModal, openConfirmModal, openLightbox, openMyCardModal, op
 import { showNotice } from "../core/pulse.js";
 import { clearPeerAttachments, getPeerAttachments, isMobile, notify, setPref, state } from "../core/store.js";
 
-function getSortedSessions() {
+function resolveMsgSenderClient(m, myHumanId, vac) {
+  if (m && m.sender_label) {
+    return {
+      label: String(m.sender_label),
+      isMe: Boolean(m.sender_is_me),
+      kind: String(m.sender_kind || "human"),
+    };
+  }
+  const fid = String(m?.from_account_id || "");
+  const fname = String(m?.from_name || fid);
+  const fkind = String(m?.from_member_type || "human");
+  const via = String(m?.via || "human").toLowerCase();
+  const fagent = String(m?.from_agent || "").trim();
+  if (fkind === "agent" || fid === "tashan-support") {
+    return { label: fname, isMe: false, kind: "agent" };
+  }
+  if (via !== "human" || (fagent && !["web", "human", "browser"].includes(fagent.toLowerCase()))) {
+    const lbl = (fagent && !["web", "human", "browser"].includes(fagent.toLowerCase())) ? fagent : (m?.from_device_name || "AI 代理");
+    return { label: String(lbl), isMe: false, kind: "agent_proxy" };
+  }
+  if (!vac && fid === myHumanId) {
+    return { label: "我", isMe: true, kind: "human" };
+  }
+  return { label: fname, isMe: false, kind: "human" };
+}
+
+function getUnifiedSessions() {
   const q = (state.msgSearch || "").trim().toLowerCase();
-  const list = (state.messagesData.contacts || []).filter((c) => {
-    if (!q) return true;
-    return String(c.name || "").toLowerCase().includes(q)
-      || String(c.yu_number || "").toLowerCase().includes(q)
-      || String(c.last_message_preview || "").toLowerCase().includes(q);
-  });
-  return list.slice().sort((a, b) => {
-    const pa = a.pinned ? 1 : 0;
-    const pb = b.pinned ? 1 : 0;
+  const filter = state.msgScopeFilter || "all";
+  const vac = state.messagesData.viewing_as_citizen;
+  const rows = [];
+
+  if (filter === "all" || filter === "me" || vac) {
+    for (const c of (state.messagesData.contacts || [])) {
+      if (q) {
+        const hit = String(c.name || "").toLowerCase().includes(q)
+          || String(c.yu_number || "").toLowerCase().includes(q)
+          || String(c.last_message_preview || "").toLowerCase().includes(q)
+          || String(c.last_message_sender_label || "").toLowerCase().includes(q);
+        if (!hit) continue;
+      }
+      rows.push({ entryType: "direct", data: c });
+    }
+  }
+
+  if (!vac && filter !== "me") {
+    for (const t of (state.messagesData.managed_ai_threads || [])) {
+      if (filter === "my_ai" && t.actor_owner_type !== "human") continue;
+      if (filter === "org_ai" && t.actor_owner_type !== "team") continue;
+      if (q) {
+        const hit = String(t.actor_name || "").toLowerCase().includes(q)
+          || String(t.peer_name || "").toLowerCase().includes(q)
+          || String(t.actor_yu_number || "").includes(q)
+          || String(t.peer_yu_number || "").includes(q)
+          || String(t.last_message_preview || "").toLowerCase().includes(q);
+        if (!hit) continue;
+      }
+      rows.push({ entryType: "managed_ai", data: t });
+    }
+  }
+
+  return rows.sort((a, b) => {
+    const pa = a.entryType === "direct" && a.data.pinned ? 1 : 0;
+    const pb = b.entryType === "direct" && b.data.pinned ? 1 : 0;
     if (pa !== pb) return pb - pa;
-    const ua = a.unread_count > 0 && !a.muted ? 1 : 0;
-    const ub = b.unread_count > 0 && !b.muted ? 1 : 0;
+    const ua = a.entryType === "direct" && a.data.unread_count > 0 && !a.data.muted ? 1 : 0;
+    const ub = b.entryType === "direct" && b.data.unread_count > 0 && !b.data.muted ? 1 : 0;
     if (ua !== ub) return ub - ua;
-    const ta = String(a.last_message_at || "");
-    const tb = String(b.last_message_at || "");
+    const ta = String(a.data.last_message_at || "");
+    const tb = String(b.data.last_message_at || "");
     if (ta !== tb) return tb.localeCompare(ta);
-    return String(a.name || "").localeCompare(String(b.name || ""));
+    const na = a.entryType === "direct" ? a.data.name : `${a.data.actor_name} ${a.data.peer_name}`;
+    const nb = b.entryType === "direct" ? b.data.name : `${b.data.actor_name} ${b.data.peer_name}`;
+    return String(na || "").localeCompare(String(nb || ""));
   });
 }
 
@@ -47,9 +102,17 @@ function getThreadMessages(peerId) {
       byId.set(m.id, m);
     }
   };
-  (state.messagesData.messages || []).forEach(pushIfMatch);
-  (state.peerMessagesCache[peerId] || []).forEach(pushIfMatch);
+  (state.messagesData.messages || []).slice().reverse().forEach(pushIfMatch);
+  (state.peerMessagesCache[peerId] || []).slice().reverse().forEach(pushIfMatch);
   return Array.from(byId.values()).sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")));
+}
+
+function getManagedAiThreadMessages(t) {
+  if (!t) return [];
+  return (state.aiThreadMessagesCache[t.thread_key] || [])
+    .slice()
+    .reverse()
+    .sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")));
 }
 
 function deviceHeartbeatSummary() {
@@ -62,8 +125,27 @@ function deviceHeartbeatSummary() {
   return "管理我的设备与算力";
 }
 
+function formatDirectPreviewHtml(c) {
+  if (!c.last_message_preview) {
+    return esc(c.role_title || (c.yu_number ? `#${c.yu_number}` : "点击发起传书"));
+  }
+  const sLbl = String(c.last_message_sender_label || "");
+  const sKind = String(c.last_message_sender_kind || "human");
+  const prevTxt = esc(c.last_message_preview);
+  if (c.last_message_from_me) {
+    return `我: ${prevTxt}`;
+  }
+  if (sKind === "agent_proxy" && sLbl) {
+    return `<span class="cs-prev-actor">${esc(sLbl)}:</span> ${prevTxt}`;
+  }
+  if (sLbl && sLbl !== c.name) {
+    return `<span class="cs-prev-actor">${esc(sLbl)}:</span> ${prevTxt}`;
+  }
+  return prevTxt;
+}
+
 function renderSessionRows(listEl, actions) {
-  const sessions = getSortedSessions();
+  const sessions = getUnifiedSessions();
   const prevTop = listEl.scrollTop;
   if (!state.messagesLoaded && !sessions.length) {
     listEl.innerHTML = `<div style="padding:36px 18px;text-align:center;color:var(--cs-text-3);font-size:13px;">正在同步会话…</div>`;
@@ -71,14 +153,39 @@ function renderSessionRows(listEl, actions) {
   }
   listEl.innerHTML = !sessions.length ? `
     <div style="padding:36px 18px;text-align:center;color:var(--cs-text-3);font-size:13px;">
-      ${state.msgSearch ? "未找到匹配的联系人或玉号" : "暂无会话。点击右上角「+」按玉号添加好友或点亮你的 AI 员工。"}
+      ${state.msgSearch ? "未找到匹配的联系人或对话" : "当前筛选下暂无会话。"}
     </div>
-  ` : sessions.map((c) => {
+  ` : sessions.map((item) => {
+    if (item.entryType === "managed_ai") {
+      const t = item.data;
+      const isActive = state.activeAiThread?.thread_key === t.thread_key && (!isMobile() || state.mobileSub === "chat");
+      const actorBadge = t.actor_owner_type === "team" ? "组织 AI" : "我的 AI";
+      const sLbl = t.last_message_sender_label || t.actor_name;
+      return `
+        <div class="cs-session ai-monitor ${isActive ? "active" : ""}" role="button" tabindex="0" data-ai-thread="${esc(t.thread_key)}">
+          ${avatarHtml({ name: t.actor_name, kind: "agent", ownerType: t.actor_owner_type, size: 44 })}
+          <div class="cs-session-body">
+            <div class="cs-session-top">
+              <span class="cs-session-name">
+                <span>${esc(t.actor_name)} ↔ ${esc(t.peer_name)}</span>
+                <span class="cs-badge cs-badge-ai">${actorBadge}</span>
+              </span>
+              <span class="cs-session-time mono">${esc(fmtTime(t.last_message_at))}</span>
+            </div>
+            <div class="cs-session-bot">
+              <span class="cs-session-prev"><span class="cs-prev-actor">${esc(sLbl)}:</span> ${esc(t.last_message_preview || "")}</span>
+              <span class="cs-session-flags">
+                ${t.unread_count > 0 ? `<span class="cs-ai-dot" title="受管 AI 新动态">${t.unread_count > 99 ? "99+" : t.unread_count}</span>` : ""}
+              </span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    const c = item.data;
     const unread = Number(c.unread_count || 0);
-    const isActive = c.account_id === state.activePeerId && (!isMobile() || state.mobileSub === "chat");
-    const prev = c.last_message_preview
-      ? (c.last_message_from_me ? `我: ${c.last_message_preview}` : c.last_message_preview)
-      : (c.role_title || (c.yu_number ? `#${c.yu_number}` : "点击发起传书"));
+    const isActive = !state.activeAiThread && c.account_id === state.activePeerId && (!isMobile() || state.mobileSub === "chat");
     return `
       <div class="cs-session ${c.pinned ? "pinned" : ""} ${unread > 0 ? "unread" : ""} ${isActive ? "active" : ""}" role="button" tabindex="0" data-peer="${esc(c.account_id)}">
         ${avatarHtml({ name: c.name, kind: c.kind, ownerType: c.owner_type, size: 44 })}
@@ -91,7 +198,7 @@ function renderSessionRows(listEl, actions) {
             <span class="cs-session-time mono">${esc(fmtTime(c.last_message_at))}</span>
           </div>
           <div class="cs-session-bot">
-            <span class="cs-session-prev">${esc(prev)}</span>
+            <span class="cs-session-prev">${formatDirectPreviewHtml(c)}</span>
             <span class="cs-session-flags">
               ${c.pinned ? icon("pin", 12) : ""}
               ${c.muted ? icon("bell-off", 12) : ""}
@@ -104,7 +211,16 @@ function renderSessionRows(listEl, actions) {
   }).join("");
   listEl.scrollTop = prevTop;
 
-  listEl.querySelectorAll(".cs-session").forEach((row) => {
+  const aiByKey = Object.fromEntries((state.messagesData.managed_ai_threads || []).map((t) => [t.thread_key, t]));
+  listEl.querySelectorAll("[data-ai-thread]").forEach((row) => {
+    const t = aiByKey[row.dataset.aiThread];
+    if (!t) return;
+    const go = () => actions.openAiThread(t);
+    row.onclick = go;
+    row.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+  });
+
+  listEl.querySelectorAll("[data-peer]").forEach((row) => {
     const pid = row.dataset.peer;
     row.onclick = () => actions.openChat(pid);
     row.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); actions.openChat(pid); } };
@@ -126,17 +242,21 @@ export function renderMessagesMidColumn(container, actions) {
   const vac = state.messagesData.viewing_as_citizen;
   const unmutedTotal = state.pulse.unmutedUnreadCount || 0;
   const mobileTitle = unmutedTotal > 0 ? `传书 (${unmutedTotal > 99 ? "99+" : unmutedTotal})` : "传书";
+  const aiThreads = state.messagesData.managed_ai_threads || [];
+  const hasMyAi = aiThreads.some((t) => t.actor_owner_type === "human");
+  const hasOrgAi = aiThreads.some((t) => t.actor_owner_type === "team");
+  const curF = state.msgScopeFilter || "all";
 
   container.innerHTML = `
     <div class="cs-mid-hd">
       ${isMobile()
         ? `<span class="cs-mid-title">${esc(mobileTitle)}</span>`
-        : `<div class="cs-search">${icon("search", 15)}<input id="csMsgSearch" value="${esc(state.msgSearch)}" placeholder="搜索联系人、玉号" autocomplete="off" /></div>`}
+        : `<div class="cs-search">${icon("search", 15)}<input id="csMsgSearch" value="${esc(state.msgSearch)}" placeholder="搜索联系人、AI 或玉号" autocomplete="off" /></div>`}
       <button type="button" class="cs-btn-icon soft-fill" id="csQuickAdd" title="新建与添加" aria-label="新建与添加">${icon("plus", 17)}</button>
     </div>
     ${isMobile() ? `
-    <div style="padding:6px 12px 8px;background:#fff;">
-      <div class="cs-search">${icon("search", 15)}<input id="csMsgSearch" value="${esc(state.msgSearch)}" placeholder="搜索联系人、玉号" autocomplete="off" /></div>
+    <div style="padding:4px 12px 8px;background:#fff;">
+      <div class="cs-search">${icon("search", 15)}<input id="csMsgSearch" value="${esc(state.msgSearch)}" placeholder="搜索联系人、AI 或玉号" autocomplete="off" /></div>
     </div>` : ""}
     ${vac ? `
       <div class="cs-inspect-bar">
@@ -148,6 +268,14 @@ export function renderMessagesMidColumn(container, actions) {
         <span><span class="cs-mid-status-dot"></span>${esc(deviceHeartbeatSummary())}</span>
         ${icon("chevron-right", 15)}
       </div>
+      ${aiThreads.length ? `
+        <div class="cs-scope-bar" id="csScopeBar">
+          <button type="button" data-mf="all" class="${curF === "all" ? "active" : ""}">全部</button>
+          <button type="button" data-mf="me" class="${curF === "me" ? "active" : ""}">仅我本人</button>
+          ${hasMyAi ? `<button type="button" data-mf="my_ai" class="${curF === "my_ai" ? "active" : ""}">我的 AI</button>` : ""}
+          ${hasOrgAi ? `<button type="button" data-mf="org_ai" class="${curF === "org_ai" ? "active" : ""}">组织 AI</button>` : ""}
+        </div>
+      ` : ""}
     `}
     <div class="cs-mid-scroll" id="csSessionList"></div>
   `;
@@ -155,7 +283,6 @@ export function renderMessagesMidColumn(container, actions) {
   const listEl = container.querySelector("#csSessionList");
   renderSessionRows(listEl, actions);
 
-  // 搜索框绝不重绘自身，彻底保护中文 IME 组合输入与列表滚动位置
   const searchInp = container.querySelector("#csMsgSearch");
   if (searchInp) {
     searchInp.oninput = (e) => {
@@ -163,6 +290,13 @@ export function renderMessagesMidColumn(container, actions) {
       renderSessionRows(listEl, actions);
     };
   }
+  container.querySelectorAll("[data-mf]").forEach((btn) => {
+    btn.onclick = () => {
+      state.msgScopeFilter = btn.dataset.mf;
+      container.querySelectorAll("[data-mf]").forEach((b) => b.classList.toggle("active", b.dataset.mf === state.msgScopeFilter));
+      renderSessionRows(listEl, actions);
+    };
+  });
   const addBtn = container.querySelector("#csQuickAdd");
   if (addBtn) {
     addBtn.onclick = () => openPopover(addBtn, [
@@ -177,10 +311,30 @@ export function renderMessagesMidColumn(container, actions) {
   container.querySelector("#csExitInspect")?.addEventListener("click", () => actions.exitInspectCitizen());
 }
 
+function renderAttachmentsHtml(atts, isRightBubble, bodyTxt, title, quoteHtml) {
+  if (!atts.length) return "";
+  return `<div class="cs-att-list ${!bodyTxt && !title && !quoteHtml ? "solo" : ""}">${atts.map((a) => {
+    const rawUrl = String(a.url || `api/messages/attachments/${a.id}`);
+    const safeUrl = /^(https?:|\/|api\/)/i.test(rawUrl) ? rawUrl : `api/messages/attachments/${a.id}`;
+    const url = esc(safeUrl);
+    const dlUrl = `${url}${url.includes("?") ? "&" : "?"}download=1`;
+    const fn = esc(a.filename || "附件");
+    const sz = esc(fmtBytes(a.size));
+    if (a.kind === "image") {
+      return `<img class="cs-att-img" src="${url}" alt="${fn}" loading="lazy" data-lb-url="${url}" data-lb-dl="${dlUrl}" data-lb-name="${fn}" />`;
+    }
+    if (a.kind === "video") {
+      return `<div><video class="cs-att-video" src="${url}" controls preload="metadata" playsinline></video><div style="display:flex;justify-content:space-between;font-size:11px;margin-top:4px;opacity:0.85;"><span>${fn} · ${sz}</span><a href="${dlUrl}" download="${fn}" style="color:${isRightBubble ? "#E0F2FE" : "var(--cs-brand)"};">下载</a></div></div>`;
+    }
+    return `<a class="cs-att-file" href="${dlUrl}" download="${fn}" target="_blank" rel="noopener"><span class="cs-att-ext">${esc(extBadge(a.filename, a.kind))}</span><span style="min-width:0;flex:1;display:flex;flex-direction:column;"><span style="font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${fn}</span><span style="font-size:11px;opacity:0.78;">${sz} · 点击下载</span></span></a>`;
+  }).join("")}</div>`;
+}
+
 function buildBubblesHtml(peer, msgs, myId, myName, vac) {
   if (!msgs.length) {
     return `<div style="margin:auto;text-align:center;color:var(--cs-text-3);font-size:13px;">还没有与 ${esc(peer.name)} 的传书记录，发一条消息打个招呼吧。</div>`;
   }
+  const myHumanId = state.user?.account_id || myId;
   let lastMs = 0;
   return msgs.map((m) => {
     let divHtml = "";
@@ -189,31 +343,44 @@ function buildBubblesHtml(peer, msgs, myId, myName, vac) {
       divHtml = `<div class="cs-time-div mono">${esc(fmtDividerTime(m.created_at))}</div>`;
       lastMs = ms;
     }
-    const isMe = m.from_account_id === myId;
+    const isRight = m.from_account_id === myId;
+    const sender = resolveMsgSenderClient(m, myHumanId, vac);
+    const isProxy = isRight && !vac && sender.kind === "agent_proxy";
+    const isInspectedActor = isRight && Boolean(vac);
+    const rowCls = isInspectedActor
+      ? "me ai-actor"
+      : isProxy
+        ? "me ai-proxy"
+        : (isRight ? "me" : "peer");
+
     const atts = Array.isArray(m.attachments) ? m.attachments : [];
     const bodyTxt = String(m.body || "");
     const quoteHtml = m.reply_to
       ? `<div class="cs-msg-quote" data-jump-msg="${esc(m.reply_to.id)}">${esc(m.reply_to.from_name || "")}：${esc(m.reply_to.preview || "")}</div>`
       : "";
-    const attsHtml = atts.length ? `<div class="cs-att-list ${!bodyTxt && !m.title && !quoteHtml ? "solo" : ""}">${atts.map((a) => {
-      const rawUrl = String(a.url || `api/messages/attachments/${a.id}`);
-      const safeUrl = /^(https?:|\/|api\/)/i.test(rawUrl) ? rawUrl : `api/messages/attachments/${a.id}`;
-      const url = esc(safeUrl);
-      const dlUrl = `${url}${url.includes("?") ? "&" : "?"}download=1`;
-      const fn = esc(a.filename || "附件");
-      const sz = esc(fmtBytes(a.size));
-      if (a.kind === "image") {
-        return `<img class="cs-att-img" src="${url}" alt="${fn}" loading="lazy" data-lb-url="${url}" data-lb-dl="${dlUrl}" data-lb-name="${fn}" />`;
-      }
-      if (a.kind === "video") {
-        return `<div><video class="cs-att-video" src="${url}" controls preload="metadata" playsinline></video><div style="display:flex;justify-content:space-between;font-size:11px;margin-top:4px;opacity:0.85;"><span>${fn} · ${sz}</span><a href="${dlUrl}" download="${fn}" style="color:${isMe ? "#E0F2FE" : "var(--cs-brand)"};">下载</a></div></div>`;
-      }
-      return `<a class="cs-att-file" href="${dlUrl}" download="${fn}" target="_blank" rel="noopener"><span class="cs-att-ext">${esc(extBadge(a.filename, a.kind))}</span><span style="min-width:0;flex:1;display:flex;flex-direction:column;"><span style="font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${fn}</span><span style="font-size:11px;opacity:0.78;">${sz} · 点击下载</span></span></a>`;
-    }).join("")}</div>` : "";
+    const attsHtml = renderAttachmentsHtml(atts, isRight, bodyTxt, m.title, quoteHtml);
     const titleHtml = m.title ? `<div style="font-weight:600;margin-bottom:3px;">${esc(m.title)}</div>` : "";
-    const av = isMe
-      ? avatarHtml({ name: myName, kind: vac ? "agent" : "human", ownerType: vac?.owner_type, size: 34 })
-      : `<button type="button" style="border:none;background:none;padding:0;cursor:pointer;" aria-label="查看资料" data-open-profile="${esc(peer.account_id)}">${avatarHtml({ name: peer.name, kind: peer.kind, ownerType: peer.owner_type, size: 34 })}</button>`;
+
+    let av;
+    if (isInspectedActor) {
+      av = avatarHtml({ name: vac.name, kind: "agent", ownerType: vac.owner_type, size: 34 });
+    } else if (isProxy) {
+      av = avatarHtml({ name: sender.label, kind: "agent", ownerType: "human", size: 34 });
+    } else if (isRight) {
+      av = avatarHtml({ name: myName, kind: "human", size: 34 });
+    } else {
+      av = `<button type="button" style="border:none;background:none;padding:0;cursor:pointer;" aria-label="查看资料" data-open-profile="${esc(peer.account_id)}">${avatarHtml({ name: peer.name, kind: peer.kind, ownerType: peer.owner_type, size: 34 })}</button>`;
+    }
+
+    // 严格署名：只要不是人类本人亲手发的（AI 代发或巡检中的 AI 发出），都在气泡上方明确标出真实发送者名，绝不伪装成「我」
+    const senderTagHtml = isInspectedActor
+      ? `<div class="cs-msg-sender">${esc(vac.name)}</div>`
+      : isProxy
+        ? `<div class="cs-msg-sender">${esc(sender.label)}</div>`
+        : (!isRight && sender.kind === "agent_proxy")
+          ? `<div class="cs-msg-sender">${esc(sender.label)}</div>`
+          : "";
+
     const actionsHtml = vac ? `
       <div class="cs-msg-actions">
         <button type="button" class="cs-msg-act-btn" data-copy-id="${esc(m.id)}">${icon("copy", 12)} 复制</button>
@@ -224,11 +391,51 @@ function buildBubblesHtml(peer, msgs, myId, myName, vac) {
         <button type="button" class="cs-msg-act-btn" data-copy-id="${esc(m.id)}">${icon("copy", 12)} 复制</button>
       </div>
     `;
-    return `${divHtml}<div class="cs-msg-row ${isMe ? "me" : "peer"}" id="msg_${esc(m.id)}">
+    return `${divHtml}<div class="cs-msg-row ${rowCls}" id="msg_${esc(m.id)}">
       ${av}
       <div class="cs-msg-col">
+        ${senderTagHtml}
         <div class="cs-msg-bub" data-bub-tap="${esc(m.id)}">${quoteHtml}${titleHtml}${esc(bodyTxt)}${attsHtml}</div>
         ${actionsHtml}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function buildManagedAiBubblesHtml(t, msgs) {
+  if (!msgs.length) {
+    return `<div style="margin:auto;text-align:center;color:var(--cs-text-3);font-size:13px;">正在加载 ${esc(t.actor_name)} ↔ ${esc(t.peer_name)} 的对话记录…</div>`;
+  }
+  let lastMs = 0;
+  return msgs.map((m) => {
+    let divHtml = "";
+    const ms = Date.parse(m.created_at || "") || 0;
+    if (ms && (!lastMs || ms - lastMs > 5 * 60 * 1000)) {
+      divHtml = `<div class="cs-time-div mono">${esc(fmtDividerTime(m.created_at))}</div>`;
+      lastMs = ms;
+    }
+    const isActorSide = m.from_account_id === t.actor_id;
+    const sender = resolveMsgSenderClient(m, state.user?.account_id || "", { name: t.actor_name });
+    const senderName = isActorSide ? t.actor_name : (sender.label || t.peer_name);
+    const atts = Array.isArray(m.attachments) ? m.attachments : [];
+    const bodyTxt = String(m.body || "");
+    const quoteHtml = m.reply_to
+      ? `<div class="cs-msg-quote" data-jump-msg="${esc(m.reply_to.id)}">${esc(m.reply_to.from_name || "")}：${esc(m.reply_to.preview || "")}</div>`
+      : "";
+    const attsHtml = renderAttachmentsHtml(atts, isActorSide, bodyTxt, m.title, quoteHtml);
+    const titleHtml = m.title ? `<div style="font-weight:600;margin-bottom:3px;">${esc(m.title)}</div>` : "";
+    const av = isActorSide
+      ? `<button type="button" style="border:none;background:none;padding:0;cursor:pointer;" aria-label="查看 ${esc(t.actor_name)} 主页" data-open-profile="${esc(t.actor_id)}">${avatarHtml({ name: t.actor_name, kind: "agent", ownerType: t.actor_owner_type, size: 34 })}</button>`
+      : `<button type="button" style="border:none;background:none;padding:0;cursor:pointer;" aria-label="查看 ${esc(t.peer_name)} 主页" data-open-profile="${esc(t.peer_id)}">${avatarHtml({ name: t.peer_name, kind: t.peer_kind, ownerType: t.peer_owner_type, size: 34 })}</button>`;
+
+    return `${divHtml}<div class="cs-msg-row ${isActorSide ? "me ai-actor" : "peer"}" id="msg_${esc(m.id)}">
+      ${av}
+      <div class="cs-msg-col">
+        <div class="cs-msg-sender">${esc(senderName)}</div>
+        <div class="cs-msg-bub" data-bub-tap="${esc(m.id)}">${quoteHtml}${titleHtml}${esc(bodyTxt)}${attsHtml}</div>
+        <div class="cs-msg-actions">
+          <button type="button" class="cs-msg-act-btn" data-copy-id="${esc(m.id)}">${icon("copy", 12)} 复制</button>
+        </div>
       </div>
     </div>`;
   }).join("");
@@ -242,7 +449,6 @@ function bindBubbleEvents(root, msgs, actions) {
   root.querySelectorAll("[data-lb-url]").forEach((img) => {
     img.onclick = (e) => { e.stopPropagation(); openLightbox(img.dataset.lbUrl, img.dataset.lbDl, img.dataset.lbName); };
   });
-  // 手机触屏点击气泡即可切换显示引用/复制操作条
   root.querySelectorAll("[data-bub-tap]").forEach((bub) => {
     bub.onclick = (e) => {
       if (e.target.closest("a, img, video, [data-jump-msg]")) return;
@@ -271,9 +477,10 @@ function bindBubbleEvents(root, msgs, actions) {
       e.stopPropagation();
       const m = byId[btn.dataset.quoteId];
       if (!m) return;
+      const sender = resolveMsgSenderClient(m, state.user?.account_id || "", state.messagesData.viewing_as_citizen);
       state.replyingTo = {
         id: m.id,
-        from_name: m.from_name || m.from_account_id,
+        from_name: sender.label || m.from_name || m.from_account_id,
         preview: (m.body || (m.attachments?.[0]?.filename ? `[附件] ${m.attachments[0].filename}` : "消息")).slice(0, 80),
       };
       notify();
@@ -294,6 +501,23 @@ export function patchMessagesFromPulse(midEl, stageEl, detailEl, actions) {
   const listEl = midEl?.querySelector("#csSessionList");
   if (listEl) renderSessionRows(listEl, actions);
 
+  if (state.activeAiThread) {
+    const t = state.activeAiThread;
+    const bubs = stageEl?.querySelector("#csBubbles");
+    if (!bubs || bubs.dataset.peerId !== t.thread_key) return false;
+    const msgs = getManagedAiThreadMessages(t);
+    const sig = `${msgs.length}:${msgs[msgs.length - 1]?.id || ""}`;
+    if (bubs.dataset.sig !== sig) {
+      const dist = bubs.scrollHeight - bubs.scrollTop - bubs.clientHeight;
+      const prevTop = bubs.scrollTop;
+      bubs.dataset.sig = sig;
+      bubs.innerHTML = buildManagedAiBubblesHtml(t, msgs);
+      bindBubbleEvents(bubs, msgs, actions);
+      bubs.scrollTop = dist < 120 ? bubs.scrollHeight : prevTop;
+    }
+    return true;
+  }
+
   const bubs = stageEl?.querySelector("#csBubbles");
   const peer = getActivePeer();
   if (!bubs || !peer || bubs.dataset.peerId !== peer.account_id) return false;
@@ -305,7 +529,6 @@ export function patchMessagesFromPulse(midEl, stageEl, detailEl, actions) {
   const distFromBottom = bubs.scrollHeight - bubs.scrollTop - bubs.clientHeight;
   const prevScrollTop = bubs.scrollTop;
 
-  // 若消息数与最后一条 ID 均无变化，不动气泡 DOM（避免打断正在播放的视频）
   const sig = `${msgs.length}:${msgs[msgs.length - 1]?.id || ""}`;
   if (bubs.dataset.sig !== sig) {
     bubs.dataset.sig = sig;
@@ -314,7 +537,6 @@ export function patchMessagesFromPulse(midEl, stageEl, detailEl, actions) {
     bubs.scrollTop = distFromBottom < 120 ? bubs.scrollHeight : prevScrollTop;
   }
 
-  // 同步更新右侧详情面板与搜索按钮，彻底消灭旧闭包
   if (detailEl && !isMobile() && state.rightPanelOpen) {
     renderDesktopDetailPanel(detailEl, peer, msgs, actions);
   }
@@ -325,7 +547,138 @@ export function patchMessagesFromPulse(midEl, stageEl, detailEl, actions) {
   return true;
 }
 
+function renderManagedAiChatStage(stageEl, detailEl, t, actions, { fromPulse = false } = {}) {
+  const msgs = getManagedAiThreadMessages(t);
+  const prevBubs = stageEl.querySelector("#csBubbles");
+  const prevDist = prevBubs ? (prevBubs.scrollHeight - prevBubs.scrollTop - prevBubs.clientHeight) : 0;
+  const prevScrollTop = prevBubs ? prevBubs.scrollTop : 0;
+  const prevKey = prevBubs ? prevBubs.dataset.peerId : "";
+  const msgSig = `${msgs.length}:${msgs[msgs.length - 1]?.id || ""}`;
+  const actorBadge = t.actor_owner_type === "team" ? "组织数字员工" : "我的个人 AI";
+
+  stageEl.innerHTML = `
+    <div class="cs-chat-hd">
+      <div class="cs-chat-hd-l">
+        <button type="button" class="cs-btn-icon cs-mobile-back" id="csMobBack" aria-label="返回" style="width:auto;padding:0 8px 0 4px;">
+          ${icon("chevron-left", 21)}
+        </button>
+        <div class="cs-chat-hd-info" id="csAiThreadHd">
+          <div class="cs-chat-hd-name">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.actor_name)} ↔ ${esc(t.peer_name)}</span>
+            <span class="cs-badge cs-badge-ai">${actorBadge}</span>
+          </div>
+          <div class="cs-chat-hd-sub">${esc(t.actor_name)} (#${esc(t.actor_yu_number)}) 的对外对话 · 透明监看（非本人发言）</div>
+        </div>
+      </div>
+      <div class="cs-chat-hd-r">
+        ${!isMobile() ? `
+          <button type="button" class="cs-btn-icon" id="csAiSearchHist" aria-label="查找聊天记录" title="查找聊天记录">${icon("search", 17)}</button>
+          <button type="button" class="cs-btn-icon ${state.rightPanelOpen ? "active" : ""}" id="csToggleRightBtn" aria-label="展开或收起详情" title="展开/收起详情">${icon("panel-right", 17)}</button>
+        ` : ""}
+      </div>
+    </div>
+    <div class="cs-bubbles" id="csBubbles" data-peer-id="${esc(t.thread_key)}" data-sig="${esc(msgSig)}">${buildManagedAiBubblesHtml(t, msgs)}</div>
+    <div class="cs-monitor-bar">
+      <div class="cs-monitor-hint">${icon("eye", 15)} 正在监看 <strong>${esc(t.actor_name)}</strong> 与 <strong>${esc(t.peer_name)}</strong> 的对话，不可冒充 AI 直接发言</div>
+      <div class="cs-monitor-acts">
+        <button type="button" class="cs-btn cs-btn-sm" id="csMonDmPeer">${icon("message-square", 14)} 以我本人私信 ${esc(t.peer_name)}</button>
+        <button type="button" class="cs-btn cs-btn-ai cs-btn-sm" id="csMonInstructAi">${icon("bot", 14)} 指示 ${esc(t.actor_name)} 处理</button>
+      </div>
+    </div>
+  `;
+
+  const bubs = stageEl.querySelector("#csBubbles");
+  if (bubs) {
+    if (!fromPulse || prevKey !== t.thread_key || prevDist < 120) bubs.scrollTop = bubs.scrollHeight;
+    else bubs.scrollTop = prevScrollTop;
+    bindBubbleEvents(bubs, msgs, actions);
+  }
+  stageEl.querySelector("#csMobBack")?.addEventListener("click", () => actions.goBack());
+  stageEl.querySelector("#csAiThreadHd")?.addEventListener("click", () => actions.openProfile(t.actor_id));
+  stageEl.querySelector("#csToggleRightBtn")?.addEventListener("click", () => setPref("rightPanelOpen", "cs_right_open", !state.rightPanelOpen));
+  stageEl.querySelector("#csAiSearchHist")?.addEventListener("click", () => {
+    openSearchHistoryModal(`${t.actor_name} ↔ ${t.peer_name}`, msgs, (mid) => {
+      const target = document.getElementById(`msg_${mid}`);
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.classList.add("highlight");
+        setTimeout(() => target.classList.remove("highlight"), 1600);
+      }
+    });
+  });
+  stageEl.querySelector("#csMonDmPeer")?.addEventListener("click", () => {
+    actions.openChat(t.peer_id, { name: t.peer_name, kind: t.peer_kind, owner_type: t.peer_owner_type, owner_name: t.peer_owner_name, yu_number: t.peer_yu_number });
+  });
+  stageEl.querySelector("#csMonInstructAi")?.addEventListener("click", () => {
+    actions.instructAiAboutPeer(
+      t.actor_id,
+      { name: t.actor_name, kind: "agent", owner_type: t.actor_owner_type, owner_name: t.actor_owner_name, yu_number: t.actor_yu_number },
+      t.peer_name
+    );
+  });
+
+  if (detailEl) {
+    if (!isMobile() && state.rightPanelOpen) {
+      detailEl.classList.remove("hidden");
+      const allMedia = msgs.flatMap((m) => m.attachments || []);
+      const media = allMedia.slice(-6).reverse();
+      detailEl.innerHTML = `
+        <div style="font-size:12px;font-weight:500;color:var(--cs-text-3);">对话双主体（只读监看）</div>
+        <div class="cs-subcard" style="margin-top:0;">
+          <div class="cs-subcard-row" style="cursor:pointer;" id="csAiDetActor">
+            <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+              ${avatarHtml({ name: t.actor_name, kind: "agent", ownerType: t.actor_owner_type, size: 36 })}
+              <div style="min-width:0;">
+                <div style="font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.actor_name)}</div>
+                <div class="mono" style="font-size:11.5px;color:var(--cs-text-3);">#${esc(t.actor_yu_number)} · ${actorBadge}</div>
+              </div>
+            </div>
+            ${icon("chevron-right", 14)}
+          </div>
+          <div class="cs-subcard-row" style="cursor:pointer;" id="csAiDetPeer">
+            <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+              ${avatarHtml({ name: t.peer_name, kind: t.peer_kind, ownerType: t.peer_owner_type, size: 36 })}
+              <div style="min-width:0;">
+                <div style="font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.peer_name)}</div>
+                <div class="mono" style="font-size:11.5px;color:var(--cs-text-3);">${t.peer_yu_number ? "#" + esc(t.peer_yu_number) : "对话对象"}</div>
+              </div>
+            </div>
+            ${icon("chevron-right", 14)}
+          </div>
+        </div>
+        <div>
+          <div style="font-size:12px;font-weight:500;color:var(--cs-text-2);margin-bottom:8px;">共享文件与图片 (${allMedia.length})</div>
+          ${!media.length ? `<div style="font-size:12px;color:var(--cs-text-3);">暂无共享图片或文件</div>` : `
+            <div class="cs-detail-media-grid">
+              ${media.map((a) => {
+                const rawUrl = String(a.url || `api/messages/attachments/${a.id}`);
+                const url = esc(/^(https?:|\/|api\/)/i.test(rawUrl) ? rawUrl : `api/messages/attachments/${a.id}`);
+                const dl = `${url}${url.includes("?") ? "&" : "?"}download=1`;
+                return a.kind === "image"
+                  ? `<div class="cs-detail-media-tile" data-det-lb="${url}" data-det-dl="${dl}" data-det-name="${esc(a.filename)}"><img src="${url}" alt="${esc(a.filename)}" /></div>`
+                  : `<a class="cs-detail-media-tile" href="${dl}" download="${esc(a.filename)}" target="_blank" rel="noopener">${icon("file", 18)}<span style="margin-top:3px;">${esc(extBadge(a.filename, a.kind))}</span></a>`;
+              }).join("")}
+            </div>
+          `}
+        </div>
+      `;
+      detailEl.querySelector("#csAiDetActor")?.addEventListener("click", () => actions.openProfile(t.actor_id));
+      detailEl.querySelector("#csAiDetPeer")?.addEventListener("click", () => actions.openProfile(t.peer_id));
+      detailEl.querySelectorAll("[data-det-lb]").forEach((tile) => {
+        tile.onclick = () => openLightbox(tile.dataset.detLb, tile.dataset.detDl, tile.dataset.detName);
+      });
+    } else {
+      detailEl.classList.add("hidden");
+    }
+  }
+}
+
 export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false } = {}) {
+  if (state.activeAiThread) {
+    renderManagedAiChatStage(stageEl, detailEl, state.activeAiThread, actions, { fromPulse });
+    return;
+  }
+
   const peer = getActivePeer();
   const vac = state.messagesData.viewing_as_citizen;
 
@@ -347,7 +700,7 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
       <div class="cs-empty-stage">
         <img class="cs-boot-logo" src="assets/sprites/skin_jade.png" alt="传书" style="width:54px;height:54px;border-radius:16px;opacity:0.9;" />
         <div style="font-size:15px;font-weight:600;color:var(--cs-text-2);">传书 · 对话与协作</div>
-        <div style="font-size:12.5px;">${isMobile() ? "返回会话列表选择一位联系人开始对话" : "从左侧选择一位好友、个人 AI 或组织数字员工开始对话"}</div>
+        <div style="font-size:12.5px;">${isMobile() ? "返回会话列表选择一位联系人开始对话" : "从左侧选择一位好友、个人 AI 或受管 AI 对话"}</div>
       </div>
     `;
     stageEl.querySelector("#csEmptyBack")?.addEventListener("click", () => actions.goBack());
@@ -360,9 +713,11 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
   const myName = state.user?.display_name || state.user?.username || "我";
   const otherUnread = Math.max(0, (state.pulse.unmutedUnreadCount || 0) - (peer.muted ? 0 : Number(peer.unread_count || 0)));
   const isAI = peer.kind === "agent";
-  const subLine = isAI
-    ? `${peer.yu_number ? "#" + peer.yu_number + " · " : ""}${peer.owner_type === "team" ? `${peer.owner_name || "组织"}数字员工` : `${peer.owner_name || "个人"} AI 员工`}`
-    : `${peer.yu_number ? "#" + peer.yu_number + " · " : ""}私信对话`;
+  const subLine = vac
+    ? `${vac.name} (#${vac.yu_number}) 与 ${peer.name} 的对话 · 只读巡检`
+    : isAI
+      ? `${peer.yu_number ? "#" + peer.yu_number + " · " : ""}${peer.owner_type === "team" ? `${peer.owner_name || "组织"}数字员工` : `${peer.owner_name || "个人"} AI 员工`}`
+      : `${peer.yu_number ? "#" + peer.yu_number + " · " : ""}私信对话`;
 
   const prevBubs = stageEl.querySelector("#csBubbles");
   const prevDist = prevBubs ? (prevBubs.scrollHeight - prevBubs.scrollTop - prevBubs.clientHeight) : 0;
@@ -408,7 +763,7 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
         </button>
         <div class="cs-chat-hd-info" id="csPeerHeaderInfo">
           <div class="cs-chat-hd-name">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(peer.name)}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${vac ? `${esc(vac.name)} ↔ ${esc(peer.name)}` : esc(peer.name)}</span>
             ${identityBadgeHtml(peer.kind, peer.owner_type)}
           </div>
           <div class="cs-chat-hd-sub">${esc(subLine)}</div>
@@ -473,7 +828,6 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
   });
   stageEl.querySelector("#csExitInspectBottom")?.addEventListener("click", () => actions.exitInspectCitizen());
 
-  // Composer bindings
   const inp = stageEl.querySelector("#csComposeInput");
   const sendBtn = stageEl.querySelector("#csSendBtn");
   const peerId = peer.account_id;
@@ -499,7 +853,6 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
       notify();
       api.uploadAttachment(f, (pct) => {
         item.progress = pct;
-        // 仅原地更新进度文本，绝不高频重绘整个 DOM
         const stEl = document.querySelector(`[data-chip-id="${item.localId}"] .cs-att-st`);
         if (stEl) stEl.textContent = `${pct}%`;
       })
@@ -551,7 +904,6 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
       if (readyIds.length) payload.attachment_ids = readyIds;
       if (state.replyingTo?.id) payload.reply_to_id = state.replyingTo.id;
       await api.sendMessage(payload);
-      // 仅清空已发送的草稿，若用户在发送中已输入新内容则保留新内容
       if (state.chatDrafts[peerId] === sentDraft) state.chatDrafts[peerId] = "";
       state.replyingTo = null;
       clearPeerAttachments(peerId);
@@ -573,7 +925,7 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
       autoResizeMobInput();
     };
     inp.onkeydown = (e) => {
-      if (e.isComposing || e.keyCode === 229) return; // 保护中文 IME 选词回车！
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         doSend();

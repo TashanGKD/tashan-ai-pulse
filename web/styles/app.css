@@ -1,6 +1,6 @@
 /* 传书（Chuanshu）· Mac QQ NT 原生桌面四段壳 & iOS 微信/QQ 移动沉浸体验 */
 
-.cs-root { height: 100dvh; width: 100%; overflow: hidden; display: flex; flex-direction: column; }
+.cs-root { height: 100dvh; width: 100%; max-width: 100vw; overflow: hidden; display: flex; flex-direction: column; }
 
 /* Boot & Auth */
 .cs-boot {
@@ -115,6 +115,12 @@
   font-variant-numeric: tabular-nums;
 }
 .cs-gray-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cs-muted); display: inline-block; flex-shrink: 0; }
+.cs-ai-dot {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: var(--cs-ai-bg); color: var(--cs-ai-fg); border: 1px solid var(--cs-ai-bd);
+  font-size: 10.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
+}
 
 /* Avatar */
 .cs-av {
@@ -199,11 +205,25 @@
 .cs-mid-status {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   margin: 0 10px 6px; padding: 7px 11px; border-radius: 9px;
-  font-size: 12px; color: var(--cs-text-2);
+  font-size: 12px; color: var(--cs-text-2); overflow: hidden;
   background: var(--cs-bg-canvas); cursor: pointer; flex-shrink: 0; transition: background 0.14s, color 0.14s;
 }
+.cs-mid-status > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-mid-status:hover { background: var(--cs-brand-soft); color: var(--cs-brand); }
 .cs-mid-status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cs-online); display: inline-block; margin-right: 7px; }
+/* 聚合收件箱轻量视角筛选条 */
+.cs-scope-bar {
+  display: flex; align-items: center; gap: 5px; padding: 0 10px 7px;
+  overflow-x: auto; flex-shrink: 0; scrollbar-width: none;
+}
+.cs-scope-bar::-webkit-scrollbar { display: none; }
+.cs-scope-bar button {
+  border: none; background: var(--cs-bg-subtle); color: var(--cs-text-2);
+  height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: background 0.14s, color 0.14s;
+}
+.cs-scope-bar button:hover { background: #E3E7EE; color: var(--cs-text-1); }
+.cs-scope-bar button.active { background: var(--cs-brand-soft); color: var(--cs-brand); }
 .cs-mid-footer {
   padding: 10px 14px; border-top: 1px solid var(--cs-border-light);
   font-size: 11.5px; color: var(--cs-text-3); background: #FAFBFC;
@@ -230,22 +250,25 @@
   display: flex; align-items: center; gap: 11px;
   margin: 2px 8px; padding: 10px 10px; border-radius: 11px;
   cursor: pointer; transition: background 0.13s; position: relative;
+  max-width: calc(100% - 16px); overflow: hidden;
 }
 .cs-session.pinned { background: var(--cs-bg-pinned); }
+.cs-session.ai-monitor { background: #FAFBFD; }
 .cs-session:hover { background: var(--cs-bg-hover); }
 .cs-session.active { background: var(--cs-brand-soft); }
-.cs-session-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.cs-session-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.cs-session-body { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 4px; }
+.cs-session-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .cs-session-name {
-  display: inline-flex; align-items: center; gap: 5px; min-width: 0;
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: 1; overflow: hidden;
   font-size: 14px; font-weight: 500; color: var(--cs-text-1);
 }
-.cs-session-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cs-session-time { font-size: 11.5px; color: var(--cs-text-3); flex-shrink: 0; }
-.cs-session-bot { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 18px; }
+.cs-session-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cs-session-time { font-size: 11.5px; color: var(--cs-text-3); flex-shrink: 0; white-space: nowrap; }
+.cs-session-bot { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 18px; min-width: 0; }
 .cs-session-prev {
-  font-size: 12.5px; color: var(--cs-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;
+  font-size: 12.5px; color: var(--cs-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0;
 }
+.cs-prev-actor { color: var(--cs-ai-fg); font-weight: 500; }
 .cs-session.unread .cs-session-prev { color: var(--cs-text-2); }
 .cs-session-flags { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; color: var(--cs-text-3); }
 
@@ -295,6 +318,32 @@
   background: var(--cs-brand-grad); color: #fff;
   border-top-right-radius: 4px; box-shadow: var(--cs-shadow-me);
 }
+/* 受管 AI 发言 & 历史 AI 代发：明确紫靛视觉辨识，绝不与人类本人青绿气泡混淆 */
+.cs-msg-row.ai-actor .cs-msg-bub,
+.cs-msg-row.ai-proxy .cs-msg-bub {
+  background: linear-gradient(135deg, #EEF2FF 0%, #E5EBFD 100%);
+  color: #1E2547; border: 1px solid var(--cs-ai-bd);
+  border-top-right-radius: 4px; box-shadow: var(--cs-shadow-bub);
+}
+.cs-msg-row.ai-actor .cs-msg-quote,
+.cs-msg-row.ai-proxy .cs-msg-quote {
+  background: rgba(79, 70, 229, 0.08); color: #3730A3; border-left-color: #6366F1;
+}
+.cs-msg-sender {
+  font-size: 11px; font-weight: 500; color: var(--cs-text-3); margin-bottom: 3px; padding: 0 2px;
+}
+.cs-msg-row.ai-actor .cs-msg-sender,
+.cs-msg-row.ai-proxy .cs-msg-sender { color: var(--cs-ai-fg); }
+
+.cs-monitor-bar {
+  background: var(--cs-bg-surface); border-top: 1px solid var(--cs-border);
+  padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 10px; flex-shrink: 0;
+}
+.cs-monitor-hint {
+  display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--cs-text-2);
+}
+.cs-monitor-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .cs-msg-row.peer .cs-msg-bub {
   background: #FFFFFF; color: var(--cs-text-1);
   border-top-left-radius: 4px; box-shadow: var(--cs-shadow-bub);
@@ -617,6 +666,7 @@
   /* WeChat-style flush list rows with inset divider on mobile */
   .cs-session, .cs-dir-entry {
     margin: 0; border-radius: 0; padding: 12px 14px;
+    width: 100%; max-width: 100%; box-sizing: border-box;
   }
   .cs-session::after, .cs-dir-entry::after {
     content: ""; position: absolute; left: 68px; right: 0; bottom: 0;

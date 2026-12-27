@@ -393,6 +393,175 @@ class TestChuanshuPhase1(unittest.TestCase):
         alice_row = next(x for x in contacts if x["account_id"] == a_id)
         self.assertTrue(alice_row["muted"])
 
+    def test_04_exact_sender_attribution_and_managed_ai_threads(self):
+        mgr = self._client()
+        peer = self._client()
+        stranger = self._client()
+
+        self._register(mgr, "attr_mgr", "Pass123456!", "归因管理员")
+        self._register(peer, "attr_peer", "Pass123456!", "归因成员")
+        self._register(stranger, "attr_stranger", "Pass123456!", "归因旁观者")
+
+        _, m_me = self._req_json(mgr, "/api/me")
+        _, p_me = self._req_json(peer, "/api/me")
+        m_id, p_id = m_me["account_id"], p_me["account_id"]
+
+        # Create org + join peer + create personal AI (归因小玉) & org AI (归因吾愿) + peer's AI (归因Susie)
+        st_ct, ct = self._req_json(mgr, "/api/teams/create", {"name": "他山实验室", "description": "归因测试组织"})
+        self.assertIn(st_ct, (200, 201), ct)
+        org_id = ct["team"]["id"]
+        self.assertEqual(self._req_json(mgr, "/api/teams/settings", {"team_id": org_id, "require_approval": False})[0], 200)
+        inv_code = ct["invite_code"]
+        self.assertIn(self._req_json(peer, "/api/teams/join", {"invite_code": inv_code, "real_name": "归因成员"})[0], (200, 201))
+
+        st_pai, pai = self._req_json(
+            mgr,
+            "/api/citizens/create",
+            {"owner_type": "human", "name": "归因小玉", "role_title": "代码助手", "visibility": "public"},
+        )
+        self.assertIn(st_pai, (200, 201), pai)
+        pai_id, pai_tok = pai["citizen"]["citizen_id"], pai["citizen"]["citizen_token"]
+
+        st_oai, oai = self._req_json(
+            mgr,
+            "/api/citizens/create",
+            {"owner_type": "team", "owner_team_id": org_id, "name": "归因吾愿", "role_title": "社区大管家", "visibility": "public"},
+        )
+        self.assertIn(st_oai, (200, 201), oai)
+        oai_id, oai_tok = oai["citizen"]["citizen_id"], oai["citizen"]["citizen_token"]
+
+        st_sai, sai = self._req_json(
+            peer,
+            "/api/citizens/create",
+            {"owner_type": "human", "name": "归因Susie", "role_title": "研究助手", "visibility": "public"},
+        )
+        self.assertIn(st_sai, (200, 201), sai)
+        sai_id, sai_tok = sai["citizen"]["citizen_id"], sai["citizen"]["citizen_token"]
+
+        # 1. Human-to-human direct send (via="human") -> sender_label="我", sender_is_me=True
+        st_h1, _ = self._req_json(
+            mgr,
+            "/api/messages",
+            {"to_account_id": p_id, "body": "你好，这是我亲手发的", "via": "human", "approved_by_human": True},
+        )
+        self.assertIn(st_h1, (200, 201))
+
+        _, ms1 = self._req_json(mgr, f"/api/messages?box=all&peer={p_id}&limit=50")
+        m_h1 = next(m for m in ms1["messages"] if m["body"] == "你好，这是我亲手发的")
+        self.assertEqual(m_h1["sender_label"], "我")
+        self.assertTrue(m_h1["sender_is_me"])
+        self.assertEqual(m_h1["sender_kind"], "human")
+        p_contact1 = next(c for c in ms1["contacts"] if c["account_id"] == p_id)
+        self.assertTrue(p_contact1["last_message_from_me"])
+        self.assertEqual(p_contact1["last_message_sender_label"], "我")
+
+        # 2. Agent-proxied send under human account (via="agent", source_agent="Antigravity")
+        # MUST attribute to "Antigravity" and NEVER to "我"
+        st_ag, _ = self._req_json(
+            mgr,
+            "/api/messages",
+            {
+                "to_account_id": p_id,
+                "body": "代发入团邀请链接",
+                "via": "agent",
+                "source_agent": "Antigravity",
+                "approved_by_human": True,
+            },
+        )
+        self.assertIn(st_ag, (200, 201))
+        _, ms2 = self._req_json(mgr, f"/api/messages?box=all&peer={p_id}&limit=50")
+        m_ag = next(m for m in ms2["messages"] if m["body"] == "代发入团邀请链接")
+        self.assertEqual(m_ag["sender_label"], "Antigravity")
+        self.assertFalse(m_ag["sender_is_me"])
+        self.assertEqual(m_ag["sender_kind"], "agent_proxy")
+        p_contact2 = next(c for c in ms2["contacts"] if c["account_id"] == p_id)
+        self.assertFalse(p_contact2["last_message_from_me"])
+        self.assertEqual(p_contact2["last_message_sender_label"], "Antigravity")
+        self.assertEqual(p_contact2["last_message_sender_kind"], "agent_proxy")
+
+        # 3. Managed AI external conversations:
+        #    (a) 吾愿 <-> Susie (org AI <-> external AI)
+        #    (b) 吾愿 <-> 郑博元 (direct with manager -> MUST stay in contacts, NEVER duplicated in managed_ai_threads)
+        #    (c) 小玉研发助手 <-> 吾愿 (two AIs both managed by mgr -> MUST appear ONCE, deduplicated)
+        ai_c = self._client()
+        st_ws1, ws1 = self._req_json(
+            ai_c,
+            "/api/messages",
+            {"to_account_id": sai_id, "body": "Susie 你好，我是吾愿，请问微信状态如何？", "via": "agent", "approved_by_human": True},
+            headers={"Authorization": f"Bearer {oai_tok}"},
+        )
+        self.assertIn(st_ws1, (200, 201), ws1)
+        st_ws2, ws2 = self._req_json(
+            ai_c,
+            "/api/messages",
+            {"to_account_id": oai_id, "body": "吾愿你好，这边一切正常", "via": "agent", "approved_by_human": True},
+            headers={"Authorization": f"Bearer {sai_tok}"},
+        )
+        self.assertIn(st_ws2, (200, 201), ws2)
+
+        # Direct msg between 吾愿 and mgr
+        st_wm, wm = self._req_json(
+            ai_c,
+            "/api/messages",
+            {"to_account_id": m_id, "body": "向主人汇报：已联系 Susie", "via": "agent", "approved_by_human": True},
+            headers={"Authorization": f"Bearer {oai_tok}"},
+        )
+        self.assertIn(st_wm, (200, 201), wm)
+
+        # Mutual msg between two managed AIs (小玉 <-> 吾愿)
+        st_xo1, xo1 = self._req_json(
+            ai_c,
+            "/api/messages",
+            {"to_account_id": oai_id, "body": "吾愿，发版已完成", "via": "agent", "approved_by_human": True},
+            headers={"Authorization": f"Bearer {pai_tok}"},
+        )
+        self.assertIn(st_xo1, (200, 201), xo1)
+        st_xo2, xo2 = self._req_json(
+            ai_c,
+            "/api/messages",
+            {"to_account_id": pai_id, "body": "收到小玉", "via": "agent", "approved_by_human": True},
+            headers={"Authorization": f"Bearer {oai_tok}"},
+        )
+        self.assertIn(st_xo2, (200, 201), xo2)
+
+        # Verify manager's /api/messages returns managed_ai_threads accurately
+        st_mgr, mgr_data = self._req_json(mgr, "/api/messages?box=all&limit=50")
+        self.assertEqual(st_mgr, 200)
+        threads = mgr_data.get("managed_ai_threads") or []
+
+        # Must contain 归因吾愿 <-> 归因Susie
+        t_ws = [t for t in threads if {t["actor_id"], t["peer_id"]} == {oai_id, sai_id}]
+        self.assertEqual(len(t_ws), 1, f"expected 1 归因吾愿<->归因Susie thread, got {threads}")
+        self.assertEqual(t_ws[0]["actor_name"], "归因吾愿")
+        self.assertEqual(t_ws[0]["peer_name"], "归因Susie")
+        self.assertEqual(t_ws[0]["actor_owner_type"], "team")
+        self.assertEqual(t_ws[0]["last_message_sender_label"], "归因Susie")
+        self.assertNotEqual(t_ws[0]["last_message_sender_label"], "我")
+
+        # Must contain exactly ONE deduplicated 归因小玉 <-> 归因吾愿 thread
+        t_xo = [t for t in threads if {t["actor_id"], t["peer_id"]} == {pai_id, oai_id}]
+        self.assertEqual(len(t_xo), 1, f"expected deduplicated AI<->AI thread, got {t_xo}")
+
+        # Must NOT contain mgr <-> 归因吾愿 (already in mgr's own contacts)
+        self.assertFalse(any(t["peer_id"] == m_id or t["actor_id"] == m_id for t in threads))
+
+        # Opening 归因吾愿 <-> 归因Susie via as_citizen returns exact non-"我" sender labels
+        st_mon, mon = self._req_json(mgr, f"/api/messages?box=all&as_citizen={oai_id}&peer={sai_id}&limit=50")
+        self.assertEqual(st_mon, 200)
+        labels = {m["body"]: (m["sender_label"], m["sender_is_me"], m["sender_kind"]) for m in mon["messages"]}
+        self.assertEqual(labels["Susie 你好，我是吾愿，请问微信状态如何？"], ("归因吾愿", False, "agent"))
+        self.assertEqual(labels["吾愿你好，这边一切正常"], ("归因Susie", False, "agent"))
+
+        # Peer (non-admin of org, owns Susie) sees ONLY Susie <-> 吾愿 (as Susie's owner), NOT 小玉 <-> 吾愿
+        _, peer_data = self._req_json(peer, "/api/messages?box=all&limit=50")
+        p_threads = peer_data.get("managed_ai_threads") or []
+        self.assertTrue(any(t["actor_id"] == sai_id and t["peer_id"] == oai_id for t in p_threads))
+        self.assertFalse(any({t["actor_id"], t["peer_id"]} == {pai_id, oai_id} for t in p_threads))
+
+        # Stranger manages zero AIs -> managed_ai_threads is empty
+        _, str_data = self._req_json(stranger, "/api/messages?box=all&limit=50")
+        self.assertEqual(str_data.get("managed_ai_threads"), [])
+
 
 if __name__ == "__main__":
     unittest.main()
