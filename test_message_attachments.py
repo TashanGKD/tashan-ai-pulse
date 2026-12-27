@@ -201,10 +201,22 @@ class TestMessageAttachments(unittest.TestCase):
         st, _, _ = self._get_raw(bob, f"/api/messages/attachments/{up_mp4['attachment']['id']}", headers={"Range": "bytes=999999-"})
         self.assertEqual(st, 416)
 
-        # 6. Pet summary shows clean attachment fallback when body is empty
+        # 6. Pet summary & /api/messages/pulse + contact last_message_preview
+        st, bob_pulse = self._req_json(bob, "/api/messages/pulse")
+        self.assertEqual(st, 200, bob_pulse)
+        self.assertEqual(bob_pulse["unread_count"], 1)
+        self.assertIsNotNone(bob_pulse["latest_unread"])
+        self.assertEqual(bob_pulse["latest_unread"]["from_account_id"], "alice")
+        self.assertIn("附件", bob_pulse["latest_unread"]["preview"])
+
         st, bob_inbox = self._req_json(bob, "/api/messages?box=inbox&limit=10")
         self.assertEqual(st, 200)
         self.assertEqual(len(bob_inbox["messages"][0]["attachments"]), 3)
+        c_alice = next((c for c in bob_inbox["contacts"] if c["account_id"] == "alice"), None)
+        self.assertIsNotNone(c_alice)
+        self.assertEqual(c_alice["unread_count"], 1)
+        self.assertIn("附件", c_alice["last_message_preview"])
+        self.assertFalse(c_alice["last_message_from_me"])
 
         # 7. AI Citizen owner transparent audit + agent.py CLI --attach & --download-attachment
         st, cit_res = self._req_json(alice, "/api/citizens/create", {

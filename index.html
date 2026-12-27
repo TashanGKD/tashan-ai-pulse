@@ -741,9 +741,15 @@
     .layout-btn:hover { border-color: rgba(63, 158, 159, 0.45); background: rgba(255, 255, 255, 0.95); color: var(--t1-primary-deep); }
     .nav-badge {
       display: inline-flex; align-items: center; justify-content: center;
-      min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
-      background: var(--t1-primary); color: #fff; font-size: 10px; font-weight: 700;
-      margin-left: 3px; vertical-align: 1px;
+      min-width: 17px; height: 17px; padding: 0 5px; border-radius: 999px;
+      background: #EF4444; color: #fff; font-size: 10px; font-weight: 700; line-height: 1;
+      margin-left: 4px; vertical-align: 1px;
+      box-shadow: 0 1px 4px rgba(239, 68, 68, 0.42);
+    }
+    .nav-badge.pulse { animation: qqBadgePulse 1.6s ease-in-out infinite; }
+    @keyframes qqBadgePulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 1px 4px rgba(239,68,68,0.42); }
+      50% { transform: scale(1.12); box-shadow: 0 0 0 4px rgba(239,68,68,0.22); }
     }
 
     @media (max-width: 1020px) {
@@ -770,16 +776,22 @@
       .q-bars { grid-template-columns: 1fr; }
 
       .mobile-nav {
-        display: grid; grid-template-columns: repeat(3, 1fr);
+        display: grid; grid-template-columns: repeat(4, 1fr);
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
         background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(12px);
         border-top: 1px solid var(--border);
         padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
       }
       .mobile-nav button {
+        position: relative;
         border: none; background: transparent;
         display: flex; flex-direction: column; align-items: center; gap: 3px;
         padding: 5px 0; font-size: 11px; font-weight: 500; color: var(--ink-3); cursor: pointer;
+      }
+      .mobile-nav button .mobile-badge {
+        position: absolute; top: 1px; right: calc(50% - 22px); margin-left: 0;
+        min-width: 16px; height: 16px; font-size: 9.5px; padding: 0 4px;
+        border: 1.5px solid #fff;
       }
       .mobile-nav button.active { color: var(--t1-primary-deep); font-weight: 600; }
     }
@@ -1177,36 +1189,133 @@
     .wl-scroll.dragging { cursor:grabbing; user-select:none; }
     .chat-shell {
       flex:1; min-height:0;
-      display:grid; grid-template-columns:240px minmax(0, 1fr); grid-template-rows:minmax(0, 1fr);
+      display:grid; grid-template-columns:288px minmax(0, 1fr); grid-template-rows:minmax(0, 1fr);
       border:1px solid var(--border); border-radius:12px;
-      background:rgba(255,255,255,0.86); overflow:hidden;
+      background:rgba(255,255,255,0.92); overflow:hidden;
     }
-    .chat-contacts { min-height:0; min-width:0; border-right:1px solid var(--border); overflow-y:auto; overscroll-behavior-y:auto; background:rgba(247,250,250,0.9); }
-    .chat-group-hd { padding:8px 11px 5px; font-size:10.5px; font-weight:600; color:var(--ink-3); letter-spacing:0.02em; background:rgba(240,245,245,0.92); border-bottom:1px solid rgba(15,23,42,0.05); display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; z-index:1; backdrop-filter:blur(6px); }
-    .chat-contact.child-ai { padding-left:20px; border-left:2px solid rgba(124,58,237,0.32); background:rgba(250,248,255,0.52); }
-    .chat-contact.child-ai.active { background:rgba(124,58,237,0.11); border-left-color:#7C3AED; }
+    .chat-sidebar {
+      display:flex; flex-direction:column; min-height:0; min-width:0;
+      border-right:1px solid var(--border); background:rgba(247,250,250,0.96);
+    }
+    .chat-side-top {
+      padding:8px 9px; border-bottom:1px solid var(--border);
+      display:flex; flex-direction:column; gap:7px; flex-shrink:0; background:#fff;
+    }
+    .chat-side-tabs {
+      display:grid; grid-template-columns:1fr 1fr; gap:4px;
+      padding:3px; border-radius:9px; background:var(--surface-muted);
+    }
+    .chat-side-tabs button {
+      border:none; background:transparent; border-radius:7px; height:28px;
+      font-size:12px; font-weight:500; color:var(--ink-2); cursor:pointer;
+      display:inline-flex; align-items:center; justify-content:center; gap:4px;
+      transition:background 0.14s, color 0.14s, box-shadow 0.14s;
+    }
+    .chat-side-tabs button.active {
+      background:#fff; color:var(--ink-1); font-weight:600;
+      box-shadow:0 1px 3px rgba(15,23,42,0.08);
+    }
+    .chat-search-input {
+      width:100%; height:30px; border:1px solid var(--border); border-radius:8px;
+      padding:0 10px; font-size:12px; background:var(--surface-muted); color:var(--ink-1);
+      outline:none; transition:border-color 0.15s, background 0.15s;
+    }
+    .chat-search-input:focus { border-color:var(--t1-primary); background:#fff; }
+    .chat-contacts { flex:1; min-height:0; min-width:0; overflow-y:auto; overscroll-behavior-y:auto; background:#fff; }
+    .chat-group-hd { padding:7px 11px 5px; font-size:10.5px; font-weight:600; color:var(--ink-3); letter-spacing:0.02em; background:rgba(243,247,247,0.95); border-bottom:1px solid rgba(15,23,42,0.05); display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; z-index:1; backdrop-filter:blur(6px); }
     .chat-contact {
-      padding:10px 12px; border-bottom:1px dashed rgba(15,42,45,0.06); cursor:pointer;
-      display:flex; flex-direction:column; gap:2px; transition:background 0.15s;
+      padding:10px 11px; border-bottom:1px solid rgba(15,42,45,0.05); cursor:pointer;
+      display:flex; align-items:center; gap:10px; transition:background 0.14s;
     }
+    .chat-contact.has-unread { background:rgba(239,68,68,0.032); }
+    .chat-contact.child-ai { padding-left:22px; border-left:2px solid rgba(124,58,237,0.32); background:rgba(250,248,255,0.52); }
+    .chat-contact.child-ai.active { background:rgba(124,58,237,0.11); border-left-color:#7C3AED; }
     .chat-contact:hover { background:rgba(30,127,125,0.06); }
     .chat-contact.active { background:rgba(30,127,125,0.12); }
-    .chat-thread { display:flex; flex-direction:column; min-width:0; min-height:0; height:100%; overflow:auto; background:#fff; }
+    .qq-avatar {
+      width:38px; height:38px; border-radius:50%; flex-shrink:0; position:relative;
+      display:inline-flex; align-items:center; justify-content:center;
+      font-size:14px; font-weight:700; color:#fff; user-select:none; letter-spacing:0.01em;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,0.28);
+    }
+    .qq-avatar.sm { width:30px; height:30px; font-size:12px; }
+    .qq-avatar-ai-tag {
+      position:absolute; right:-2px; bottom:-2px; font-size:8.5px; font-weight:700;
+      padding:1px 3.5px; border-radius:999px; background:#5B21B6; color:#fff;
+      border:1.5px solid #fff; line-height:1.1;
+    }
+    .qq-avatar-ai-tag.team { background:#4338CA; }
+    .qq-session-body { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+    .qq-session-top { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+    .qq-session-name {
+      font-size:13px; font-weight:600; color:var(--ink-1);
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+      display:inline-flex; align-items:center; gap:4px; min-width:0;
+    }
+    .qq-session-time { font-size:10.5px; color:var(--ink-3); flex-shrink:0; font-variant-numeric:tabular-nums; }
+    .qq-session-bot { display:flex; align-items:center; justify-content:space-between; gap:6px; min-height:17px; }
+    .qq-session-prev {
+      font-size:11.5px; color:var(--ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+      flex:1; min-width:0;
+    }
+    .chat-contact.has-unread .qq-session-prev { color:var(--ink-2); font-weight:500; }
+    .qq-unread-badge {
+      display:inline-flex; align-items:center; justify-content:center;
+      min-width:18px; height:18px; padding:0 5px; border-radius:999px; flex-shrink:0;
+      background:#EF4444; color:#fff; font-size:10.5px; font-weight:700; line-height:1;
+    }
+    .chat-thread { position:relative; display:flex; flex-direction:column; min-width:0; min-height:0; height:100%; overflow:hidden; background:#F6F8F9; }
     .chat-thd-hd {
       padding:9px 13px; border-bottom:1px solid var(--border); display:flex; align-items:center;
-      justify-content:space-between; gap:8px; flex-wrap:wrap; background:rgba(249,252,252,0.94); flex-shrink:0;
+      justify-content:space-between; gap:8px; flex-wrap:nowrap; background:rgba(255,255,255,0.96); flex-shrink:0;
     }
-    .chat-bubbles { flex:1; min-height:6rem; overflow-y:auto; overscroll-behavior-y:auto; padding:12px 14px; display:flex; flex-direction:column; gap:9px; }
-    .chat-row { display:flex; flex-direction:column; max-width:82%; }
-    .chat-row.me { align-self:flex-end; align-items:flex-end; }
-    .chat-row.peer { align-self:flex-start; align-items:flex-start; }
+    .chat-bubbles { flex:1; min-height:6rem; overflow-y:auto; overscroll-behavior-y:auto; padding:14px 14px 16px; display:flex; flex-direction:column; gap:11px; }
+    .chat-time-divider {
+      align-self:center; font-size:10.5px; color:var(--ink-3); background:rgba(15,23,42,0.055);
+      padding:2px 9px; border-radius:999px; margin:2px 0; font-variant-numeric:tabular-nums;
+    }
+    .chat-row { display:flex; align-items:flex-start; gap:8px; max-width:86%; }
+    .chat-row.me { align-self:flex-end; flex-direction:row-reverse; }
+    .chat-row.peer { align-self:flex-start; flex-direction:row; }
+    .chat-row-col { display:flex; flex-direction:column; min-width:0; }
+    .chat-row.me .chat-row-col { align-items:flex-end; }
+    .chat-row.peer .chat-row-col { align-items:flex-start; }
     .chat-bub {
-      padding:9px 12px; border-radius:12px; font-size:13px; line-height:1.55;
-      white-space:pre-wrap; word-break:break-word;
+      padding:9px 12px; border-radius:12px; font-size:13.5px; line-height:1.55;
+      white-space:pre-wrap; word-break:break-word; max-width:100%;
     }
-    .chat-row.me .chat-bub { background:var(--t1-primary); color:#fff; border-bottom-right-radius:4px; }
-    .chat-row.peer .chat-bub { background:#F1F5F6; color:var(--ink-1); border:1px solid rgba(15,42,45,0.06); border-bottom-left-radius:4px; }
+    .chat-row.me .chat-bub { background:var(--t1-primary); color:#fff; border-top-right-radius:4px; }
+    .chat-row.peer .chat-bub { background:#fff; color:var(--ink-1); border:1px solid rgba(15,42,45,0.08); border-top-left-radius:4px; box-shadow:0 1px 2px rgba(15,23,42,0.03); }
     .chat-meta { font-size:10.5px; color:var(--ink-3); margin-top:3px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .chat-jump-new {
+      position:absolute; right:16px; bottom:72px; z-index:8;
+      border:1px solid rgba(239,68,68,0.28); background:#fff; color:#DC2626;
+      border-radius:999px; padding:5px 12px; font-size:12px; font-weight:600;
+      box-shadow:0 6px 20px rgba(15,23,42,0.14); cursor:pointer;
+      display:inline-flex; align-items:center; gap:5px;
+    }
+    .chat-jump-new.hidden { display:none; }
+    .msg-toast-host {
+      position:fixed; right:20px; bottom:24px; z-index:9500;
+      display:flex; flex-direction:column; gap:8px; pointer-events:none; max-width:340px; width:calc(100vw - 28px);
+    }
+    .msg-toast {
+      pointer-events:auto; cursor:pointer;
+      display:flex; align-items:center; gap:10px; padding:11px 13px; border-radius:13px;
+      background:rgba(255,255,255,0.97); backdrop-filter:blur(14px);
+      border:1px solid rgba(239,68,68,0.28);
+      box-shadow:0 12px 34px rgba(15,23,42,0.16), 0 0 0 1px rgba(255,255,255,0.7) inset;
+      animation:qqToastIn 0.24s cubic-bezier(0.22,1,0.36,1);
+    }
+    @keyframes qqToastIn {
+      from { opacity:0; transform:translateY(14px) scale(0.97); }
+      to { opacity:1; transform:translateY(0) scale(1); }
+    }
+    .msg-toast-close {
+      border:none; background:transparent; color:var(--ink-3); cursor:pointer;
+      font-size:15px; line-height:1; padding:2px 4px; flex-shrink:0;
+    }
+    .msg-toast-close:hover { color:var(--ink-1); }
     .chat-compose-wrap {
       border-top:1px solid var(--border); background:rgba(249,252,252,0.96); flex-shrink:0;
       display:flex; flex-direction:column;
@@ -1300,16 +1409,43 @@
     #authModalMask > .login-card { max-height:min(90dvh, calc(100dvh - 32px)); overflow:auto; }
     .modal, .login-card, .modal-card { overscroll-behavior:contain; overflow-wrap:anywhere; }
     @media (max-width: 1020px) {
-      #messagesView > #inboxCard { display:block; height:auto; min-height:0; }
-      #chatShell { height:clamp(20rem, 62dvh, 52rem); }
+      body[data-view="messages"] #messagesView > #inboxCard { display:flex; flex-direction:column; }
+      #chatShell { height:calc(100dvh - 196px); min-height:24rem; }
     }
-    @media (max-width: 760px) {
+    @media (max-width: 767px) {
       .wl-stage { grid-template-columns:120px minmax(0, 1fr); }
       .wl-stage.full { grid-template-columns:124px minmax(0, 1fr); }
-      .chat-shell { grid-template-columns:1fr; }
-      .chat-shell.in-thread .chat-contacts { display:none; }
+      .msg-toast-host { top:10px; bottom:auto; left:12px; right:12px; max-width:none; width:auto; }
+      body[data-view="messages"] .container { padding:6px 6px calc(68px + env(safe-area-inset-bottom)); }
+      body[data-view="messages"] #inboxCard { padding:10px 10px 8px; border-radius:12px; }
+      body[data-view="messages"] #inboxCard > .card-hd { margin-bottom:8px; }
+      body[data-view="messages"] #inboxCard > .card-hd .chip-btn,
+      body[data-view="messages"] #inboxCard > .card-hd select { height:26px; font-size:11px; padding:0 7px; }
+      body[data-view="messages"] #inboxFooterNote { display:none; }
+      .chat-shell { grid-template-columns:1fr; height:calc(100dvh - 156px); min-height:24rem; border-radius:10px; }
+      .chat-shell.in-thread .chat-sidebar { display:none; }
       .chat-shell:not(.in-thread) .chat-thread { display:none; }
-      .chat-back-btn { display:inline-flex; }
+      .chat-back-btn { display:inline-flex; align-items:center; gap:4px; }
+      #chatPeerYu { display:none; }
+      .chat-row { max-width:90%; }
+      /* Fullscreen native QQ chat mode on mobile portrait when inside a conversation */
+      body[data-view="messages"].mobile-in-thread { overflow:hidden; }
+      body[data-view="messages"].mobile-in-thread .topbar,
+      body[data-view="messages"].mobile-in-thread .mobile-nav,
+      body[data-view="messages"].mobile-in-thread #inboxCard > .card-hd,
+      body[data-view="messages"].mobile-in-thread #inboxTools { display:none !important; }
+      body[data-view="messages"].mobile-in-thread .container { padding:0 !important; }
+      body[data-view="messages"].mobile-in-thread #inboxCard { border:none; border-radius:0; padding:0; background:transparent; box-shadow:none; }
+      body[data-view="messages"].mobile-in-thread #chatShell {
+        position:fixed; inset:0; z-index:60; height:100dvh; min-height:100dvh;
+        border:none; border-radius:0; background:#F6F8F9;
+      }
+      body[data-view="messages"].mobile-in-thread .chat-thd-hd {
+        padding:calc(10px + env(safe-area-inset-top)) 12px 10px;
+      }
+      body[data-view="messages"].mobile-in-thread .chat-compose-wrap {
+        padding-bottom:env(safe-area-inset-bottom);
+      }
     }
     .wl-axis { position:sticky; top:0; z-index:4; height:26px; background:rgba(248,251,251,0.95); border-bottom:1px solid var(--border); }
     .wl-legend { display:flex; flex-wrap:wrap; gap:10px; margin-top:8px; font-size:11px; color:var(--ink-3); align-items:center; }
@@ -2073,6 +2209,8 @@
                   <span class="pill mono" id="myYuNumberPill" style="font-size:11px; background:rgba(30,127,125,0.08); color:var(--t1-primary-deep); cursor:pointer;" title="点击复制我的玉号">玉号 —</span>
                 </div>
                 <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                  <button type="button" class="chip-btn" id="msgSoundBtn" title="开启或关闭新消息叮咚提示音" style="height:28px; padding:0 9px; font-size:12px;">🔔 提示音</button>
+                  <button type="button" class="chip-btn hidden" id="msgNotifyBtn" title="开启浏览器桌面新消息弹窗提醒" style="height:28px; padding:0 9px; font-size:12px;">桌面提醒</button>
                   <button type="button" class="chip-btn" id="aiCitizensToggle" style="height:28px; padding:0 10px; font-size:12px; border-color:rgba(124,58,237,0.35); background:rgba(124,58,237,0.06); color:#5B21B6; font-weight:500;">AI 公民</button>
                   <button type="button" class="chip-btn" id="shareInviteToggle" style="height:28px; padding:0 10px; font-size:12px; border-color:var(--t1-primary); background:rgba(30,127,125,0.07); color:var(--t1-primary-deep); font-weight:500;">复制邀请名片</button>
                   <button type="button" class="chip-btn" id="addFriendToggle" style="height:28px; padding:0 10px; font-size:12px;">+ 加好友</button>
@@ -2163,18 +2301,27 @@
               <div id="inboxFeedback" style="font-size:11.5px; color:var(--t1-primary-deep); min-height:0; margin-bottom:6px; flex-shrink:0;"></div>
               </div>
 
-              <!-- Full-Height Contact + Bubble Conversation Stream -->
+              <!-- Full-Height QQ-Style Session List + Bubble Conversation Stream -->
               <div class="chat-shell" id="chatShell">
-                <div class="chat-contacts" id="chatContacts"></div>
+                <div class="chat-sidebar" id="chatSidebar">
+                  <div class="chat-side-top">
+                    <div class="chat-side-tabs" id="chatSideTabs">
+                      <button type="button" data-cs-tab="recent" class="active">消息<span class="nav-badge hidden" id="chatTabUnread" style="margin-left:2px; min-width:16px; height:16px; font-size:9.5px;">0</span></button>
+                      <button type="button" data-cs-tab="directory">通讯录</button>
+                    </div>
+                    <input type="search" id="chatSearchInput" class="chat-search-input" placeholder="搜索联系人、AI 或玉号…" autocomplete="off" />
+                  </div>
+                  <div class="chat-contacts" id="chatContacts"></div>
+                </div>
                 <div class="chat-thread" id="chatThread">
                   <div class="chat-thd-hd">
-                    <div style="display:flex; align-items:center; gap:6px; min-width:0; flex-wrap:wrap;">
-                      <button type="button" class="chip-btn chat-back-btn" id="chatBackBtn" style="height:24px; padding:0 7px; font-size:11px; flex-shrink:0; white-space:nowrap;">← 返回</button>
-                      <strong id="chatPeerTitle" style="font-size:13.5px; color:var(--ink-1); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">选择一位联系人</strong>
-                      <span id="chatPeerBadge" class="hidden" style="font-size:10.5px; padding:1px 7px; border-radius:999px; font-weight:500; white-space:normal; overflow-wrap:anywhere;"></span>
+                    <div style="display:flex; align-items:center; gap:7px; min-width:0; flex:1;">
+                      <button type="button" class="chip-btn chat-back-btn" id="chatBackBtn" style="height:28px; padding:0 8px; font-size:12px; flex-shrink:0; white-space:nowrap;">← 返回<span class="nav-badge hidden" id="chatBackUnread" style="margin-left:2px; min-width:15px; height:15px; font-size:9.5px;">0</span></button>
+                      <strong id="chatPeerTitle" style="font-size:14px; color:var(--ink-1); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">选择一位联系人</strong>
+                      <span id="chatPeerBadge" class="hidden" style="font-size:10.5px; padding:1px 7px; border-radius:999px; font-weight:500; white-space:nowrap; flex-shrink:0;"></span>
                       <span id="chatPeerYu" class="mono" style="font-size:11px; color:var(--ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></span>
                     </div>
-                    <select id="chatPeerPolicy" class="hidden" aria-label="该好友的 AI 协作权限" style="height:26px; border:1px solid var(--border); border-radius:6px; padding:0 7px; font-size:11.5px; background:#fff; color:var(--ink-2);">
+                    <select id="chatPeerPolicy" class="hidden" aria-label="该好友的 AI 协作权限" style="height:26px; border:1px solid var(--border); border-radius:6px; padding:0 7px; font-size:11.5px; background:#fff; color:var(--ink-2); flex-shrink:0;">
                       <option value="strategy_a">允许 AI 自动收发</option>
                       <option value="manual">仅手动回复</option>
                       <option value="readonly_sandbox">AI 仅阅读（发送需我确认）</option>
@@ -2183,6 +2330,7 @@
                   <div class="chat-bubbles" id="chatBubbles">
                     <div style="font-size:12.5px; color:var(--ink-3); text-align:center; margin-top:60px;">选择左侧好友或队友，即可直接收发传书（人发与 AI 发均实时汇聚于此）。</div>
                   </div>
+                  <button type="button" id="chatJumpNewBtn" class="chat-jump-new hidden">↓ 有新消息</button>
                   <div class="chat-compose-wrap" id="chatComposeWrap">
                     <div class="chat-attach-tray hidden" id="chatAttachTray"></div>
                     <div class="chat-compose">
@@ -2195,7 +2343,7 @@
                 </div>
               </div>
 
-              <div style="margin-top:8px; font-size:11.5px; color:var(--ink-3); display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; flex-shrink:0;">
+              <div id="inboxFooterNote" style="margin-top:8px; font-size:11.5px; color:var(--ink-3); display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; flex-shrink:0;">
                 <span>加好友仅开通传书，不暴露用量与世界线。</span>
                 <span>AI 直读：<a href="inbox.md" target="_blank" rel="noopener" style="color:var(--t1-primary-deep);">/inbox.md</a></span>
               </div>
@@ -2512,6 +2660,7 @@
       <button type="button" data-mview="messages">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         <span>传书</span>
+        <span class="nav-badge mobile-badge hidden" id="mobileInboxBadge">0</span>
       </button>
       <button type="button" data-mview="xiaoyu">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 19 8.5 16.5 21 7.5 21 5 8.5 12 2"/></svg>
@@ -2744,6 +2893,9 @@
     </div>
   </div>
 
+  <!-- Global QQ-Style Floating Message Notification Toast Host -->
+  <div id="msgToastHost" class="msg-toast-host" aria-live="polite"></div>
+
   <script>
     const state = { scope: "7d", view: "mine", sort: "active", plazaSort: "usage", teamId: "", user: null, data: null, ssoEnabled: null };
     const $ = (id) => document.getElementById(id);
@@ -2954,6 +3106,11 @@
     function setActiveView(view) {
       state.view = view;
       document.body.dataset.view = view;
+      if (view !== "messages" && typeof setMobileInThread === "function") {
+        setMobileInThread(false);
+      } else if (view !== "messages") {
+        document.body.classList.remove("mobile-in-thread");
+      }
       $("viewSeg").querySelectorAll("button[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
       if ($("sideNav")) {
         $("sideNav").querySelectorAll("button[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
@@ -2992,10 +3149,12 @@
       try { history.replaceState(null, "", "#workspace"); } catch {}
       try { window.scrollTo(0, 0); } catch {}
       fetchDashboard();
+      if (typeof startMsgPulse === "function") startMsgPulse();
     }
 
     function backToWebsite() {
       delete document.body.dataset.view;
+      document.body.classList.remove("mobile-in-thread");
       $("appView").classList.add("hidden");
       $("loginView").classList.remove("hidden");
       try { window.scrollTo(0, 0); } catch {}
@@ -3331,9 +3490,314 @@
 
     let inboxBound = false;
     let chatPeerId = "";
+    let chatSidebarTab = "recent"; // "recent" (QQ 消息置顶) | "directory" (通讯录三层归属树)
+    let chatSearchQuery = "";
     let chatCache = { my_account_id: "", my_yu_number: "", contacts: [], messages: [], friends: [], viewing_as_citizen: null };
     let chatViewAsCitizenId = "";
     let citizensCache = { personal_citizens: [], team_citizens: [], manageable_teams: [] };
+
+    const MSG_BASE_TITLE = document.title || "他山之石";
+    let msgSoundEnabled = (() => { try { return localStorage.getItem("xiaoyu_msg_sound") !== "0"; } catch { return true; } })();
+    let msgPulseState = {
+      timer: null,
+      initialized: false,
+      unreadCount: 0,
+      latestMsgId: "",
+      lastAlertedId: "",
+      titleTimer: null,
+      titleFlip: false,
+      flashSender: "",
+    };
+
+    const QQ_AVATAR_PALETTE = ["#1E7F7D", "#2563EB", "#0F766E", "#0284C7", "#D97706", "#059669", "#4F46E5", "#BE123C"];
+    function qqAvatarHtml(name, kind, ownerType, sizeCls = "") {
+      const clean = String(name || "?").trim();
+      const ch = Array.from(clean)[0] || "?";
+      const isAI = kind === "agent";
+      let bg = "#1E7F7D";
+      if (isAI) {
+        bg = ownerType === "team" ? "linear-gradient(135deg,#4338CA,#6366F1)" : "linear-gradient(135deg,#6D28D9,#8B5CF6)";
+      } else {
+        let h = 0;
+        for (let i = 0; i < clean.length; i++) h = (h * 31 + clean.charCodeAt(i)) >>> 0;
+        bg = QQ_AVATAR_PALETTE[h % QQ_AVATAR_PALETTE.length];
+      }
+      const badge = isAI ? `<span class="qq-avatar-ai-tag ${ownerType === "team" ? "team" : ""}">AI</span>` : "";
+      return `<span class="qq-avatar ${sizeCls}" style="background:${bg};">${esc(ch)}${badge}</span>`;
+    }
+
+    function fmtQqTime(isoStr) {
+      if (!isoStr) return "";
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return String(isoStr).slice(5, 16).replace("T", " ");
+      const now = new Date();
+      const pad = n => String(n).padStart(2, "0");
+      const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+      if (sameDay) return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      const yest = new Date(now);
+      yest.setDate(now.getDate() - 1);
+      const isYest = d.getFullYear() === yest.getFullYear() && d.getMonth() === yest.getMonth() && d.getDate() === yest.getDate();
+      if (isYest) return "昨天";
+      return `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+
+    function fmtQqDividerTime(isoStr) {
+      if (!isoStr) return "";
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return String(isoStr).slice(5, 16).replace("T", " ");
+      const now = new Date();
+      const pad = n => String(n).padStart(2, "0");
+      const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+      if (sameDay) return hm;
+      const yest = new Date(now);
+      yest.setDate(now.getDate() - 1);
+      if (d.getFullYear() === yest.getFullYear() && d.getMonth() === yest.getMonth() && d.getDate() === yest.getDate()) return `昨天 ${hm}`;
+      return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`;
+    }
+
+    function isMobileViewport() { return window.innerWidth <= 767; }
+
+    function setMobileInThread(active) {
+      const shell = $("chatShell");
+      if (shell) shell.classList.toggle("in-thread", Boolean(active));
+      const fullMobile = Boolean(active) && isMobileViewport() && state.view === "messages";
+      document.body.classList.toggle("mobile-in-thread", fullMobile);
+    }
+
+    function playMsgChime() {
+      if (!msgSoundEnabled) return;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ctx = new AC();
+        const now = ctx.currentTime;
+        const playTone = (freq, start, dur, peak) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.exponentialRampToValueAtTime(peak, start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + dur + 0.02);
+        };
+        playTone(1318.5, now, 0.11, 0.085); // E6
+        playTone(1760.0, now + 0.095, 0.16, 0.09); // A6
+        setTimeout(() => { try { ctx.close(); } catch {} }, 450);
+      } catch {}
+    }
+
+    function syncMsgNotifyButtons() {
+      const sBtn = $("msgSoundBtn");
+      if (sBtn) {
+        sBtn.textContent = msgSoundEnabled ? "🔔 提示音" : "🔕 已静音";
+        sBtn.style.opacity = msgSoundEnabled ? "1" : "0.68";
+      }
+      const nBtn = $("msgNotifyBtn");
+      if (nBtn && typeof Notification !== "undefined") {
+        nBtn.classList.remove("hidden");
+        if (Notification.permission === "granted") {
+          nBtn.textContent = "桌面提醒 ✓";
+          nBtn.style.borderColor = "var(--t1-primary)";
+          nBtn.style.color = "var(--t1-primary-deep)";
+        } else if (Notification.permission === "denied") {
+          nBtn.textContent = "桌面提醒已禁";
+          nBtn.style.opacity = "0.6";
+        } else {
+          nBtn.textContent = "开启桌面提醒";
+        }
+      }
+    }
+
+    function syncInboxBadges(unreadCount, senderName = "") {
+      const n = Math.max(0, Number(unreadCount || 0));
+      msgPulseState.unreadCount = n;
+      const lbl = n > 99 ? "99+" : String(n);
+      for (const id of ["topInboxBadge", "sideInboxBadge", "mobileInboxBadge", "chatTabUnread", "chatBackUnread"]) {
+        const el = $(id);
+        if (!el) continue;
+        el.textContent = lbl;
+        el.classList.toggle("hidden", n <= 0);
+        el.classList.toggle("pulse", n > 0);
+      }
+      const pill = $("inboxUnreadPill");
+      if (pill) {
+        if (n > 0) {
+          pill.textContent = `${n} 未读`;
+          pill.style.background = "#EF4444";
+          pill.style.color = "#fff";
+          pill.classList.remove("hidden");
+        } else {
+          pill.classList.add("hidden");
+        }
+      }
+      if (senderName) msgPulseState.flashSender = senderName;
+      if (n > 0) {
+        if (!msgPulseState.titleTimer) {
+          msgPulseState.titleFlip = true;
+          document.title = `【新消息(${lbl})】${msgPulseState.flashSender ? msgPulseState.flashSender + " · " : ""}${MSG_BASE_TITLE}`;
+          msgPulseState.titleTimer = setInterval(() => {
+            if (msgPulseState.unreadCount <= 0) {
+              clearInterval(msgPulseState.titleTimer);
+              msgPulseState.titleTimer = null;
+              document.title = MSG_BASE_TITLE;
+              return;
+            }
+            msgPulseState.titleFlip = !msgPulseState.titleFlip;
+            const c = msgPulseState.unreadCount > 99 ? "99+" : String(msgPulseState.unreadCount);
+            document.title = msgPulseState.titleFlip
+              ? `【新消息(${c})】${msgPulseState.flashSender ? msgPulseState.flashSender + " · " : ""}${MSG_BASE_TITLE}`
+              : `(${c}) ${MSG_BASE_TITLE}`;
+          }, 1400);
+        }
+      } else {
+        if (msgPulseState.titleTimer) {
+          clearInterval(msgPulseState.titleTimer);
+          msgPulseState.titleTimer = null;
+        }
+        msgPulseState.flashSender = "";
+        document.title = MSG_BASE_TITLE;
+      }
+    }
+
+    function openConversationFromAlert(fromAccountId) {
+      if (!fromAccountId) return;
+      chatViewAsCitizenId = "";
+      chatSidebarTab = "recent";
+      chatPeerId = fromAccountId;
+      if ($("appView") && $("appView").classList.contains("hidden")) enterWorkspace();
+      if (state.view !== "messages") setActiveView("messages");
+      setMobileInThread(true);
+      fetch("api/messages/read", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ from_account_id: fromAccountId }),
+      }).catch(() => {});
+      loadInbox(true);
+    }
+
+    function showMsgToast(msg) {
+      const host = $("msgToastHost");
+      if (!host || !msg) return;
+      // Keep at most 2 toasts stacked
+      while (host.children.length >= 2) host.firstElementChild.remove();
+      const card = document.createElement("div");
+      card.className = "msg-toast";
+      const isAI = msg.from_member_type === "agent";
+      const prev = msg.preview || "发来一条新消息";
+      card.innerHTML = `
+        ${qqAvatarHtml(msg.from_name || msg.from_account_id, isAI ? "agent" : "human", "")}
+        <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+            <strong style="font-size:13px; color:var(--ink-1); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(msg.from_name || msg.from_account_id)}</strong>
+            <span style="font-size:10.5px; color:#EF4444; font-weight:600; flex-shrink:0;">新消息</span>
+          </div>
+          <div style="font-size:12px; color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(prev)}</div>
+          <div style="font-size:10.5px; color:var(--t1-primary-deep); font-weight:500;">点击立即查看并回复 →</div>
+        </div>
+        <button type="button" class="msg-toast-close" aria-label="关闭提醒">×</button>
+      `;
+      const dismiss = () => { try { card.remove(); } catch {} };
+      card.onclick = (e) => {
+        if (e.target.closest(".msg-toast-close")) { dismiss(); return; }
+        dismiss();
+        openConversationFromAlert(msg.from_account_id);
+      };
+      host.appendChild(card);
+      setTimeout(dismiss, 8500);
+    }
+
+    function maybeShowDesktopNotification(msg) {
+      if (!msg || typeof Notification === "undefined" || Notification.permission !== "granted") return;
+      if (!document.hidden) return;
+      try {
+        const n = new Notification(`小玉传书 · ${msg.from_name || msg.from_account_id}`, {
+          body: msg.preview || "发来一条新消息",
+          tag: `tashan_msg_${msg.from_account_id}`,
+          renotify: true,
+        });
+        n.onclick = () => {
+          window.focus();
+          openConversationFromAlert(msg.from_account_id);
+          n.close();
+        };
+      } catch {}
+    }
+
+    async function pollMessagesPulse(opts = {}) {
+      if (!state.user || ($("appView") && $("appView").classList.contains("hidden"))) return;
+      try {
+        const r = await fetch("api/messages/pulse", { credentials: "same-origin" });
+        if (!r.ok) return;
+        const d = await r.json();
+        if (!d.ok) return;
+        const prevLatest = msgPulseState.latestMsgId;
+        const unread = Number(d.unread_count || 0);
+        const lu = d.latest_unread || null;
+        const isFreshUnread = Boolean(
+          msgPulseState.initialized
+          && lu
+          && lu.id
+          && lu.id !== msgPulseState.lastAlertedId
+          && lu.id !== prevLatest
+        );
+
+        msgPulseState.latestMsgId = String(d.latest_msg_id || "");
+        if (!msgPulseState.initialized) {
+          msgPulseState.initialized = true;
+          if (lu && lu.id) msgPulseState.lastAlertedId = lu.id;
+          syncInboxBadges(unread, lu ? lu.from_name : "");
+          return;
+        }
+
+        const activelyReadingSender = Boolean(
+          lu
+          && !document.hidden
+          && state.view === "messages"
+          && !chatViewAsCitizenId
+          && chatPeerId === lu.from_account_id
+          && (!isMobileViewport() || ($("chatShell") && $("chatShell").classList.contains("in-thread")))
+        );
+
+        if (isFreshUnread) {
+          msgPulseState.lastAlertedId = lu.id;
+          if (activelyReadingSender) {
+            fetch("api/messages/read", {
+              method: "POST", credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ from_account_id: lu.from_account_id }),
+            }).catch(() => {});
+          } else {
+            playMsgChime();
+            showMsgToast(lu);
+            maybeShowDesktopNotification(lu);
+          }
+        }
+        syncInboxBadges(activelyReadingSender && isFreshUnread ? Math.max(0, unread - 1) : unread, lu ? lu.from_name : "");
+
+        if (state.view === "messages" && (isFreshUnread || (prevLatest && msgPulseState.latestMsgId !== prevLatest))) {
+          loadInbox(true, { fromPulse: true });
+        }
+      } catch {}
+    }
+
+    function scheduleNextMsgPulse() {
+      if (msgPulseState.timer) clearTimeout(msgPulseState.timer);
+      const delay = document.hidden ? 15000 : 5000;
+      msgPulseState.timer = setTimeout(async () => {
+        await pollMessagesPulse();
+        scheduleNextMsgPulse();
+      }, delay);
+    }
+
+    function startMsgPulse() {
+      pollMessagesPulse();
+      scheduleNextMsgPulse();
+    }
 
     function setInboxMsg(txt, isWarn) {
       const fb = $("inboxFeedback");
@@ -3392,7 +3856,7 @@
             chatViewAsCitizenId = "";
             chatPeerId = btn.dataset.citChat;
             $("aiCitizensBox").classList.add("hidden");
-            $("chatShell").classList.add("in-thread");
+            setMobileInThread(true);
             loadInbox(true);
           };
         });
@@ -3415,20 +3879,22 @@
       } catch {}
     }
 
-    function renderChatThread() {
+    function renderChatThread(opts = {}) {
       const peer = (chatCache.contacts || []).find(c => c.account_id === chatPeerId);
       const titleEl = $("chatPeerTitle");
       const badgeEl = $("chatPeerBadge");
       const yuEl = $("chatPeerYu");
       const polEl = $("chatPeerPolicy");
       const bubs = $("chatBubbles");
+      const jumpBtn = $("chatJumpNewBtn");
       const vac = chatCache.viewing_as_citizen;
       if (!peer) {
         if (titleEl) titleEl.textContent = "选择一位联系人";
         if (badgeEl) badgeEl.classList.add("hidden");
         if (yuEl) yuEl.textContent = "";
         if (polEl) polEl.classList.add("hidden");
-        if (bubs) bubs.innerHTML = `<div style="font-size:12px; color:var(--ink-3); text-align:center; margin-top:44px;">请从左侧分组中选择「人类本人」「个人 AI」或「团队数字员工」开始传书。</div>`;
+        if (jumpBtn) jumpBtn.classList.add("hidden");
+        if (bubs) bubs.innerHTML = `<div style="font-size:12px; color:var(--ink-3); text-align:center; margin-top:44px;">请从左侧消息列表或通讯录选择联系人开始传书。</div>`;
         return;
       }
       const isAI = peer.kind === "agent";
@@ -3436,15 +3902,15 @@
       if (badgeEl) {
         badgeEl.classList.remove("hidden");
         if (!isAI) {
-          badgeEl.textContent = "人类本人 · 仅本人私信";
+          badgeEl.textContent = "人类本人";
           badgeEl.style.background = "rgba(30,127,125,0.1)";
           badgeEl.style.color = "var(--t1-primary-deep)";
         } else if (peer.owner_type === "team") {
-          badgeEl.textContent = `团队数字员工 · 归属 ${peer.owner_name || "团队"}${peer.owner_yu_number ? " #" + peer.owner_yu_number : ""}`;
+          badgeEl.textContent = `团队 AI · ${peer.owner_name || "团队"}`;
           badgeEl.style.background = "rgba(79,70,229,0.1)";
           badgeEl.style.color = "#4338CA";
         } else {
-          badgeEl.textContent = `个人 AI · 由 ${peer.owner_name || "维护者"} 维护`;
+          badgeEl.textContent = `个人 AI · ${peer.owner_name || "维护者"}`;
           badgeEl.style.background = "rgba(124,58,237,0.1)";
           badgeEl.style.color = "#5B21B6";
         }
@@ -3454,7 +3920,9 @@
         yuEl.textContent = sub;
       }
       if ($("chatInput") && !vac) {
-        if (!isAI) {
+        if (isMobileViewport()) {
+          $("chatInput").placeholder = `发消息给 ${peer.name}…`;
+        } else if (!isAI) {
           $("chatInput").placeholder = `发私信给 ${peer.name}（人类本人，仅 TA 自己可见；Enter 发送，Shift+Enter 换行）`;
         } else if (peer.owner_type === "team") {
           $("chatInput").placeholder = `发消息给 ${peer.name}（${peer.owner_name || "团队"}数字员工；Enter 发送，Shift+Enter 换行）`;
@@ -3468,22 +3936,38 @@
         if (isFriend) polEl.value = peer.ai_policy || "strategy_a";
       }
       const myId = chatCache.my_account_id;
+      const myDisplayName = (state.user && (state.user.display_name || state.user.username)) || (vac && vac.name) || "我";
       const threadMsgs = (chatCache.messages || []).filter(m =>
         (m.from_account_id === peer.account_id && m.to_account_id === myId) ||
         (m.from_account_id === myId && m.to_account_id === peer.account_id)
       ).slice().sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")));
 
       if (!threadMsgs.length) {
+        if (jumpBtn) jumpBtn.classList.add("hidden");
         bubs.innerHTML = `<div style="font-size:12px; color:var(--ink-3); text-align:center; margin-top:44px;">还没有与 ${esc(peer.name)} 的传书记录，发一条打个招呼吧。</div>`;
         return;
       }
-      bubs.innerHTML = threadMsgs.map(m => {
+
+      const prevDistFromBottom = bubs.scrollHeight - bubs.scrollTop - bubs.clientHeight;
+      const wasNearBottom = !opts.fromPulse || prevDistFromBottom < 120;
+      const prevScrollTop = bubs.scrollTop;
+      const prevCount = Number(bubs.dataset.msgCount || "0");
+      const prevPeer = bubs.dataset.peerId || "";
+
+      let lastTsMs = 0;
+      const chunks = [];
+      for (const m of threadMsgs) {
+        const curMs = Date.parse(m.created_at || "") || 0;
+        if (curMs && (!lastTsMs || (curMs - lastTsMs) > 5 * 60 * 1000)) {
+          chunks.push(`<div class="chat-time-divider">${esc(fmtQqDividerTime(m.created_at))}</div>`);
+          lastTsMs = curMs;
+        }
         const isMe = m.from_account_id === myId;
-        const ts = esc((m.created_at || "").slice(5, 16).replace("T", " "));
-        const isAI = m.via === "agent_auto" || m.level === "L1" || m.from_member_type === "agent";
-        const srcTag = isAI
+        const ts = esc(fmtQqTime(m.created_at));
+        const isMsgAI = m.via === "agent_auto" || m.level === "L1" || m.from_member_type === "agent";
+        const srcTag = isMsgAI
           ? `${esc(m.from_agent || "AI 代理")} · 自动`
-          : `本人${m.from_device_name ? " · " + esc(m.from_device_name) : " · 网页"}`;
+          : `本人${m.from_device_name ? " · " + esc(m.from_device_name) : ""}`;
         const titleHtml = m.title ? `<div style="font-weight:600; margin-bottom:3px;">${esc(m.title)}</div>` : "";
         const bodyText = String(m.body || "");
         const atts = Array.isArray(m.attachments) ? m.attachments : [];
@@ -3504,35 +3988,41 @@
           const fn = esc(a.filename || "附件");
           const sz = esc(fmtBytes(a.size));
           if (a.kind === "image") {
-            return `<div>
-              <img class="chat-att-img" src="${url}" alt="${fn}" loading="lazy" data-lightbox-url="${url}" data-lightbox-dl="${dlUrl}" data-lightbox-name="${fn}" />
-            </div>`;
+            return `<div><img class="chat-att-img" src="${url}" alt="${fn}" loading="lazy" data-lightbox-url="${url}" data-lightbox-dl="${dlUrl}" data-lightbox-name="${fn}" /></div>`;
           }
           if (a.kind === "video") {
-            return `<div>
-              <video class="chat-att-video" src="${url}" controls preload="metadata" playsinline></video>
-              <div class="chat-att-media-bar">
-                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${fn} · ${sz}</span>
-                <a href="${dlUrl}" download="${fn}" style="color:${isMe ? "#E0F2FE" : "var(--t1-primary-deep)"}; flex-shrink:0;">下载</a>
-              </div>
-            </div>`;
+            return `<div><video class="chat-att-video" src="${url}" controls preload="metadata" playsinline></video><div class="chat-att-media-bar"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${fn} · ${sz}</span><a href="${dlUrl}" download="${fn}" style="color:${isMe ? "#E0F2FE" : "var(--t1-primary-deep)"}; flex-shrink:0;">下载</a></div></div>`;
           }
-          return `<a class="chat-att-file" href="${dlUrl}" download="${fn}">
-            <span class="chat-att-ext">${esc(extBadge(a.filename, a.kind))}</span>
-            <span style="min-width:0; flex:1; display:flex; flex-direction:column; gap:1px;">
-              <span style="font-size:12px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${fn}</span>
-              <span style="font-size:10.5px; opacity:0.8;">${sz} · 点击下载</span>
-            </span>
-          </a>`;
+          return `<a class="chat-att-file" href="${dlUrl}" download="${fn}"><span class="chat-att-ext">${esc(extBadge(a.filename, a.kind))}</span><span style="min-width:0; flex:1; display:flex; flex-direction:column; gap:1px;"><span style="font-size:12px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${fn}</span><span style="font-size:10.5px; opacity:0.8;">${sz} · 点击下载</span></span></a>`;
         }).join("")}</div>` : "";
         const linkHtml = m.ref_url ? `<div style="margin-top:4px;"><a href="${esc(m.ref_url)}" target="_blank" rel="noopener" style="font-size:11px; color:${isMe ? "#E0F2FE" : "var(--t1-primary-deep)"}; word-break:break-all;">↗ ${esc(m.ref_url)}</a></div>` : "";
         const copyBtn = !isMe ? `<button type="button" class="chip-btn" data-copy-msg="${esc(m.id)}" style="height:20px; padding:0 6px; font-size:10px;">复制给 AI</button>` : "";
-        return `<div class="chat-row ${isMe ? "me" : "peer"}">
-          <div class="chat-bub">${titleHtml}${esc(bodyText)}${attsHtml}${linkHtml}</div>
-          <div class="chat-meta"><span>${srcTag}</span><span class="mono">${ts}</span>${copyBtn}</div>
-        </div>`;
-      }).join("");
-      bubs.scrollTop = bubs.scrollHeight;
+        const avHtml = isMe
+          ? qqAvatarHtml(myDisplayName, vac ? "agent" : "human", vac ? vac.owner_type : "", "sm")
+          : qqAvatarHtml(peer.name, peer.kind, peer.owner_type, "sm");
+        chunks.push(`<div class="chat-row ${isMe ? "me" : "peer"}">
+          ${avHtml}
+          <div class="chat-row-col">
+            <div class="chat-bub">${titleHtml}${esc(bodyText)}${attsHtml}${linkHtml}</div>
+            <div class="chat-meta"><span>${srcTag}</span><span class="mono">${ts}</span>${copyBtn}</div>
+          </div>
+        </div>`);
+      }
+      bubs.innerHTML = chunks.join("");
+      bubs.dataset.msgCount = String(threadMsgs.length);
+      bubs.dataset.peerId = peer.account_id;
+
+      if (wasNearBottom || prevPeer !== peer.account_id) {
+        bubs.scrollTop = bubs.scrollHeight;
+        if (jumpBtn) jumpBtn.classList.add("hidden");
+      } else {
+        bubs.scrollTop = prevScrollTop;
+        if (jumpBtn && threadMsgs.length > prevCount) {
+          const diff = threadMsgs.length - prevCount;
+          jumpBtn.textContent = `↓ ${diff} 条新消息`;
+          jumpBtn.classList.remove("hidden");
+        }
+      }
       const byId = Object.fromEntries(threadMsgs.map(x => [x.id, x]));
       bubs.querySelectorAll("[data-lightbox-url]").forEach(img => {
         img.onclick = () => {
@@ -3556,12 +4046,63 @@
       });
     }
 
-    async function loadInbox(showCard) {
+    async function loadInbox(showCard, opts = {}) {
       const card = $("inboxCard");
       if (!showCard) { card.classList.add("hidden"); return; }
       card.classList.remove("hidden");
+      syncMsgNotifyButtons();
       if (!inboxBound) {
         inboxBound = true;
+        if ($("msgSoundBtn")) $("msgSoundBtn").onclick = () => {
+          msgSoundEnabled = !msgSoundEnabled;
+          try { localStorage.setItem("xiaoyu_msg_sound", msgSoundEnabled ? "1" : "0"); } catch {}
+          syncMsgNotifyButtons();
+          if (msgSoundEnabled) playMsgChime();
+          setInboxMsg(msgSoundEnabled ? "✓ 已开启新消息提示音" : "已静音新消息提示音");
+        };
+        if ($("msgNotifyBtn")) $("msgNotifyBtn").onclick = async () => {
+          if (typeof Notification === "undefined") return;
+          if (Notification.permission === "granted") {
+            setInboxMsg("✓ 浏览器桌面新消息提醒已开启");
+            return;
+          }
+          try {
+            const res = await Notification.requestPermission();
+            syncMsgNotifyButtons();
+            setInboxMsg(res === "granted" ? "✓ 已开启浏览器桌面新消息弹窗提醒" : "浏览器未授予桌面通知权限", res !== "granted");
+          } catch {}
+        };
+        if ($("chatSideTabs")) {
+          $("chatSideTabs").querySelectorAll("button[data-cs-tab]").forEach(btn => {
+            btn.onclick = () => {
+              chatSidebarTab = btn.dataset.csTab || "recent";
+              $("chatSideTabs").querySelectorAll("button[data-cs-tab]").forEach(b => b.classList.toggle("active", b.dataset.csTab === chatSidebarTab));
+              if (window.renderContactsSidebar) window.renderContactsSidebar();
+            };
+          });
+        }
+        if ($("chatSearchInput")) {
+          $("chatSearchInput").oninput = (e) => {
+            chatSearchQuery = (e.target.value || "").trim().toLowerCase();
+            if (window.renderContactsSidebar) window.renderContactsSidebar();
+          };
+        }
+        if ($("chatJumpNewBtn")) {
+          $("chatJumpNewBtn").onclick = () => {
+            const bubs = $("chatBubbles");
+            if (bubs) bubs.scrollTo({ top: bubs.scrollHeight, behavior: "smooth" });
+            $("chatJumpNewBtn").classList.add("hidden");
+          };
+        }
+        if ($("chatBubbles")) {
+          $("chatBubbles").addEventListener("scroll", () => {
+            const bubs = $("chatBubbles");
+            const jumpBtn = $("chatJumpNewBtn");
+            if (bubs && jumpBtn && (bubs.scrollHeight - bubs.scrollTop - bubs.clientHeight) < 80) {
+              jumpBtn.classList.add("hidden");
+            }
+          });
+        }
         const copyYu = async () => {
           const yu = chatCache.my_yu_number;
           if (!yu) return;
@@ -3679,7 +4220,7 @@
           }
         };
         if ($("chatBackBtn")) $("chatBackBtn").onclick = () => {
-          $("chatShell").classList.remove("in-thread");
+          setMobileInThread(false);
         };
         if ($("inboxGoRename")) $("inboxGoRename").onclick = () => {
           const btn = document.querySelector("[data-edit-member]");
@@ -4082,9 +4623,13 @@
         const myRec = (d.members || []).find(m => m.account_id === d.my_account_id);
         const looksMachine = Boolean(myRec && /^(Windows|Mac|Linux|dev|探索者)-/i.test(myRec.name || ""));
         if ($("inboxRenameHint")) $("inboxRenameHint").classList.toggle("hidden", !looksMachine);
-        const pill = $("inboxUnreadPill");
-        if (d.unread_count > 0) { pill.textContent = `${d.unread_count} 未读`; pill.classList.remove("hidden"); }
-        else { pill.classList.add("hidden"); }
+        if (!chatViewAsCitizenId) {
+          syncInboxBadges(d.unread_count || 0);
+        } else {
+          const pill = $("inboxUnreadPill");
+          if (d.unread_count > 0) { pill.textContent = `${d.unread_count} 未读`; pill.classList.remove("hidden"); }
+          else { pill.classList.add("hidden"); }
+        }
 
         // Incoming friend requests
         const inc = f.incoming_requests || [];
@@ -4115,106 +4660,167 @@
           reqBar.innerHTML = "";
         }
 
-        // Contacts sidebar — 3-group ownership tree (My AI / Teams & Digital Employees / Friends & History)
+        // Contacts sidebar — QQ-style '消息' (unread + latest always pinned on top) & '通讯录' (3-group tree)
         const contacts = chatCache.contacts;
-        if (!chatPeerId && contacts.length) chatPeerId = contacts[0].account_id;
-        else if (chatPeerId && !contacts.some(c => c.account_id === chatPeerId)) chatPeerId = contacts[0] ? contacts[0].account_id : "";
+        const qqSorted = contacts.slice().sort((a, b) => {
+          const ua = (a.unread_count || 0) > 0 ? 1 : 0;
+          const ub = (b.unread_count || 0) > 0 ? 1 : 0;
+          if (ua !== ub) return ub - ua;
+          const ta = String(a.last_message_at || "");
+          const tb = String(b.last_message_at || "");
+          if (ta !== tb) return tb.localeCompare(ta);
+          return String(a.name || "").localeCompare(String(b.name || ""));
+        });
+        if (!isMobileViewport()) {
+          if (!chatPeerId && qqSorted.length) chatPeerId = qqSorted[0].account_id;
+          else if (chatPeerId && !contacts.some(c => c.account_id === chatPeerId)) chatPeerId = qqSorted[0] ? qqSorted[0].account_id : "";
+        } else if (chatPeerId && !contacts.some(c => c.account_id === chatPeerId)) {
+          chatPeerId = "";
+          setMobileInThread(false);
+        }
 
-        const cList = $("chatContacts");
-        if (!contacts.length) {
-          cList.innerHTML = `<div style="padding:14px 10px; font-size:11.5px; color:var(--ink-3); line-height:1.5;">暂无好友或队友。点右上角「+ 加好友」输入玉号开始传书。</div>`;
-        } else {
-          const renderContactRow = (c, opts = {}) => {
+        window.renderContactsSidebar = () => {
+          const cList = $("chatContacts");
+          if (!cList) return;
+          if ($("chatSideTabs")) {
+            $("chatSideTabs").querySelectorAll("button[data-cs-tab]").forEach(b => b.classList.toggle("active", b.dataset.csTab === chatSidebarTab));
+          }
+          const q = chatSearchQuery;
+          const matchesQuery = (c) => {
+            if (!q) return true;
+            return String(c.name || "").toLowerCase().includes(q)
+              || String(c.yu_number || "").toLowerCase().includes(q)
+              || String(c.role_title || "").toLowerCase().includes(q)
+              || String(c.last_message_preview || "").toLowerCase().includes(q);
+          };
+
+          const renderSessionRow = (c, opts = {}) => {
             const isAI = c.kind === "agent";
             const isChild = Boolean(opts.isChild);
-            const tagTxt = opts.tag || (isAI ? (c.owner_type === "team" ? "团队 AI" : "个人 AI") : "本人");
+            const unread = Number(c.unread_count || 0);
+            const unreadLbl = unread > 99 ? "99+" : String(unread);
+            const timeStr = fmtQqTime(c.last_message_at);
             const tagColor = isAI ? (c.owner_type === "team" ? "#4338CA" : "#6D28D9") : "var(--ink-3)";
-            return `<div class="chat-contact ${isChild ? "child-ai" : ""} ${c.account_id === chatPeerId ? "active" : ""}" data-peer="${esc(c.account_id)}">
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
-                <span style="font-size:12.5px; font-weight:600; color:var(--ink-1); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${isChild ? `<span style="color:#7C3AED; margin-right:3px;">↳</span>` : ""}${esc(c.name)}${isAI ? ` <span style="font-size:9.5px; padding:0 4px; border-radius:4px; background:${c.owner_type === "team" ? "rgba(79,70,229,0.12)" : "rgba(124,58,237,0.12)"}; color:${tagColor}; font-weight:500;">AI</span>` : ""}</span>
-                ${c.unread_count > 0 ? `<span class="pill t1 mono" style="font-size:10px; padding:0 5px;">${c.unread_count}</span>` : ""}
-              </div>
-              ${isAI && c.role_title ? `<div style="font-size:10.5px; color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; ${isChild ? "padding-left:12px;" : ""}">${esc(c.role_title)}</div>` : ""}
-              <div style="display:flex; justify-content:space-between; font-size:10.5px; color:var(--ink-3); ${isChild ? "padding-left:12px;" : ""}">
-                <span class="mono">${c.yu_number ? "#" + esc(c.yu_number) : ""}</span>
-                <span style="color:${tagColor};">${tagTxt}</span>
+            const tagTxt = opts.tag || (isAI ? (c.owner_type === "team" ? "团队AI" : "AI") : "");
+            let prevTxt = c.last_message_preview
+              ? (c.last_message_from_me ? `我: ${c.last_message_preview}` : c.last_message_preview)
+              : (isAI && c.role_title ? c.role_title : (c.yu_number ? `#${c.yu_number}` : "点击发起传书"));
+            return `<div class="chat-contact ${isChild ? "child-ai" : ""} ${unread > 0 ? "has-unread" : ""} ${c.account_id === chatPeerId ? "active" : ""}" data-peer="${esc(c.account_id)}">
+              ${qqAvatarHtml(c.name, c.kind, c.owner_type)}
+              <div class="qq-session-body">
+                <div class="qq-session-top">
+                  <span class="qq-session-name">${isChild ? `<span style="color:#7C3AED;">↳</span>` : ""}<span style="overflow:hidden; text-overflow:ellipsis;">${esc(c.name)}</span>${tagTxt ? `<span style="font-size:9.5px; padding:0 4px; border-radius:4px; background:${isAI ? (c.owner_type === "team" ? "rgba(79,70,229,0.12)" : "rgba(124,58,237,0.12)") : "rgba(15,23,42,0.06)"}; color:${tagColor}; font-weight:500; flex-shrink:0;">${esc(tagTxt)}</span>` : ""}</span>
+                  <span class="qq-session-time">${esc(timeStr)}</span>
+                </div>
+                <div class="qq-session-bot">
+                  <span class="qq-session-prev">${esc(prevTxt)}</span>
+                  ${unread > 0 ? `<span class="qq-unread-badge mono">${unreadLbl}</span>` : ""}
+                </div>
               </div>
             </div>`;
           };
 
-          const rendered = new Set();
-          const sections = [];
-          const personalAiByOwner = {};
-          for (const c of contacts) {
-            if (c.kind === "agent" && c.owner_type === "human" && c.owner_id) {
-              (personalAiByOwner[c.owner_id] = personalAiByOwner[c.owner_id] || []).push(c);
-            }
+          const allList = chatCache.contacts || [];
+          if (!allList.length) {
+            cList.innerHTML = `<div style="padding:18px 12px; font-size:12px; color:var(--ink-3); line-height:1.6; text-align:center;">暂无好友或队友。点右上角「+ 加好友」输入玉号开始传书。</div>`;
+            return;
           }
 
-          if (chatCache.viewing_as_citizen) {
-            sections.push(`<div class="chat-group-hd"><span>巡检会话列表</span><span class="mono">${contacts.length}</span></div>` +
-              contacts.map(c => renderContactRow(c)).join(""));
+          const sections = [];
+          if (chatCache.viewing_as_citizen || chatSidebarTab === "recent") {
+            const list = allList.filter(matchesQuery).slice().sort((a, b) => {
+              const ua = (a.unread_count || 0) > 0 ? 1 : 0;
+              const ub = (b.unread_count || 0) > 0 ? 1 : 0;
+              if (ua !== ub) return ub - ua;
+              const ta = String(a.last_message_at || "");
+              const tb = String(b.last_message_at || "");
+              if (ta !== tb) return tb.localeCompare(ta);
+              return String(a.name || "").localeCompare(String(b.name || ""));
+            });
+            if (!list.length) {
+              cList.innerHTML = `<div style="padding:20px 12px; font-size:12px; color:var(--ink-3); text-align:center;">未找到匹配的联系人或会话</div>`;
+              return;
+            }
+            const activeChats = list.filter(c => c.unread_count > 0 || c.last_message_at);
+            const untouched = list.filter(c => !(c.unread_count > 0 || c.last_message_at));
+            if (activeChats.length) {
+              sections.push(activeChats.map(c => renderSessionRow(c)).join(""));
+            }
+            if (untouched.length) {
+              if (activeChats.length) {
+                sections.push(`<div class="chat-group-hd"><span>尚未发起传书</span><span class="mono">${untouched.length}</span></div>`);
+              }
+              sections.push(untouched.map(c => renderSessionRow(c)).join(""));
+            }
           } else {
-            // Group 1: My managed AI citizens
-            const myAis = contacts.filter(c => c.relation === "my_ai");
+            const filtered = allList.filter(matchesQuery);
+            if (!filtered.length) {
+              cList.innerHTML = `<div style="padding:20px 12px; font-size:12px; color:var(--ink-3); text-align:center;">未找到匹配的联系人</div>`;
+              return;
+            }
+            const rendered = new Set();
+            const personalAiByOwner = {};
+            for (const c of filtered) {
+              if (c.kind === "agent" && c.owner_type === "human" && c.owner_id) {
+                (personalAiByOwner[c.owner_id] = personalAiByOwner[c.owner_id] || []).push(c);
+              }
+            }
+            const myAis = filtered.filter(c => c.relation === "my_ai");
             if (myAis.length) {
               myAis.forEach(c => rendered.add(c.account_id));
               sections.push(`<div class="chat-group-hd"><span>我管理的 AI 公民</span><span class="mono">${myAis.length}</span></div>` +
-                myAis.map(c => renderContactRow(c, { tag: "我的 AI" })).join(""));
+                myAis.map(c => renderSessionRow(c, { tag: "我的 AI" })).join(""));
             }
-
-            // Group 2: Teams & their Digital Employees + Human Members (with nested open AI)
             for (const tm of (chatCache.my_teams_meta || [])) {
-              const teamAgents = contacts.filter(c => !rendered.has(c.account_id) && c.kind === "agent" && c.owner_type === "team" && c.owner_id === tm.id);
-              const teamHumans = contacts.filter(c => !rendered.has(c.account_id) && c.kind !== "agent" && (c.team_ids || []).includes(tm.id));
+              const teamAgents = filtered.filter(c => !rendered.has(c.account_id) && c.kind === "agent" && c.owner_type === "team" && c.owner_id === tm.id);
+              const teamHumans = filtered.filter(c => !rendered.has(c.account_id) && c.kind !== "agent" && (c.team_ids || []).includes(tm.id));
               if (!teamAgents.length && !teamHumans.length) continue;
               const rows = [];
               for (const ag of teamAgents) {
                 rendered.add(ag.account_id);
-                rows.push(renderContactRow(ag, { tag: "团队数字员工" }));
+                rows.push(renderSessionRow(ag, { tag: "团队 AI" }));
               }
               for (const hu of teamHumans) {
                 rendered.add(hu.account_id);
-                rows.push(renderContactRow(hu, { tag: "人类本人" }));
+                rows.push(renderSessionRow(hu, { tag: "本人" }));
                 for (const child of (personalAiByOwner[hu.account_id] || [])) {
                   if (rendered.has(child.account_id)) continue;
                   rendered.add(child.account_id);
-                  rows.push(renderContactRow(child, { isChild: true, tag: "TA 的 AI" }));
+                  rows.push(renderSessionRow(child, { isChild: true, tag: "TA 的 AI" }));
                 }
               }
               sections.push(`<div class="chat-group-hd"><span>团队 · ${esc(tm.name)}</span><span class="mono">${tm.yu_number ? "#" + esc(tm.yu_number) : ""}</span></div>` + rows.join(""));
             }
-
-            // Group 3: Friends & other direct contacts (with nested open AI)
-            const remHumans = contacts.filter(c => !rendered.has(c.account_id) && c.kind !== "agent");
+            const remHumans = filtered.filter(c => !rendered.has(c.account_id) && c.kind !== "agent");
             const remOthers = [];
             for (const hu of remHumans) {
               rendered.add(hu.account_id);
-              remOthers.push(renderContactRow(hu, { tag: hu.relation === "friend" ? "好友本人" : "人类本人" }));
+              remOthers.push(renderSessionRow(hu, { tag: hu.relation === "friend" ? "好友" : "本人" }));
               for (const child of (personalAiByOwner[hu.account_id] || [])) {
                 if (rendered.has(child.account_id)) continue;
                 rendered.add(child.account_id);
-                remOthers.push(renderContactRow(child, { isChild: true, tag: "TA 的 AI" }));
+                remOthers.push(renderSessionRow(child, { isChild: true, tag: "TA 的 AI" }));
               }
             }
-            for (const c of contacts) {
+            for (const c of filtered) {
               if (rendered.has(c.account_id)) continue;
               rendered.add(c.account_id);
-              remOthers.push(renderContactRow(c));
+              remOthers.push(renderSessionRow(c));
             }
             if (remOthers.length) {
               sections.push(`<div class="chat-group-hd"><span>好友与往来</span><span class="mono">${remOthers.length}</span></div>` + remOthers.join(""));
             }
           }
+
           cList.innerHTML = sections.join("");
           cList.querySelectorAll("[data-peer]").forEach(row => {
             row.onclick = async () => {
               chatPeerId = row.dataset.peer;
-              $("chatShell").classList.add("in-thread");
+              setMobileInThread(true);
               cList.querySelectorAll("[data-peer]").forEach(x => x.classList.toggle("active", x.dataset.peer === chatPeerId));
               renderChatThread();
-              const peerObj = contacts.find(x => x.account_id === chatPeerId);
-              if (peerObj && peerObj.unread_count > 0) {
+              const peerObj = (chatCache.contacts || []).find(x => x.account_id === chatPeerId);
+              if (peerObj && peerObj.unread_count > 0 && !chatViewAsCitizenId) {
                 await fetch("api/messages/read", {
                   method: "POST", credentials: "same-origin",
                   headers: { "Content-Type": "application/json" },
@@ -4225,8 +4831,9 @@
               }
             };
           });
-        }
-        renderChatThread();
+        };
+        window.renderContactsSidebar();
+        renderChatThread({ fromPulse: Boolean(opts && opts.fromPulse) });
       } catch {}
     }
 
@@ -6542,6 +7149,19 @@
         }, 350);
       }
     }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && state.user) {
+        pollMessagesPulse();
+        scheduleNextMsgPulse();
+      }
+    });
+    window.addEventListener("resize", () => {
+      const shell = $("chatShell");
+      if (shell && shell.classList.contains("in-thread")) {
+        document.body.classList.toggle("mobile-in-thread", isMobileViewport() && state.view === "messages");
+      }
+    });
 
     checkAuth().then(() => handlePendingDeepLink());
     setInterval(() => { if (!document.hidden && !$("appView").classList.contains("hidden")) fetchDashboard(); }, 30000);

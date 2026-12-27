@@ -2815,6 +2815,42 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 att_id = unquote(path[len("/api/messages/attachments/"):]).strip("/")
                 self.serve_message_attachment(att_id, query, head_only=False)
                 return
+            if path == "/api/messages/pulse":
+                ident = self.resolve_auth_account()
+                if not ident:
+                    self.send_json(401, {"error": "unauthorized"})
+                    return
+                my_acct_id = ident[0]
+                all_msgs = read_json(data_dir / "messages.json", {"messages": []}).get("messages") or []
+                unread_msgs = [m for m in all_msgs if m.get("to_account_id") == my_acct_id and not m.get("read_at")]
+                unread_msgs.sort(key=lambda m: str(m.get("created_at") or ""), reverse=True)
+                mine_msgs = [m for m in all_msgs if m.get("to_account_id") == my_acct_id or m.get("from_account_id") == my_acct_id]
+                latest_any = max(mine_msgs, key=lambda m: str(m.get("created_at") or ""), default=None)
+                latest_un = unread_msgs[0] if unread_msgs else None
+                latest_un_out = None
+                if latest_un:
+                    raw_b = " ".join(str(latest_un.get("body") or "").split())
+                    att_s = msg_attachments.format_attachment_summary(latest_un.get("attachments"))
+                    prev = raw_b if raw_b else att_s
+                    if raw_b and att_s:
+                        prev = f"{raw_b} {att_s}"
+                    latest_un_out = {
+                        "id": str(latest_un.get("id") or ""),
+                        "from_account_id": str(latest_un.get("from_account_id") or ""),
+                        "from_name": str(latest_un.get("from_name") or latest_un.get("from_account_id") or ""),
+                        "from_member_type": str(latest_un.get("from_member_type") or "human"),
+                        "title": str(latest_un.get("title") or ""),
+                        "preview": prev[:120],
+                        "created_at": str(latest_un.get("created_at") or ""),
+                    }
+                self.send_json(200, {
+                    "ok": True,
+                    "unread_count": len(unread_msgs),
+                    "latest_msg_id": str((latest_any or {}).get("id") or ""),
+                    "latest_msg_at": str((latest_any or {}).get("created_at") or ""),
+                    "latest_unread": latest_un_out,
+                })
+                return
             if path == "/api/messages":
                 ident = self.resolve_auth_account()
                 if not ident:
@@ -2933,7 +2969,24 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     else:
                         rel = "both" if (is_f and is_t) else ("friend" if is_f else ("team" if is_t else "history"))
                     c_unread = sum(1 for m in all_msgs if m.get("from_account_id") == cid and m.get("to_account_id") == my_acct_id and not m.get("read_at"))
-                    c_last = max((str(m.get("created_at") or "") for m in all_msgs if (m.get("from_account_id") == cid and m.get("to_account_id") == my_acct_id) or (m.get("from_account_id") == my_acct_id and m.get("to_account_id") == cid)), default="")
+                    peer_msgs = [
+                        m for m in all_msgs
+                        if (m.get("from_account_id") == cid and m.get("to_account_id") == my_acct_id)
+                        or (m.get("from_account_id") == my_acct_id and m.get("to_account_id") == cid)
+                    ]
+                    last_m = max(peer_msgs, key=lambda m: str(m.get("created_at") or ""), default=None)
+                    c_last = str((last_m or {}).get("created_at") or "")
+                    c_last_id = str((last_m or {}).get("id") or "")
+                    c_last_from_me = bool(last_m and last_m.get("from_account_id") == my_acct_id)
+                    c_last_prev = ""
+                    if last_m:
+                        raw_b = " ".join(str(last_m.get("body") or "").split())
+                        att_s = msg_attachments.format_attachment_summary(last_m.get("attachments"))
+                        if raw_b and att_s:
+                            c_last_prev = f"{raw_b} {att_s}"
+                        else:
+                            c_last_prev = raw_b or att_s or str(last_m.get("title") or "")
+                        c_last_prev = c_last_prev[:100]
                     contacts.append({
                         "account_id": cid,
                         "name": cm["name"],
@@ -2950,6 +3003,9 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         "ai_policy": str((my_edges.get(cid) or {}).get("ai_policy") or "strategy_a"),
                         "unread_count": c_unread,
                         "last_message_at": c_last,
+                        "last_message_id": c_last_id,
+                        "last_message_from_me": c_last_from_me,
+                        "last_message_preview": c_last_prev,
                     })
                 contacts.sort(key=lambda c: (c["unread_count"] > 0, c["last_message_at"], c["relation"] == "my_ai", c["name"].lower()), reverse=True)
                 yu_map = ensure_yu_numbers(data_dir)
@@ -4887,6 +4943,42 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
             if path.startswith("/api/messages/attachments/"):
                 att_id = unquote(path[len("/api/messages/attachments/"):]).strip("/")
                 self.serve_message_attachment(att_id, query, head_only=False)
+                return
+            if path == "/api/messages/pulse":
+                ident = self.resolve_auth_account()
+                if not ident:
+                    self.send_json(401, {"error": "unauthorized"})
+                    return
+                my_acct_id = ident[0]
+                all_msgs = read_json(data_dir / "messages.json", {"messages": []}).get("messages") or []
+                unread_msgs = [m for m in all_msgs if m.get("to_account_id") == my_acct_id and not m.get("read_at")]
+                unread_msgs.sort(key=lambda m: str(m.get("created_at") or ""), reverse=True)
+                mine_msgs = [m for m in all_msgs if m.get("to_account_id") == my_acct_id or m.get("from_account_id") == my_acct_id]
+                latest_any = max(mine_msgs, key=lambda m: str(m.get("created_at") or ""), default=None)
+                latest_un = unread_msgs[0] if unread_msgs else None
+                latest_un_out = None
+                if latest_un:
+                    raw_b = " ".join(str(latest_un.get("body") or "").split())
+                    att_s = msg_attachments.format_attachment_summary(latest_un.get("attachments"))
+                    prev = raw_b if raw_b else att_s
+                    if raw_b and att_s:
+                        prev = f"{raw_b} {att_s}"
+                    latest_un_out = {
+                        "id": str(latest_un.get("id") or ""),
+                        "from_account_id": str(latest_un.get("from_account_id") or ""),
+                        "from_name": str(latest_un.get("from_name") or latest_un.get("from_account_id") or ""),
+                        "from_member_type": str(latest_un.get("from_member_type") or "human"),
+                        "title": str(latest_un.get("title") or ""),
+                        "preview": prev[:120],
+                        "created_at": str(latest_un.get("created_at") or ""),
+                    }
+                self.send_json(200, {
+                    "ok": True,
+                    "unread_count": len(unread_msgs),
+                    "latest_msg_id": str((latest_any or {}).get("id") or ""),
+                    "latest_msg_at": str((latest_any or {}).get("created_at") or ""),
+                    "latest_unread": latest_un_out,
+                })
                 return
             if path == "/api/messages":
                 ident = self.resolve_auth_account()
