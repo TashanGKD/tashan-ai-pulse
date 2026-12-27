@@ -227,7 +227,7 @@
     <!-- Plain Email-style Composer -->
     <section id="composerBox" class="composer hidden">
       <input type="text" id="postTitle" class="title-in" placeholder="标题（选填，留空则如便签直接发）" maxlength="80" />
-      <textarea id="postText" placeholder="像写一封信或一封邮件一样，直接写下你此刻的想法、感悟或吐槽……&#10;&#10;支持粘贴引用或 AI 润色内容，发布时会自动以克制的斜体标注区分。"></textarea>
+      <textarea id="postText" placeholder="像写一封信或一封邮件一样，直接写下你此刻的想法、感悟或吐槽……&#10;&#10;支持直接粘贴截图/图片、拖入图片；粘贴引用或 AI 润色内容将以克制的斜体标注区分。"></textarea>
 
       <div id="attachPreview" class="attach-list hidden"></div>
       <div id="auditPreview" class="audit-preview hidden"></div>
@@ -348,14 +348,36 @@
       return out;
     }
 
-    // Track natural typing vs paste transparently in composer
+    // Track natural typing vs paste transparently in composer (plus direct image paste!)
     const postTextEl = $("postText");
     postTextEl.addEventListener("input", (e) => {
       if (e.inputType === "insertFromPaste") return;
       st.typedChars += (e.data ? e.data.length : 1);
     });
     postTextEl.addEventListener("paste", (e) => {
-      const txt = (e.clipboardData && e.clipboardData.getData("text")) || "";
+      const cd = e.clipboardData;
+      if (cd) {
+        const imgFiles = [];
+        if (cd.items) {
+          for (const item of cd.items) {
+            if (item.kind === "file" && item.type && item.type.startsWith("image/")) {
+              const f = item.getAsFile();
+              if (f) imgFiles.push(f);
+            }
+          }
+        }
+        if (!imgFiles.length && cd.files && cd.files.length) {
+          for (const f of cd.files) {
+            if (f.type && f.type.startsWith("image/")) imgFiles.push(f);
+          }
+        }
+        if (imgFiles.length) {
+          e.preventDefault();
+          imgFiles.forEach(uploadImageFile);
+          return;
+        }
+      }
+      const txt = (cd && cd.getData("text")) || "";
       if (txt.length >= 16) {
         const start = postTextEl.selectionStart || 0;
         st.pastedChars += txt.length;
@@ -398,9 +420,10 @@
       if (rl) { st.links.splice(Number(rl.dataset.rmLk), 1); renderAttachments(); }
     };
 
-    $("imgInput").onchange = async (e) => {
-      const f = e.target.files && e.target.files[0];
+    function uploadImageFile(f) {
       if (!f) return;
+      if (!st.viewer.authenticated) { $("loginModal").classList.remove("hidden"); return; }
+      if (st.images.length >= 6) { $("composerMsg").textContent = "单篇手书最多附 6 张图片"; return; }
       if (f.size > 5 * 1024 * 1024) { $("composerMsg").textContent = "单张图片不能超过 5 MB"; return; }
       const reader = new FileReader();
       reader.onload = async () => {
@@ -421,8 +444,31 @@
         } catch { $("composerMsg").textContent = "上传失败"; }
       };
       reader.readAsDataURL(f);
+    }
+
+    $("imgInput").onchange = (e) => {
+      const files = Array.from(e.target.files || []);
+      files.forEach(uploadImageFile);
       e.target.value = "";
     };
+
+    // Drag & drop image files onto composer
+    const composerBoxEl = $("composerBox");
+    composerBoxEl.addEventListener("dragover", (e) => {
+      if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) {
+        e.preventDefault();
+        composerBoxEl.style.borderColor = "var(--accent)";
+      }
+    });
+    composerBoxEl.addEventListener("dragleave", () => { composerBoxEl.style.borderColor = ""; });
+    composerBoxEl.addEventListener("drop", (e) => {
+      composerBoxEl.style.borderColor = "";
+      const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []).filter(f => f.type && f.type.startsWith("image/"));
+      if (files.length) {
+        e.preventDefault();
+        files.forEach(uploadImageFile);
+      }
+    });
 
     $("addLinkBtn").onclick = () => {
       const url = prompt("请输入链接地址（https://...）：");
