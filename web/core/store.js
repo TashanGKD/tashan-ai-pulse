@@ -1,4 +1,4 @@
-// 传书全局状态仓库（轻量单向订阅，零外部框架）
+// 传书全局状态仓库（含账号全量隔离、真实导航返回栈、按会话隔离附件队列与响应式规范化）
 
 const readBoolPref = (k, def) => {
   try {
@@ -7,74 +7,191 @@ const readBoolPref = (k, def) => {
   } catch { return def; }
 };
 
+function freshAccountFields() {
+  return {
+    nav: "messages",
+    mobileSub: null,
+    navStack: [], // 历史返回栈，每一帧记录完整来源状态
+
+    messagesData: {
+      my_account_id: "",
+      my_yu_number: "",
+      my_teams_meta: [],
+      viewing_as_citizen: null,
+      inbox_policy: "all",
+      pinned_peers: [],
+      muted_peers: [],
+      unread_count: 0,
+      messages: [],
+      contacts: [],
+      members: [],
+    },
+    peerMessagesCache: {}, // { [peerId]: Message[] } 按会话独立加载最多 100 条
+    pendingPeerCard: null, // 首次给广场公开 AI / 非联系人发消息时的临时会话卡
+    activePeerId: "",
+    inspectCitizenId: "",
+    msgSearch: "",
+    replyingTo: null, // { id, from_name, preview }
+    pendingAttachmentsByPeer: {}, // { [peerId]: AttachmentQueueItem[] } 严格按会话隔离
+    sendingPeers: {}, // { [peerId]: boolean } 防双击/连按回车重复发送
+    chatDrafts: {},
+    dirtyMessages: false, // 其他 Tab 收到新消息标记，切回消息页立即补拉
+    messagesLoaded: false,
+
+    friendsData: { friends: [], incoming_requests: [], outgoing_requests: [], my_yu_number: "" },
+    citizensData: { personal_citizens: [], team_citizens: [], manageable_teams: [], my_yu_number: "" },
+    teamsData: { teams: [] },
+    contactSearch: "",
+    contactsStage: "profile", // "profile" | "new_friends" | "my_ais" | "groups_p2" | "teams"
+    activeProfileKey: "",
+    activeProfile: null,
+    profileLoading: false,
+    profileError: "",
+
+    discoverySub: "plaza", // "plaza" | "shoushu" | "pet" | "plugins"
+    plazaFilter: "all",
+    plazaData: null,
+    shoushuPosts: [],
+    petRelease: null,
+    designStore: null,
+    plugins: [],
+
+    devicesSpace: "personal", // "personal" | team_id
+    devicesScope: "today",
+    dashboardData: null,
+
+    pulse: {
+      initialized: false,
+      unreadCount: 0,
+      unmutedUnreadCount: 0,
+      latestMsgId: "",
+      lastAlertedId: "",
+    },
+  };
+}
+
 export const state = {
   booting: true,
+  bootError: "",
   user: null,
   ssoEnabled: false,
-
-  // 主导航：desktop = messages | contacts | discovery | devices | admin
-  // mobile 顶层 4 Tab = messages | contacts | discovery | me
-  nav: "messages",
-  // 手机端沉浸式二级页：null | "chat" | "chat_detail" | "profile" | "devices" | "discovery_sub" | "team_manage" | "my_ais" | "new_friends" | "settings" | "admin"
-  mobileSub: null,
-
-  // 偏好
   soundEnabled: readBoolPref("cs_sound", true),
-  rightPanelOpen: readBoolPref("cs_right_open", true),
-
-  // 消息核心态
-  messagesData: {
-    my_account_id: "",
-    my_yu_number: "",
-    my_teams_meta: [],
-    viewing_as_citizen: null,
-    inbox_policy: "all",
-    pinned_peers: [],
-    muted_peers: [],
-    unread_count: 0,
-    messages: [],
-    contacts: [],
-    members: [],
-  },
-  activePeerId: "",
-  inspectCitizenId: "",
-  msgSearch: "",
-  replyingTo: null, // { id, from_name, preview }
-  pendingAttachments: [], // [{ localId, file, status, progress, attachment, previewUrl, error }]
-  chatDrafts: {},
-
-  // 通讯录与三元资料主页
-  friendsData: { friends: [], incoming_requests: [], outgoing_requests: [], my_yu_number: "" },
-  citizensData: { personal_citizens: [], team_citizens: [], manageable_teams: [], my_yu_number: "" },
-  teamsData: { teams: [] },
-  contactSearch: "",
-  contactsStage: "profile", // "profile" | "new_friends" | "my_ais" | "groups_p2" | "teams"
-  activeProfileKey: "",
-  activeProfile: null, // { entity_type, profile }
-
-  // 发现中心
-  discoverySub: "plaza", // "plaza" | "shoushu" | "pet" | "plugins"
-  plazaFilter: "all", // "all" | "org" | "human" | "ai"
-  plazaData: null,
-  shoushuPosts: [],
-  petRelease: null,
-  designStore: null,
-  plugins: [],
-
-  // 双主权设备与算力工作台（个人空间 #1xxxx | 组织空间 #8xxxx）
-  devicesSpace: "personal", // "personal" | team_id
-  devicesScope: "today", // "today" | "7d" | "all"
-  dashboardData: null,
-
-  // 未读脉冲
-  pulse: {
-    initialized: false,
-    unreadCount: 0,
-    unmutedUnreadCount: 0,
-    latestMsgId: "",
-    lastAlertedId: "",
-  },
+  rightPanelOpen: readBoolPref("cs_right_open", window.innerWidth >= 1160),
+  ...freshAccountFields(),
 };
+
+export function getPeerAttachments(peerId) {
+  if (!peerId) return [];
+  if (!state.pendingAttachmentsByPeer[peerId]) {
+    state.pendingAttachmentsByPeer[peerId] = [];
+  }
+  return state.pendingAttachmentsByPeer[peerId];
+}
+
+export function clearPeerAttachments(peerId) {
+  const arr = state.pendingAttachmentsByPeer[peerId];
+  if (Array.isArray(arr)) {
+    arr.forEach((x) => { if (x.previewUrl) { try { URL.revokeObjectURL(x.previewUrl); } catch {} } });
+  }
+  delete state.pendingAttachmentsByPeer[peerId];
+}
+
+export function resetAccountState() {
+  for (const pid of Object.keys(state.pendingAttachmentsByPeer || {})) {
+    clearPeerAttachments(pid);
+  }
+  Object.assign(state, freshAccountFields());
+  state.user = null;
+  state.bootError = "";
+}
+
+export function snapshotRoute() {
+  return {
+    nav: state.nav,
+    mobileSub: state.mobileSub,
+    contactsStage: state.contactsStage,
+    activeProfileKey: state.activeProfileKey,
+    activeProfile: state.activeProfile,
+    discoverySub: state.discoverySub,
+    devicesSpace: state.devicesSpace,
+    activePeerId: state.activePeerId,
+    inspectCitizenId: state.inspectCitizenId,
+    pendingPeerCard: state.pendingPeerCard,
+  };
+}
+
+export function pushRoute(syncHistory = true) {
+  const snap = snapshotRoute();
+  const top = state.navStack[state.navStack.length - 1];
+  const sameAsTop = top
+    && top.nav === snap.nav
+    && top.mobileSub === snap.mobileSub
+    && top.contactsStage === snap.contactsStage
+    && top.activeProfileKey === snap.activeProfileKey
+    && top.discoverySub === snap.discoverySub
+    && top.devicesSpace === snap.devicesSpace
+    && top.activePeerId === snap.activePeerId;
+  if (!sameAsTop) {
+    state.navStack.push(snap);
+    if (state.navStack.length > 30) state.navStack.shift();
+    if (syncHistory && typeof history !== "undefined" && history.pushState) {
+      try { history.pushState({ csNavDepth: state.navStack.length }, ""); } catch {}
+    }
+  }
+}
+
+export function applyRouteSnapshot(snap) {
+  if (!snap) return;
+  state.nav = snap.nav || "messages";
+  state.mobileSub = snap.mobileSub ?? null;
+  state.contactsStage = snap.contactsStage || "profile";
+  state.activeProfileKey = snap.activeProfileKey || "";
+  state.activeProfile = snap.activeProfile || null;
+  state.profileLoading = false;
+  state.profileError = "";
+  state.discoverySub = snap.discoverySub || "plaza";
+  state.devicesSpace = snap.devicesSpace || "personal";
+  state.activePeerId = snap.activePeerId || "";
+  state.inspectCitizenId = snap.inspectCitizenId || "";
+  state.pendingPeerCard = snap.pendingPeerCard || null;
+}
+
+export function isMobile() {
+  return window.innerWidth <= 767;
+}
+
+export function isTablet() {
+  return window.innerWidth > 767 && window.innerWidth <= 1120;
+}
+
+export function normalizeViewportState() {
+  const mob = isMobile();
+  if (mob) {
+    if (state.nav === "devices") {
+      state.nav = "me";
+      state.mobileSub = "devices";
+    } else if (state.nav === "admin") {
+      state.nav = "me";
+      state.mobileSub = "admin";
+    }
+  } else {
+    if (state.nav === "me") {
+      if (state.mobileSub === "devices") state.nav = "devices";
+      else if (state.mobileSub === "admin") state.nav = "admin";
+      else state.nav = "messages";
+      state.mobileSub = null;
+    } else if (state.mobileSub === "chat_detail") {
+      state.mobileSub = null;
+      state.rightPanelOpen = true;
+    } else if (state.mobileSub) {
+      state.mobileSub = null;
+    }
+    // 平板窄屏自动收起右侧详情，避免中间聊天区被压扁
+    if (isTablet() && state.rightPanelOpen) {
+      state.rightPanelOpen = false;
+    }
+  }
+}
 
 const listeners = new Set();
 export function subscribe(fn) {
@@ -92,10 +209,6 @@ export function notify() {
       try { fn(state); } catch (e) { console.error(e); }
     }
   });
-}
-
-export function isMobile() {
-  return window.innerWidth <= 767;
 }
 
 export function setPref(key, storageKey, val) {

@@ -1,20 +1,28 @@
-// 传书全站实时消息脉冲：红点、免打扰静默、WebAudio 轻提示音、桌面通知、标签页闪烁、交互浮窗
+// 传书全站实时消息脉冲：零无故重绘、互斥防竞态、DND 静默、红点原地更新、提示音与桌面通知
 import { api } from "./api.js";
 import { avatarHtml, esc } from "./format.js";
 import { icon } from "./icons.js";
-import { isMobile, notify, state } from "./store.js";
+import { isMobile, state } from "./store.js";
 
 const BASE_TITLE = "传书 · AI 时代的协作与对话";
 let pulseTimer = null;
+let pulseInFlight = false;
 let titleTimer = null;
 let titleFlip = false;
 let flashSender = "";
 let onOpenPeerCallback = null;
 let onRefreshMessagesCallback = null;
+const alertedMsgIds = new Set();
 
 export function bindPulseCallbacks({ onOpenPeer, onRefreshMessages }) {
   onOpenPeerCallback = onOpenPeer;
   onRefreshMessagesCallback = onRefreshMessages;
+}
+
+export function resetPulseState() {
+  alertedMsgIds.clear();
+  flashSender = "";
+  pulseInFlight = false;
 }
 
 export function playChime() {
@@ -46,11 +54,12 @@ export function playChime() {
 export function showNotice(text, isWarn = false) {
   const host = document.getElementById("toastHost");
   if (!host) return;
+  while (host.children.length >= 2) host.firstElementChild.remove();
   const el = document.createElement("div");
   el.className = `cs-toast ${isWarn ? "warn" : ""}`;
   el.innerHTML = `<span style="flex:1;">${esc(text)}</span>`;
   host.appendChild(el);
-  setTimeout(() => { try { el.remove(); } catch {} }, 2800);
+  setTimeout(() => { try { el.remove(); } catch {} }, 2600);
 }
 
 export function showMsgToast(msg) {
@@ -60,7 +69,7 @@ export function showMsgToast(msg) {
   const el = document.createElement("div");
   el.className = "cs-toast msg";
   el.innerHTML = `
-    ${avatarHtml({ name: msg.from_name || msg.from_account_id, kind: msg.from_member_type === "agent" ? "agent" : "human", size: 38 })}
+    ${avatarHtml({ name: msg.from_name || msg.from_account_id, kind: msg.from_member_type === "agent" ? "agent" : "human", size: 36 })}
     <div style="flex:1;min-width:0;">
       <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
         <strong style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(msg.from_name || msg.from_account_id)}</strong>
@@ -68,7 +77,7 @@ export function showMsgToast(msg) {
       </div>
       <div style="font-size:12px;color:var(--cs-text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;">${esc(msg.preview || "发来一条新消息")}</div>
     </div>
-    <button type="button" class="cs-btn-icon" data-close aria-label="关闭">${icon("x", 15)}</button>
+    <button type="button" class="cs-btn-icon" data-close aria-label="关闭通知">${icon("x", 15)}</button>
   `;
   const close = () => { try { el.remove(); } catch {} };
   el.onclick = (e) => {
@@ -77,7 +86,26 @@ export function showMsgToast(msg) {
     if (onOpenPeerCallback) onOpenPeerCallback(msg.from_account_id);
   };
   host.appendChild(el);
-  setTimeout(close, 8000);
+  setTimeout(close, 5500);
+}
+
+export function updateBadgePillsInPlace() {
+  const unread = state.pulse.unmutedUnreadCount || 0;
+  const lbl = unread > 99 ? "99+" : String(unread);
+  document.querySelectorAll('[data-nav="messages"], [data-mnav="messages"]').forEach((btn) => {
+    let dot = btn.querySelector(".cs-red-dot");
+    if (unread > 0) {
+      if (!dot) {
+        dot = document.createElement("span");
+        dot.className = btn.dataset.nav ? "cs-red-dot cs-rail-badge" : "cs-red-dot";
+        dot.setAttribute("aria-hidden", "true");
+        btn.appendChild(dot);
+      }
+      dot.textContent = lbl;
+    } else if (dot) {
+      dot.remove();
+    }
+  });
 }
 
 function syncDocumentTitle(unmutedCount, sender = "") {
@@ -110,19 +138,22 @@ function syncDocumentTitle(unmutedCount, sender = "") {
 export function syncUnreadTitle(unmutedCount, sender = "") {
   state.pulse.unmutedUnreadCount = Math.max(0, Number(unmutedCount || 0));
   syncDocumentTitle(state.pulse.unmutedUnreadCount, sender);
+  updateBadgePillsInPlace();
 }
 
 export async function pollPulseOnce() {
-  if (!state.user) return;
+  if (!state.user || pulseInFlight) return;
+  pulseInFlight = true;
   try {
     const d = await api.messagesPulse();
-    if (!d.ok) return;
+    if (!d.ok || !state.user) return;
     const prevLatest = state.pulse.latestMsgId;
+    const prevUnmuted = state.pulse.unmutedUnreadCount;
     const lu = d.latest_unread || null;
     const unreadTotal = Number(d.unread_count || 0);
     const unmutedCount = Number(d.unmuted_unread_count ?? unreadTotal);
     const isFresh = Boolean(
-      state.pulse.initialized && lu && lu.id && lu.id !== state.pulse.lastAlertedId && lu.id !== prevLatest
+      state.pulse.initialized && lu && lu.id && !alertedMsgIds.has(lu.id) && lu.id !== prevLatest
     );
 
     state.pulse.latestMsgId = String(d.latest_msg_id || "");
@@ -131,9 +162,8 @@ export async function pollPulseOnce() {
 
     if (!state.pulse.initialized) {
       state.pulse.initialized = true;
-      if (lu && lu.id) state.pulse.lastAlertedId = lu.id;
-      syncDocumentTitle(unmutedCount, lu && !lu.muted ? lu.from_name : "");
-      notify();
+      if (lu && lu.id) alertedMsgIds.add(lu.id);
+      syncUnreadTitle(unmutedCount, lu && !lu.muted ? lu.from_name : "");
       return;
     }
 
@@ -147,9 +177,14 @@ export async function pollPulseOnce() {
     );
 
     if (isFresh) {
-      state.pulse.lastAlertedId = lu.id;
+      alertedMsgIds.add(lu.id);
+      if (alertedMsgIds.size > 200) {
+        const first = alertedMsgIds.values().next().value;
+        alertedMsgIds.delete(first);
+      }
       if (activelyViewing) {
-        api.markRead({ from_account_id: lu.from_account_id }).catch(() => {});
+        // 先 await 标已读再拉取消息，避免未读红点闪烁
+        await api.markRead({ from_account_id: lu.from_account_id }).catch(() => {});
       } else if (!lu.muted) {
         playChime();
         showMsgToast(lu);
@@ -166,14 +201,24 @@ export async function pollPulseOnce() {
       }
     }
 
-    syncDocumentTitle(activelyViewing && isFresh ? Math.max(0, unmutedCount - 1) : unmutedCount, lu && !lu.muted ? lu.from_name : "");
-
-    if (state.nav === "messages" && (isFresh || (prevLatest && state.pulse.latestMsgId !== prevLatest))) {
-      if (onRefreshMessagesCallback) onRefreshMessagesCallback({ fromPulse: true });
-    } else {
-      notify();
+    const hasChange = isFresh || (prevLatest && state.pulse.latestMsgId !== prevLatest);
+    if (hasChange || unmutedCount !== prevUnmuted) {
+      syncUnreadTitle(unmutedCount, lu && !lu.muted ? lu.from_name : "");
     }
-  } catch {}
+
+    if (hasChange) {
+      if (state.nav === "messages") {
+        if (onRefreshMessagesCallback) onRefreshMessagesCallback({ fromPulse: true });
+      } else {
+        // 其他 Tab 收到新消息时打脏标，切回消息页时立即补拉最新正文
+        state.dirtyMessages = true;
+      }
+    }
+    // 关键：无新消息时绝不调用 notify()，避免每 5 秒销毁重建页面 DOM！
+  } catch {
+  } finally {
+    pulseInFlight = false;
+  }
 }
 
 export function startPulse() {

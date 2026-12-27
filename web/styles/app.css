@@ -54,9 +54,11 @@
 .cs-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 .cs-btn-primary {
   background: var(--cs-brand-grad); border-color: transparent; color: #fff;
-  box-shadow: 0 2px 8px rgba(29, 130, 128, 0.22);
+  box-shadow: 0 2px 8px rgba(24, 121, 119, 0.22);
 }
-.cs-btn-primary:hover { filter: brightness(0.95); color: #fff; border-color: transparent; }
+.cs-btn-primary:hover {
+  background: var(--cs-brand-grad); filter: brightness(0.93); color: #fff; border-color: transparent;
+}
 .cs-btn-soft { background: var(--cs-brand-soft); border-color: transparent; color: var(--cs-brand); }
 .cs-btn-soft:hover { background: var(--cs-brand-soft-2); border-color: transparent; }
 .cs-btn-ai { background: var(--cs-ai-bg); border-color: transparent; color: var(--cs-ai-fg); }
@@ -112,7 +114,7 @@
   background: var(--cs-unread); color: #fff; font-size: 11px; font-weight: 600; line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.cs-gray-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cs-unread); opacity: 0.7; display: inline-block; flex-shrink: 0; }
+.cs-gray-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cs-muted); display: inline-block; flex-shrink: 0; }
 
 /* Avatar */
 .cs-av {
@@ -274,7 +276,7 @@
 
 .cs-bubbles {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  padding: 20px 24px; display: flex; flex-direction: column; gap: 14px;
+  padding: 18px 22px 24px; display: flex; flex-direction: column; gap: 10px;
 }
 .cs-time-div {
   align-self: center; font-size: 11.5px; color: var(--cs-text-3);
@@ -283,10 +285,10 @@
 .cs-msg-row { display: flex; align-items: flex-start; gap: 10px; max-width: 72%; position: relative; }
 .cs-msg-row.me { align-self: flex-end; flex-direction: row-reverse; }
 .cs-msg-row.peer { align-self: flex-start; flex-direction: row; }
-.cs-msg-col { display: flex; flex-direction: column; min-width: 0; gap: 4px; }
+.cs-msg-col { display: flex; flex-direction: column; min-width: 0; position: relative; }
 .cs-msg-row.me .cs-msg-col { align-items: flex-end; }
 .cs-msg-bub {
-  padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.58;
+  padding: 9px 14px; border-radius: 14px; font-size: 14px; line-height: 1.56;
   white-space: pre-wrap; word-break: break-word; position: relative;
 }
 .cs-msg-row.me .cs-msg-bub {
@@ -303,14 +305,21 @@
 }
 .cs-msg-row.peer .cs-msg-quote { background: #F4F6F8; color: var(--cs-text-2); }
 .cs-msg-row.me .cs-msg-quote { background: rgba(255, 255, 255, 0.16); color: rgba(255, 255, 255, 0.94); border-left-color: rgba(255, 255, 255, 0.72); }
+/* 浮层式引用/复制工具条：平时零占位，让气泡阅读如 QQ/微信般紧凑连贯，触屏点击气泡也可唤出 */
 .cs-msg-actions {
+  position: absolute; top: -28px; z-index: 5;
   display: flex; gap: 4px; opacity: 0; pointer-events: none; transition: opacity 0.14s;
 }
-.cs-msg-row:hover .cs-msg-actions, .cs-msg-row:focus-within .cs-msg-actions { opacity: 1; pointer-events: auto; }
+.cs-msg-row.me .cs-msg-actions { right: 0; }
+.cs-msg-row.peer .cs-msg-actions { left: 0; }
+.cs-msg-row:hover .cs-msg-actions,
+.cs-msg-row:focus-within .cs-msg-actions,
+.cs-msg-row.show-actions .cs-msg-actions { opacity: 1; pointer-events: auto; }
 .cs-msg-act-btn {
-  border: 1px solid var(--cs-border); background: #fff; color: var(--cs-text-2);
-  border-radius: 7px; height: 23px; padding: 0 8px; font-size: 11px; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 3px; box-shadow: 0 1px 2px rgba(15,23,42,0.04);
+  border: 1px solid var(--cs-border); background: rgba(255, 255, 255, 0.96); color: var(--cs-text-2);
+  border-radius: 7px; height: 24px; padding: 0 8px; font-size: 11.5px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 3px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  white-space: nowrap;
 }
 .cs-msg-act-btn:hover { color: var(--cs-brand); border-color: var(--cs-border-t1); }
 .cs-msg-row.highlight .cs-msg-bub { box-shadow: 0 0 0 2.5px var(--cs-t1-origin); }
@@ -327,7 +336,7 @@
 }
 .cs-att-file {
   display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px;
-  text-decoration: none !important; min-width: 210px; max-width: 290px;
+  text-decoration: none !important; min-width: 0; width: min(260px, 100%); max-width: 100%;
 }
 .cs-msg-row.peer .cs-att-file { background: #F4F6F8; color: var(--cs-text-1); }
 .cs-msg-row.me .cs-att-file { background: rgba(255, 255, 255, 0.16); color: #fff; }
@@ -551,9 +560,10 @@
 .cs-pop-item.danger { color: var(--cs-danger); }
 .cs-pop-item.muted { color: var(--cs-text-3); }
 
+/* 悬浮通知置于顶栏下方居中，绝不遮挡任何返回键、顶栏图标或右下发送按钮 */
 .cs-toast-host {
-  position: fixed; right: 20px; top: 16px; z-index: 300;
-  display: flex; flex-direction: column; gap: 8px; max-width: 340px; width: calc(100vw - 24px);
+  position: fixed; left: 50%; transform: translateX(-50%); top: 64px; z-index: 300;
+  display: flex; flex-direction: column; gap: 8px; max-width: 360px; width: calc(100vw - 28px);
   pointer-events: none;
 }
 .cs-toast {
@@ -578,7 +588,16 @@
 }
 .cs-lightbox-bar a, .cs-lightbox-bar button { color: #99F6E4; background: none; border: none; cursor: pointer; font-size: 13px; }
 
-/* Responsive: Tablet & Mobile Portrait (iOS WeChat / QQ Native Feel) */
+/* Responsive: Tablet (768px–1120px) & Mobile Portrait (<=767px) */
+@media (max-width: 1120px) and (min-width: 768px) {
+  .cs-mid { width: 256px; }
+  .cs-shell { position: relative; }
+  .cs-detail {
+    position: absolute; right: 0; top: 0; bottom: 0; z-index: 40;
+    box-shadow: -10px 0 30px rgba(15, 23, 42, 0.10);
+  }
+}
+
 @media (max-width: 1080px) {
   .cs-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -593,6 +612,8 @@
   }
   .cs-mid-title { font-size: 18px; }
   .cs-mid-scroll { padding: 0; }
+  .cs-m-nav { padding-top: env(safe-area-inset-top); min-height: calc(52px + env(safe-area-inset-top)); height: auto; }
+  .cs-m-nav .cs-btn-icon, .cs-chat-hd .cs-btn-icon { min-width: 40px; min-height: 40px; }
   /* WeChat-style flush list rows with inset divider on mobile */
   .cs-session, .cs-dir-entry {
     margin: 0; border-radius: 0; padding: 12px 14px;
@@ -601,6 +622,7 @@
     content: ""; position: absolute; left: 68px; right: 0; bottom: 0;
     height: 1px; background: var(--cs-border-light); pointer-events: none;
   }
+  .cs-session:last-child::after, .cs-dir-entry:last-child::after { display: none; }
   .cs-dir-entry { position: relative; }
   .cs-session-name { font-size: 15.5px; }
   .cs-session-prev { font-size: 13px; }
@@ -612,21 +634,23 @@
     padding: 0 10px;
     background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   }
-  .cs-bubbles { padding: 14px 14px; gap: 12px; }
+  .cs-bubbles { padding: 14px 14px 20px; gap: 10px; }
   .cs-msg-bub { font-size: 15px; line-height: 1.55; padding: 10px 13px; }
   .cs-compose-tools { display: none; }
   .cs-mobile-plus { display: inline-flex !important; }
   .cs-compose-wrap { background: #F7F8FA; }
   .cs-compose-row { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); align-items: center; gap: 8px; }
+  /* iOS Safari 16px 防止输入框聚焦自动放大页面 */
+  .cs-compose-input, .cs-input, .cs-search input, .cs-select { font-size: 16px; }
   .cs-compose-input {
     background: #FFFFFF; border-radius: 20px; padding: 9px 14px;
-    min-height: 38px; max-height: 100px; font-size: 15px;
+    min-height: 38px; max-height: 108px;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   }
   .cs-msg-row { max-width: 84%; }
   .cs-stage-scroll { padding: 14px 12px 24px; }
   .cs-profile-card { border-radius: 0; border: none; box-shadow: none; }
-  .cs-toast-host { top: 10px; bottom: auto; right: 12px; left: 12px; max-width: none; width: auto; }
+  .cs-toast-host { top: 60px; left: 14px; right: 14px; transform: none; max-width: none; width: auto; }
 
   .cs-mobile-tabs {
     display: grid; grid-template-columns: repeat(4, 1fr);

@@ -1,10 +1,10 @@
-// 传书（Chuanshu · AI 时代的 QQ）主入口与响应式双端调度器
+// 传书（Chuanshu · AI 时代的 QQ）主入口、真实导航返回栈与响应式双端调度器
 import { api } from "./core/api.js";
 import { avatarHtml, esc } from "./core/format.js";
 import { icon } from "./core/icons.js";
-import { closeModal, closePopover, openAddFriendModal, openMyCardModal, openSettingsModal } from "./core/modals.js";
-import { bindPulseCallbacks, pollPulseOnce, showNotice, startPulse, stopPulse, syncUnreadTitle } from "./core/pulse.js";
-import { isMobile, notify, state, subscribe } from "./core/store.js";
+import { closeModal, closePopover, openAddFriendModal, openCreateOrJoinOrgModal, openMyCardModal, openSettingsModal } from "./core/modals.js";
+import { bindPulseCallbacks, pollPulseOnce, resetPulseState, showNotice, startPulse, stopPulse, syncUnreadTitle } from "./core/pulse.js";
+import { applyRouteSnapshot, isMobile, normalizeViewportState, notify, pushRoute, resetAccountState, state, subscribe } from "./core/store.js";
 import { renderAuthView } from "./views/auth.js";
 import { renderContactsMidColumn, renderContactsStage } from "./views/contacts.js";
 import { renderAdminStage, renderDevicesMidColumn, renderDevicesStage, renderMobileMeColumn } from "./views/devices.js";
@@ -13,23 +13,93 @@ import { patchMessagesFromPulse, renderChatStage, renderMessagesMidColumn } from
 
 const appEl = document.getElementById("app");
 let lastRenderWasPulse = false;
+let profileReqSeq = 0;
+let dashReqSeq = 0;
+let threadReqSeq = 0;
+let lastKnownMobile = isMobile();
+
+function captureDeepLinkBeforeAuth() {
+  try {
+    const qs = new URLSearchParams(location.search);
+    const addYu = (qs.get("add") || "").trim();
+    const teamCode = (qs.get("team") || qs.get("invite") || "").trim().toUpperCase();
+    if (addYu) sessionStorage.setItem("cs_pending_add", addYu);
+    if (teamCode) sessionStorage.setItem("cs_pending_team", teamCode);
+  } catch {}
+}
+
+function consumePendingDeepLinks() {
+  try {
+    const qs = new URLSearchParams(location.search);
+    const addYu = (qs.get("add") || sessionStorage.getItem("cs_pending_add") || "").trim();
+    const teamCode = (qs.get("team") || qs.get("invite") || sessionStorage.getItem("cs_pending_team") || "").trim().toUpperCase();
+    sessionStorage.removeItem("cs_pending_add");
+    sessionStorage.removeItem("cs_pending_team");
+    if (addYu || teamCode) {
+      try {
+        const cleanUrl = location.pathname + (location.hash || "");
+        history.replaceState(history.state, "", cleanUrl);
+      } catch {}
+    }
+    if (teamCode) {
+      openCreateOrJoinOrgModal(actions, { initialCode: teamCode });
+      return;
+    }
+    if (addYu) {
+      openAddFriendModal(actions, { initialQuery: addYu });
+    }
+  } catch {}
+}
 
 const actions = {
   async onSignedIn() {
+    resetAccountState();
+    resetPulseState();
     await bootstrapUser();
   },
   async logout() {
     stopPulse();
+    closeModal();
+    closePopover();
     try { await api.logout(); } catch {}
-    state.user = null;
-    state.activePeerId = "";
-    state.mobileSub = null;
+    resetAccountState();
+    resetPulseState();
     notify();
   },
-  async refreshMessages({ fromPulse = false } = {}) {
+  async loadPeerThread(peerId, { markReadIfUnread = false } = {}) {
+    if (!peerId) return;
+    const seq = ++threadReqSeq;
     try {
-      const d = await api.messages({ box: "all", limit: 120, asCitizen: state.inspectCitizenId });
+      const d = await api.messages({ box: "all", limit: 100, peer: peerId, asCitizen: state.inspectCitizenId });
+      if (seq !== threadReqSeq || !state.user) return;
+      state.peerMessagesCache[peerId] = d.messages || [];
+      if (markReadIfUnread && !state.inspectCitizenId) {
+        const peer = (state.messagesData.contacts || []).find((c) => c.account_id === peerId);
+        if (peer && peer.unread_count > 0) {
+          await api.markRead({ from_account_id: peerId }).catch(() => {});
+          await actions.refreshMessages({ skipThreadReload: true });
+          return;
+        }
+      }
+      notify();
+    } catch {}
+  },
+  async refreshMessages({ fromPulse = false, skipThreadReload = false } = {}) {
+    try {
+      const d = await api.messages({ box: "all", limit: 100, asCitizen: state.inspectCitizenId });
+      if (!state.user) return;
       state.messagesData = d;
+      state.messagesLoaded = true;
+      state.dirtyMessages = false;
+
+      // 同步刷新当前会话专属历史（最多 100 条），避免全局 100 条截断历史会话
+      if (state.activePeerId && !skipThreadReload) {
+        const peerData = await api.messages({ box: "all", limit: 100, peer: state.activePeerId, asCitizen: state.inspectCitizenId }).catch(() => null);
+        if (peerData && peerData.ok) {
+          state.peerMessagesCache[state.activePeerId] = peerData.messages || [];
+        }
+      }
+
       if (!state.inspectCitizenId) {
         const unmuted = (d.contacts || []).reduce((s, c) => s + (c.muted ? 0 : Number(c.unread_count || 0)), 0);
         state.pulse.unreadCount = Number(d.unread_count || 0);
@@ -38,26 +108,12 @@ const actions = {
       if (!isMobile() && !state.activePeerId && (d.contacts || []).length) {
         state.activePeerId = d.contacts[0].account_id;
       }
+
       if (fromPulse && state.nav === "messages" && state.mobileSub !== "chat_detail") {
         const midEl = document.getElementById("csMid");
         const stageEl = document.getElementById("csStage");
-        if (patchMessagesFromPulse(midEl, stageEl, actions)) {
-          // Update unread badge pills in place without detaching composer DOM
-          const unread = state.pulse.unmutedUnreadCount || 0;
-          const lbl = unread > 99 ? "99+" : String(unread);
-          document.querySelectorAll('[data-nav="messages"], [data-mnav="messages"]').forEach((btn) => {
-            let dot = btn.querySelector(".cs-red-dot");
-            if (unread > 0) {
-              if (!dot) {
-                dot = document.createElement("span");
-                dot.className = btn.dataset.nav ? "cs-red-dot cs-rail-badge" : "cs-red-dot";
-                btn.appendChild(dot);
-              }
-              dot.textContent = lbl;
-            } else if (dot) {
-              dot.remove();
-            }
-          });
+        const detailEl = document.getElementById("csDetail");
+        if (patchMessagesFromPulse(midEl, stageEl, detailEl, actions)) {
           return;
         }
       }
@@ -66,8 +122,11 @@ const actions = {
     } catch {}
   },
   async refreshDashboard(teamId = "") {
+    const seq = ++dashReqSeq;
     try {
-      state.dashboardData = await api.dashboard(teamId);
+      const d = await api.dashboard(teamId);
+      if (seq !== dashReqSeq || !state.user) return;
+      state.dashboardData = d;
       notify();
     } catch {}
   },
@@ -76,7 +135,7 @@ const actions = {
       if (sub === "plaza") state.plazaData = await api.plaza();
       else if (sub === "shoushu") { const r = await api.shoushuPosts(); state.shoushuPosts = r.posts || []; }
       else if (sub === "pet") {
-        const [rel, ds] = await Promise.all([api.petRelease().catch(() => ({})), api.designStore().catch(() => ({ packs: [] }))]);
+        const [rel, ds] = await Promise.all([api.petRelease().catch(() => ({})), api.designStore().catch(() => ({ packs: [], appearance: {} }))]);
         state.petRelease = rel;
         state.designStore = ds;
       } else if (sub === "plugins") {
@@ -84,47 +143,169 @@ const actions = {
         state.plugins = r.plugins || [];
       }
       notify();
-    } catch {}
+    } catch (e) {
+      showNotice(e.message || "加载失败", true);
+    }
   },
   async refreshAll() {
     const [f, c, t] = await Promise.all([
-      api.friends().catch(() => ({ friends: [], incoming_requests: [] })),
-      api.citizens().catch(() => ({ personal_citizens: [], team_citizens: [], manageable_teams: [] })),
-      api.myTeams().catch(() => ({ teams: [] })),
+      api.friends().catch(() => null),
+      api.citizens().catch(() => null),
+      api.myTeams().catch(() => null),
     ]);
-    state.friendsData = f;
-    state.citizensData = c;
-    state.teamsData = t;
+    if (!state.user) return;
+    if (f) state.friendsData = f;
+    if (c) state.citizensData = c;
+    if (t) state.teamsData = t;
     await actions.refreshMessages();
+    // 若当前停留在资料页，同步刷新资料防止新建 AI/审批/修改后看到旧数据
+    if (state.activeProfileKey && state.contactsStage === "profile") {
+      actions.reloadActiveProfile();
+    }
   },
-  async openChat(peerId) {
+  async reloadActiveProfile() {
+    const key = state.activeProfileKey;
+    if (!key) return;
+    const seq = ++profileReqSeq;
+    try {
+      const p = await api.profile(key);
+      if (seq !== profileReqSeq || state.activeProfileKey !== key) return;
+      state.activeProfile = p;
+      state.profileLoading = false;
+      state.profileError = "";
+      notify();
+    } catch (e) {
+      if (seq !== profileReqSeq) return;
+      state.profileLoading = false;
+      state.profileError = e.message || "加载资料失败";
+      notify();
+    }
+  },
+  goBack({ fromPopstate = false } = {}) {
+    closePopover();
+    if (state.navStack.length > 0) {
+      const prev = state.navStack.pop();
+      applyRouteSnapshot(prev);
+      normalizeViewportState();
+      notify();
+      if (state.nav === "messages" && state.dirtyMessages) {
+        actions.refreshMessages();
+      }
+      return;
+    }
+    if (state.mobileSub) {
+      state.mobileSub = null;
+      notify();
+      return;
+    }
+    if (!fromPopstate && state.nav !== "messages") {
+      state.nav = "messages";
+      notify();
+    }
+  },
+  async openChat(peerId, peerHint = null) {
     if (!peerId) return;
+    if (peerId === state.user?.account_id && !state.inspectCitizenId) {
+      showNotice("无法给自己发送传书", true);
+      return;
+    }
+    // 从非消息页或资料页跳转时压入导航栈，保证「返回」能回到原处
+    const fromOtherContext = state.nav !== "messages" || (isMobile() && state.mobileSub !== "chat");
+    if (fromOtherContext) pushRoute(true);
+
+    // 若从外部（广场/通讯录/弹窗）发起普通聊天，自动退出只读巡检态
+    if (state.inspectCitizenId && state.nav !== "messages") {
+      state.inspectCitizenId = "";
+    }
+
     state.nav = "messages";
     state.activePeerId = peerId;
     state.replyingTo = null;
     if (isMobile()) state.mobileSub = "chat";
+
+    const existing = (state.messagesData.contacts || []).find((c) => c.account_id === peerId);
+    if (!existing) {
+      // 首次与公开 AI 或非列表联系人发消息：构造临时会话卡，杜绝白屏死页
+      if (peerHint) {
+        state.pendingPeerCard = {
+          account_id: peerId,
+          name: peerHint.name || peerId,
+          kind: peerHint.kind || "human",
+          owner_type: peerHint.owner_type || "",
+          owner_name: peerHint.owner_name || "",
+          yu_number: peerHint.yu_number || "",
+          role_title: peerHint.role_title || "",
+          relation: "direct",
+          unread_count: 0,
+        };
+      } else {
+        state.pendingPeerCard = { account_id: peerId, name: peerId, kind: "human", yu_number: "", unread_count: 0 };
+        api.profile(peerId).then((res) => {
+          if (state.activePeerId !== peerId || !res?.profile) return;
+          const p = res.profile;
+          state.pendingPeerCard = {
+            account_id: peerId,
+            name: p.name || peerId,
+            kind: res.entity_type === "ai" ? "agent" : "human",
+            owner_type: p.owner_type || "",
+            owner_name: p.owner_name || "",
+            yu_number: p.yu_number || "",
+            role_title: p.role_title || "",
+            relation: p.is_friend ? "friend" : "direct",
+            unread_count: 0,
+          };
+          notify();
+        }).catch(() => {});
+      }
+    } else {
+      state.pendingPeerCard = null;
+    }
+
     notify();
-    const peer = (state.messagesData.contacts || []).find((c) => c.account_id === peerId);
-    if (peer && peer.unread_count > 0 && !state.inspectCitizenId) {
-      await api.markRead({ from_account_id: peerId }).catch(() => {});
-      await actions.refreshMessages();
-    } else if (!peer) {
-      await actions.refreshMessages();
+    await actions.loadPeerThread(peerId, { markReadIfUnread: true });
+    if (state.dirtyMessages) {
+      await actions.refreshMessages({ skipThreadReload: true });
     }
   },
   async openProfile(idOrYu) {
     if (!idOrYu) return;
+    pushRoute(true);
     state.nav = "contacts";
     state.contactsStage = "profile";
     state.activeProfileKey = idOrYu;
+    state.activeProfile = null;
+    state.profileLoading = true;
+    state.profileError = "";
     if (isMobile()) state.mobileSub = "profile";
     notify();
+
+    const seq = ++profileReqSeq;
     try {
-      state.activeProfile = await api.profile(idOrYu);
+      const p = await api.profile(idOrYu);
+      if (seq !== profileReqSeq || state.activeProfileKey !== idOrYu) return;
+      state.activeProfile = p;
+      state.profileLoading = false;
       notify();
-    } catch (e) { showNotice(e.message, true); }
+    } catch (e) {
+      if (seq !== profileReqSeq) return;
+      state.profileLoading = false;
+      state.profileError = e.message || "无法加载该资料主页";
+      showNotice(state.profileError, true);
+      notify();
+    }
+  },
+  openContactsSub(stage) {
+    pushRoute(true);
+    state.nav = "contacts";
+    state.contactsStage = stage;
+    if (isMobile()) state.mobileSub = stage;
+    notify();
+    if (stage === "new_friends" || stage === "my_ais" || stage === "teams") {
+      actions.refreshAll();
+    }
   },
   openDiscovery(sub = "plaza") {
+    if (isMobile()) pushRoute(true);
     state.nav = "discovery";
     state.discoverySub = sub;
     if (isMobile()) state.mobileSub = "discovery_sub";
@@ -132,6 +313,7 @@ const actions = {
     actions.refreshDiscovery(sub);
   },
   openDevicesWorkbench(space = "personal") {
+    pushRoute(true);
     state.devicesSpace = space || "personal";
     if (isMobile()) {
       state.nav = "me";
@@ -147,21 +329,40 @@ const actions = {
     notify();
     actions.refreshDashboard(space === "personal" ? "" : space);
   },
+  openMobileChatDetail() {
+    pushRoute(true);
+    state.mobileSub = "chat_detail";
+    notify();
+  },
+  openAdminConsole() {
+    if (isMobile()) {
+      pushRoute(true);
+      state.nav = "me";
+      state.mobileSub = "admin";
+    } else {
+      state.nav = "admin";
+    }
+    notify();
+    actions.refreshDashboard("");
+  },
   async togglePin(peerId, pinned) {
+    if (state.inspectCitizenId) { showNotice("只读巡检视角不可修改置顶", true); return; }
     try {
-      await api.setMessagePrefs({ peer_id: peerId, pinned });
-      showNotice(pinned ? "已置顶会话" : "已取消置顶");
-      await actions.refreshMessages();
+      const res = await api.setMessagePrefs({ peer_id: peerId, pinned });
+      showNotice(res.pinned ? "已置顶会话" : "已取消置顶");
+      await actions.refreshMessages({ skipThreadReload: true });
     } catch (e) { showNotice(e.message, true); }
   },
   async toggleMute(peerId, muted) {
+    if (state.inspectCitizenId) { showNotice("只读巡检视角不可修改免打扰", true); return; }
     try {
-      await api.setMessagePrefs({ peer_id: peerId, muted });
-      showNotice(muted ? "已开启免打扰" : "已取消免打扰");
-      await actions.refreshMessages();
+      const res = await api.setMessagePrefs({ peer_id: peerId, muted });
+      showNotice(res.muted ? "已开启免打扰" : "已取消免打扰");
+      await actions.refreshMessages({ skipThreadReload: true });
     } catch (e) { showNotice(e.message, true); }
   },
   async setFriendPolicy(peerId, ai_policy) {
+    if (state.inspectCitizenId) { showNotice("只读巡检视角不可修改好友策略", true); return; }
     try {
       await api.friendPolicy({ friend_account_id: peerId, ai_policy });
       showNotice(ai_policy === "block" ? "已暂停往来" : "已更新 AI 协作档位");
@@ -169,29 +370,68 @@ const actions = {
     } catch (e) { showNotice(e.message, true); }
   },
   async inspectCitizen(citizenId) {
-    state.inspectCitizenId = citizenId;
-    state.nav = "messages";
-    state.activePeerId = "";
-    state.mobileSub = null;
-    await actions.refreshMessages();
-    showNotice("已切换至只读透明巡检视角");
+    try {
+      // 先验证后端巡检权限，失败绝不污染前端状态
+      const d = await api.messages({ box: "all", limit: 100, asCitizen: citizenId });
+      pushRoute(true);
+      state.inspectCitizenId = citizenId;
+      state.messagesData = d;
+      state.peerMessagesCache = {};
+      state.nav = "messages";
+      state.activePeerId = (!isMobile() && (d.contacts || []).length) ? d.contacts[0].account_id : "";
+      state.mobileSub = null;
+      notify();
+      showNotice("已切换至只读透明巡检视角");
+    } catch (e) {
+      showNotice(e.message || "无法进入该 AI 的只读巡检视角", true);
+    }
   },
   async exitInspectCitizen() {
     state.inspectCitizenId = "";
     state.activePeerId = "";
+    state.peerMessagesCache = {};
     state.mobileSub = null;
     await actions.refreshMessages();
+    showNotice("已返回我的收件箱");
+  },
+  jumpToMessage(peerId, msgId) {
+    state.nav = "messages";
+    state.activePeerId = peerId;
+    if (isMobile()) state.mobileSub = "chat";
+    notify();
+    setTimeout(() => {
+      const target = document.getElementById(`msg_${msgId}`);
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.classList.add("highlight");
+        setTimeout(() => target.classList.remove("highlight"), 1600);
+      } else {
+        showNotice("该消息超出当前窗口加载范围", true);
+      }
+    }, 60);
   },
 };
 
 function renderShell() {
   if (state.booting) return;
+  if (state.bootError) {
+    appEl.innerHTML = `
+      <div class="cs-boot">
+        <img class="cs-boot-logo" src="assets/sprites/skin_jade.png" alt="传书" />
+        <div class="cs-boot-title">连接暂时中断</div>
+        <div class="cs-boot-sub">${esc(state.bootError)}</div>
+        <button type="button" class="cs-btn cs-btn-primary" id="csBootRetry" style="margin-top:8px;">重新连接</button>
+      </div>
+    `;
+    appEl.querySelector("#csBootRetry").onclick = () => bootstrapUser();
+    return;
+  }
   if (!state.user) {
     renderAuthView(appEl, actions);
     return;
   }
 
-  // Preserve active input focus & caret across background pulse re-renders
+  // 保留输入法组合/焦点
   const activeEl = document.activeElement;
   const focusId = activeEl && (activeEl.tagName === "TEXTAREA" || activeEl.tagName === "INPUT") ? activeEl.id : "";
   const selStart = focusId && typeof activeEl.selectionStart === "number" ? activeEl.selectionStart : null;
@@ -203,40 +443,40 @@ function renderShell() {
   const mob = isMobile();
   const hasMobSub = mob && Boolean(state.mobileSub);
   const unreadLbl = unread > 99 ? "99+" : String(unread);
-
-  // Determine whether mid column is shown (hidden on desktop admin only)
+  const myAcct = (state.dashboardData?.accounts || []).find((a) => a.account_id === u.account_id);
+  const hasOnlineDev = Boolean(myAcct && Number(myAcct.online_devices || 0) > 0);
   const hideMidDesktop = !mob && state.nav === "admin";
 
   appEl.innerHTML = `
     <div class="cs-shell ${hasMobSub ? "mobile-has-sub" : ""}">
       <aside class="cs-rail" aria-label="主导航">
         <div class="cs-rail-top">
-          <button type="button" class="cs-rail-av-btn" id="railMeBtn" title="${esc(u.display_name || u.username)} (#${esc(u.yu_number || "")})">
+          <button type="button" class="cs-rail-av-btn" id="railMeBtn" aria-label="我的玉号名片" title="${esc(u.display_name || u.username)} (#${esc(u.yu_number || "")})">
             ${avatarHtml({ name: u.display_name || u.username, kind: "human", size: 36, online: true })}
           </button>
-          <button type="button" class="cs-rail-btn ${state.nav === "messages" ? "active" : ""}" data-nav="messages" title="消息">
+          <button type="button" class="cs-rail-btn ${state.nav === "messages" ? "active" : ""}" data-nav="messages" aria-label="消息" title="消息">
             ${icon("message-square", 20)}
-            ${unread > 0 ? `<span class="cs-red-dot cs-rail-badge">${unreadLbl}</span>` : ""}
+            ${unread > 0 ? `<span class="cs-red-dot cs-rail-badge" aria-hidden="true">${unreadLbl}</span>` : ""}
           </button>
-          <button type="button" class="cs-rail-btn ${state.nav === "contacts" ? "active" : ""}" data-nav="contacts" title="通讯录">
+          <button type="button" class="cs-rail-btn ${state.nav === "contacts" ? "active" : ""}" data-nav="contacts" aria-label="通讯录" title="通讯录">
             ${icon("book-user", 20)}
-            ${incReqs > 0 ? `<span class="cs-red-dot cs-rail-badge">${incReqs}</span>` : ""}
+            ${incReqs > 0 ? `<span class="cs-red-dot cs-rail-badge" aria-hidden="true">${incReqs}</span>` : ""}
           </button>
-          <button type="button" class="cs-rail-btn ${state.nav === "discovery" ? "active" : ""}" data-nav="discovery" title="发现">
+          <button type="button" class="cs-rail-btn ${state.nav === "discovery" ? "active" : ""}" data-nav="discovery" aria-label="发现" title="发现">
             ${icon("compass", 20)}
           </button>
         </div>
         <div class="cs-rail-bot">
-          <button type="button" class="cs-rail-btn ${state.nav === "devices" ? "active" : ""}" data-nav="devices" title="我的设备与算力">
+          <button type="button" class="cs-rail-btn ${state.nav === "devices" ? "active" : ""}" data-nav="devices" aria-label="我的设备与算力" title="我的设备与算力">
             ${icon("cpu", 20)}
-            <span class="cs-rail-dot"></span>
+            ${hasOnlineDev ? `<span class="cs-rail-dot" aria-hidden="true"></span>` : ""}
           </button>
           ${u.role === "admin" ? `
-            <button type="button" class="cs-rail-btn ${state.nav === "admin" ? "active" : ""}" data-nav="admin" title="管理员控制台">
+            <button type="button" class="cs-rail-btn ${state.nav === "admin" ? "active" : ""}" data-nav="admin" aria-label="管理员控制台" title="管理员控制台">
               ${icon("shield-check", 20)}
             </button>
           ` : ""}
-          <button type="button" class="cs-rail-btn" id="railSettingsBtn" title="设置与退出">
+          <button type="button" class="cs-rail-btn" id="railSettingsBtn" aria-label="设置与退出" title="设置与退出">
             ${icon("settings", 20)}
           </button>
         </div>
@@ -246,53 +486,60 @@ function renderShell() {
       <aside class="cs-detail hidden" id="csDetail"></aside>
     </div>
     <nav class="cs-mobile-tabs" aria-label="底部导航">
-      <button type="button" class="cs-m-tab ${state.nav === "messages" ? "active" : ""}" data-mnav="messages">
+      <button type="button" class="cs-m-tab ${state.nav === "messages" ? "active" : ""}" data-mnav="messages" aria-label="消息">
         ${icon("message-square", 21)}<span>消息</span>
-        ${unread > 0 ? `<span class="cs-red-dot">${unreadLbl}</span>` : ""}
+        ${unread > 0 ? `<span class="cs-red-dot" aria-hidden="true">${unreadLbl}</span>` : ""}
       </button>
-      <button type="button" class="cs-m-tab ${state.nav === "contacts" ? "active" : ""}" data-mnav="contacts">
+      <button type="button" class="cs-m-tab ${state.nav === "contacts" ? "active" : ""}" data-mnav="contacts" aria-label="通讯录">
         ${icon("book-user", 21)}<span>通讯录</span>
-        ${incReqs > 0 ? `<span class="cs-red-dot">${incReqs}</span>` : ""}
+        ${incReqs > 0 ? `<span class="cs-red-dot" aria-hidden="true">${incReqs}</span>` : ""}
       </button>
-      <button type="button" class="cs-m-tab ${state.nav === "discovery" ? "active" : ""}" data-mnav="discovery">
+      <button type="button" class="cs-m-tab ${state.nav === "discovery" ? "active" : ""}" data-mnav="discovery" aria-label="发现">
         ${icon("compass", 21)}<span>发现</span>
       </button>
-      <button type="button" class="cs-m-tab ${state.nav === "me" ? "active" : ""}" data-mnav="me">
+      <button type="button" class="cs-m-tab ${state.nav === "me" ? "active" : ""}" data-mnav="me" aria-label="我">
         ${icon("user", 21)}<span>我</span>
       </button>
     </nav>
   `;
 
-  // Bind navigation
   appEl.querySelector("#railMeBtn")?.addEventListener("click", () => openMyCardModal());
   appEl.querySelector("#railSettingsBtn")?.addEventListener("click", () => openSettingsModal(actions));
   appEl.querySelectorAll("[data-nav]").forEach((btn) => {
     btn.onclick = () => {
       const next = btn.dataset.nav;
+      state.navStack = [];
       state.nav = next;
       state.mobileSub = null;
       notify();
+      if (next === "messages" && state.dirtyMessages) actions.refreshMessages();
       if (next === "discovery") actions.refreshDiscovery(state.discoverySub);
-      if (next === "devices" || next === "admin") actions.refreshDashboard(state.devicesSpace === "personal" ? "" : state.devicesSpace);
-      if (next === "contacts" && !state.activeProfile && state.contactsStage === "profile") {
-        const firstOrg = (state.teamsData.teams || [])[0];
-        const firstAi = (state.citizensData.personal_citizens || [])[0];
-        if (firstOrg) actions.openProfile(firstOrg.id);
-        else if (firstAi) actions.openProfile(firstAi.citizen_id);
+      if (next === "devices" || next === "admin") actions.refreshDashboard(next === "admin" || state.devicesSpace === "personal" ? "" : state.devicesSpace);
+      if (next === "contacts") {
+        actions.refreshAll();
+        if (!state.activeProfile && state.contactsStage === "profile") {
+          const firstOrg = (state.teamsData.teams || [])[0];
+          const firstAi = (state.citizensData.personal_citizens || [])[0];
+          if (firstOrg) actions.openProfile(firstOrg.id);
+          else if (firstAi) actions.openProfile(firstAi.citizen_id);
+        }
       }
     };
   });
   appEl.querySelectorAll("[data-mnav]").forEach((btn) => {
     btn.onclick = () => {
-      state.nav = btn.dataset.mnav;
+      const next = btn.dataset.mnav;
+      state.navStack = [];
+      state.nav = next;
       state.mobileSub = null;
       notify();
-      if (state.nav === "discovery") actions.refreshDiscovery(state.discoverySub);
-      if (state.nav === "me") actions.refreshDashboard("");
+      if (next === "messages" && state.dirtyMessages) actions.refreshMessages();
+      if (next === "contacts") actions.refreshAll();
+      if (next === "discovery") actions.refreshDiscovery(state.discoverySub);
+      if (next === "me") actions.refreshDashboard("");
     };
   });
 
-  // Render active view panes
   const midEl = appEl.querySelector("#csMid");
   const stageEl = appEl.querySelector("#csStage");
   const detailEl = appEl.querySelector("#csDetail");
@@ -333,32 +580,41 @@ function renderShell() {
 }
 
 async function bootstrapUser() {
+  captureDeepLinkBeforeAuth();
   state.booting = true;
-  const me = await api.me();
+  state.bootError = "";
+  let me;
+  try {
+    me = await api.me();
+  } catch {
+    state.booting = false;
+    state.bootError = "无法连接到传书服务器，请检查网络后重试";
+    notify();
+    return;
+  }
   state.ssoEnabled = Boolean(me.data?.sso_enabled);
   state.booting = false;
+  if (me.status >= 500) {
+    state.bootError = me.data?.error || `认证服务暂不可用 (${me.status})`;
+    notify();
+    return;
+  }
   if (!me.ok || !me.data?.authenticated) {
     state.user = null;
     notify();
     return;
   }
   state.user = me.data;
-  state.nav = "messages"; // Phase 1 Core Axiom: ALWAYS land on Messages first!
+  state.nav = "messages";
   state.mobileSub = null;
+  state.navStack = [];
+  normalizeViewportState();
   notify();
 
   await actions.refreshAll();
   actions.refreshDashboard("");
   startPulse();
-
-  // Deep link (?add=10001)
-  const qs = new URLSearchParams(location.search);
-  const addYu = (qs.get("add") || "").trim();
-  if (addYu) {
-    openAddFriendModal(actions);
-    const inp = document.querySelector("#mFriendQ");
-    if (inp) { inp.value = addYu; document.querySelector("#mFriendGo")?.click(); }
-  }
+  consumePendingDeepLinks();
 }
 
 bindPulseCallbacks({
@@ -371,14 +627,36 @@ subscribe(renderShell);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state.user) pollPulseOnce();
 });
-window.addEventListener("resize", () => notify());
+
+let resizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const nowMob = isMobile();
+    const crossed = nowMob !== lastKnownMobile;
+    lastKnownMobile = nowMob;
+    normalizeViewportState();
+    if (crossed) notify();
+  }, 100);
+});
+
+window.addEventListener("popstate", () => {
+  if (!state.user) return;
+  const lb = document.getElementById("lightboxHost");
+  if (lb && !lb.classList.contains("hidden")) { lb.classList.add("hidden"); lb.innerHTML = ""; return; }
+  const mh = document.getElementById("modalHost");
+  if (mh && !mh.classList.contains("hidden")) { closeModal(); return; }
+  actions.goBack({ fromPopstate: true });
+});
+
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") {
-    closePopover();
-    closeModal();
-    const lb = document.getElementById("lightboxHost");
-    if (lb && !lb.classList.contains("hidden")) { lb.classList.add("hidden"); lb.innerHTML = ""; }
-  }
+  if (e.key !== "Escape") return;
+  const lb = document.getElementById("lightboxHost");
+  if (lb && !lb.classList.contains("hidden")) { lb.classList.add("hidden"); lb.innerHTML = ""; return; }
+  const ph = document.getElementById("popoverHost");
+  if (ph && !ph.classList.contains("hidden")) { closePopover(); return; }
+  const mh = document.getElementById("modalHost");
+  if (mh && !mh.classList.contains("hidden")) { closeModal(); }
 });
 
 bootstrapUser();

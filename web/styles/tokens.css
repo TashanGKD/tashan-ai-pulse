@@ -1,9 +1,9 @@
 /* 传书（Chuanshu）· QQ NT / Apple 原生质感 + 他山 T1 视觉 Token */
 :root {
-  /* 品牌主色（克制润泽的 T1 青绿） */
-  --cs-brand: #1D8280;
-  --cs-brand-hover: #166D6B;
-  --cs-brand-grad: linear-gradient(135deg, #249290 0%, #1B7A78 100%);
+  /* 品牌主色（克制润泽的 T1 青绿，满足 WCAG AA 对比度） */
+  --cs-brand: #187977;
+  --cs-brand-hover: #136361;
+  --cs-brand-grad: linear-gradient(135deg, #1E8280 0%, #16706E 100%);
   --cs-t1-origin: #4FA8AA;
   --cs-brand-soft: #E9F6F6;
   --cs-brand-soft-2: #DCEFEF;
@@ -22,10 +22,10 @@
   --cs-border-light: rgba(15, 23, 42, 0.055);
   --cs-border-strong: rgba(15, 23, 42, 0.13);
 
-  /* 文字阶梯（圆润耐读，不刺眼） */
+  /* 文字阶梯（圆润耐读，全级达标对比度） */
   --cs-text-1: #181B20;
-  --cs-text-2: #5A6270;
-  --cs-text-3: #8E96A4;
+  --cs-text-2: #4B5563;
+  --cs-text-3: #667080;
 
   /* AI 公民与数字员工克制靛紫微标 */
   --cs-ai-bg: #EEF2FF;
@@ -35,8 +35,8 @@
 
   /* 语义状态色 */
   --cs-unread: #FA5151;
-  --cs-online: #22C55E;
-  --cs-muted: #C4CBD6;
+  --cs-online: #16A34A;
+  --cs-muted: #B0B8C5;
   --cs-warn: #D97706;
   --cs-danger: #EF4444;
   --cs-danger-soft: #FEF2F2;

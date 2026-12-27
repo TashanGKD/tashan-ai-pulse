@@ -64,7 +64,7 @@ export function renderAuthView(root, actions) {
         }
         await actions.onSignedIn();
       } catch (err) {
-        errEl.textContent = esc(err.message || "登录失败");
+        errEl.textContent = err.message || "登录失败";
         showNotice(err.message || "登录失败", true);
       } finally {
         subBtn.disabled = false;

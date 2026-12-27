@@ -127,6 +127,122 @@ class TestChuanshuPhase1(unittest.TestCase):
         self.assertEqual(st_leg, 200)
         self.assertIn('id="webPetName"', body_leg.decode("utf-8"))
 
+        # Purged dead do_POST block regression: POST to GET-only attachment path must return 404 (never 500)
+        st_dead, _ = self._req_json(c, "/api/messages/attachments/nonexistent", {})
+        self.assertEqual(st_dead, 404)
+
+    def test_03_privacy_isolation_contracts_dnd_csrf_and_peer_history(self):
+        owner = self._client()
+        member = self._client()
+        outsider = self._client()
+
+        self._register(owner, "sec_owner", "OldPass123!", "安全测试主")
+        self._register(member, "sec_member", "Pass123456!", "组织成员")
+        self._register(outsider, "sec_outsider", "Pass123456!", "外部路人")
+
+        _, o_me = self._req_json(owner, "/api/me")
+        _, m_me = self._req_json(member, "/api/me")
+        o_id, m_id = o_me["account_id"], m_me["account_id"]
+
+        # 1. Personal QR card SVG works when logged in
+        st_qr, hdrs_qr, body_qr = self._req_raw(owner, "/api/my/card-qr.svg")
+        self.assertEqual(st_qr, 200)
+        self.assertIn("svg", str(hdrs_qr.get("Content-Type", "")).lower())
+        self.assertIn(b"<svg", body_qr)
+
+        # 2. Password change contract (old_password -> 200) & CSRF block on cross-origin
+        st_csrf, _ = self._req_json(
+            owner,
+            "/api/change-password",
+            {"old_password": "OldPass123!", "new_password": "NewPass123!"},
+            headers={"Origin": "https://evil.example"},
+        )
+        self.assertEqual(st_csrf, 403)
+        st_pw, pw_res = self._req_json(
+            owner,
+            "/api/change-password",
+            {"old_password": "OldPass123!", "new_password": "NewPass123!"},
+        )
+        self.assertEqual(st_pw, 200, pw_res)
+
+        # 3. Default org approval flow + system notification contact + bio/real_name/invites on org profile
+        st_ct, ct = self._req_json(owner, "/api/teams/create", {"name": "保密实验室", "description": "独立科研组织简介"})
+        self.assertEqual(st_ct, 200, ct)
+        org_id = ct["team"]["id"]
+        inv_code = ct["invite_code"]
+        self.assertTrue(inv_code)
+
+        # Member applies -> pending_approval=True
+        st_jn, jn = self._req_json(member, "/api/teams/join", {"invite_code": inv_code, "real_name": "张三丰", "note": "申请加入"})
+        self.assertEqual(st_jn, 200, jn)
+        self.assertTrue(jn.get("pending_approval"))
+        req_id = jn["request"]["id"]
+
+        # Admin gets clickable tashan-support contact in /api/messages
+        st_oms, oms = self._req_json(owner, "/api/messages?box=all&limit=50")
+        self.assertEqual(st_oms, 200)
+        self.assertTrue(any(c["account_id"] == "tashan-support" for c in oms["contacts"]))
+
+        # Org profile exposes bio (from description), existing invites (no empty list!), and pending_requests
+        st_op, op = self._req_json(owner, f"/api/profile/{org_id}")
+        self.assertEqual(st_op, 200, op)
+        self.assertEqual(op["profile"]["bio"], "独立科研组织简介")
+        self.assertTrue(len(op["profile"]["invites"]) >= 1)
+        self.assertEqual(len(op["profile"]["pending_requests"]), 1)
+
+        # Approve member -> real_name appears in org profile human_members
+        st_rv, rv = self._req_json(owner, "/api/teams/requests/review", {"team_id": org_id, "request_id": req_id, "action": "approve"})
+        self.assertEqual(st_rv, 200, rv)
+        _, op2 = self._req_json(owner, f"/api/profile/{org_id}")
+        m_row = next((x for x in op2["profile"]["human_members"] if x["account_id"] == m_id), None)
+        self.assertIsNotNone(m_row)
+        self.assertEqual(m_row["real_name"], "张三丰")
+
+        # 4. Private AI strict visibility isolation across /api/profile, /api/friends/lookup, /api/messages, /api/citizens
+        st_pa, pa = self._req_json(
+            owner,
+            "/api/citizens/create",
+            {"owner_type": "human", "name": "绝密个人AI", "role_title": "私密草稿", "visibility": "private"},
+        )
+        self.assertIn(st_pa, (200, 201), pa)
+        pa_id, pa_yu = pa["citizen"]["citizen_id"], pa["citizen"]["yu_number"]
+        self.assertTrue(pa["citizen"].get("bind_cmd"))
+
+        st_oa, oa = self._req_json(
+            owner,
+            "/api/citizens/create",
+            {"owner_type": "team", "owner_team_id": org_id, "name": "绝密组织AI", "role_title": "仅管理员", "visibility": "private"},
+        )
+        self.assertIn(st_oa, (200, 201), oa)
+        oa_id, oa_yu = oa["citizen"]["citizen_id"], oa["citizen"]["yu_number"]
+
+        # Outsider & non-admin member CANNOT view private AI profiles or lookup them
+        self.assertEqual(self._req_json(outsider, f"/api/profile/{pa_yu}")[0], 403)
+        self.assertEqual(self._req_json(member, f"/api/profile/{oa_yu}")[0], 403)
+        self.assertEqual(self._req_json(outsider, f"/api/friends/lookup?q={pa_yu}")[0], 404)
+        self.assertEqual(self._req_json(member, f"/api/friends/lookup?q={oa_yu}")[0], 404)
+        # Non-admin member does NOT see private org AI in /api/citizens or org profile or /api/messages members
+        _, m_cits = self._req_json(member, "/api/citizens")
+        self.assertFalse(any(x["citizen_id"] == oa_id for x in m_cits.get("team_citizens", [])))
+        _, m_orgp = self._req_json(member, f"/api/profile/{org_id}")
+        self.assertFalse(any(x["citizen_id"] == oa_id for x in m_orgp["profile"]["org_ai_employees"]))
+        _, out_msgs = self._req_json(outsider, "/api/messages?box=all&limit=20")
+        self.assertFalse(any(x["account_id"] == pa_id for x in out_msgs.get("members", [])))
+
+        # 5. Global DND silences pulse unmuted_unread_count + peer-scoped /api/messages?peer=
+        st_dnd, _ = self._req_json(member, "/api/my/inbox-policy", {"inbox_policy": "dnd"})
+        self.assertEqual(st_dnd, 200)
+        st_dm, _ = self._req_json(owner, "/api/messages", {"to_account_id": m_id, "body": "免打扰测试消息", "approved_by_human": True})
+        self.assertIn(st_dm, (200, 201))
+        _, m_pulse = self._req_json(member, "/api/messages/pulse")
+        self.assertEqual(m_pulse["unmuted_unread_count"], 0)
+        self.assertTrue(m_pulse["latest_unread"]["muted"])
+
+        # Peer-filtered fetch returns strictly that thread
+        st_pf, pf = self._req_json(member, f"/api/messages?box=all&peer={o_id}&limit=50")
+        self.assertEqual(st_pf, 200)
+        self.assertTrue(any(m["body"] == "免打扰测试消息" for m in pf["messages"]))
+
     def test_02_dual_sovereign_profiles_pin_mute_and_reply_to(self):
         alice = self._client()
         bob = self._client()

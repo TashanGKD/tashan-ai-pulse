@@ -11,8 +11,14 @@ async function reqJson(url, options = {}) {
     opts.body = JSON.stringify(opts.body);
   }
   const res = await fetch(url, opts);
+  const ct = String(res.headers.get("content-type") || "").toLowerCase();
   let data = {};
-  try { data = await res.json(); } catch {}
+  if (ct.includes("application/json")) {
+    try { data = await res.json(); } catch {}
+  } else {
+    const raw = await res.text().catch(() => "");
+    try { data = JSON.parse(raw); } catch { data = raw ? { raw } : {}; }
+  }
   if (!res.ok) {
     const err = new Error(data.error || `请求失败 (${res.status})`);
     err.status = res.status;
@@ -24,7 +30,11 @@ async function reqJson(url, options = {}) {
 
 export const api = {
   // Auth & Me
-  me: () => fetch("api/me", { credentials: "same-origin" }).then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) })),
+  me: async () => {
+    const r = await fetch("api/me", { credentials: "same-origin" });
+    const data = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, data };
+  },
   login: (body) => reqJson("api/login", { method: "POST", body }),
   register: (body) => reqJson("api/register", { method: "POST", body }),
   logout: () => reqJson("api/logout", { method: "POST", body: {} }),
@@ -33,9 +43,10 @@ export const api = {
 
   // Messages & Preferences
   messagesPulse: () => reqJson("api/messages/pulse"),
-  messages: ({ box = "all", limit = 100, asCitizen = "" } = {}) => {
-    const q = new URLSearchParams({ box, limit: String(limit) });
+  messages: ({ box = "all", limit = 100, asCitizen = "", peer = "" } = {}) => {
+    const q = new URLSearchParams({ box, limit: String(Math.min(100, limit)) });
     if (asCitizen) q.set("as_citizen", asCitizen);
+    if (peer) q.set("peer", peer);
     return reqJson(`api/messages?${q.toString()}`);
   },
   sendMessage: (body) => reqJson("api/messages", { method: "POST", body }),
@@ -76,6 +87,7 @@ export const api = {
   updateCitizen: (body) => reqJson("api/citizens/update", { method: "POST", body }),
 
   myTeams: () => reqJson("api/my/teams"),
+  teamInvitePreview: (code) => reqJson(`api/teams/invite-preview?code=${encodeURIComponent(code)}`),
   createTeam: (body) => reqJson("api/teams/create", { method: "POST", body }),
   joinTeam: (body) => reqJson("api/teams/join", { method: "POST", body }),
   teamSettings: (body) => reqJson("api/teams/settings", { method: "POST", body }),
