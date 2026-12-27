@@ -1207,9 +1207,87 @@
     .chat-row.me .chat-bub { background:var(--t1-primary); color:#fff; border-bottom-right-radius:4px; }
     .chat-row.peer .chat-bub { background:#F1F5F6; color:var(--ink-1); border:1px solid rgba(15,42,45,0.06); border-bottom-left-radius:4px; }
     .chat-meta { font-size:10.5px; color:var(--ink-3); margin-top:3px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .chat-compose-wrap {
+      border-top:1px solid var(--border); background:rgba(249,252,252,0.96); flex-shrink:0;
+      display:flex; flex-direction:column;
+    }
+    .chat-attach-tray {
+      padding:7px 12px 2px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;
+      max-height:112px; overflow-y:auto;
+    }
+    .chat-att-chip {
+      display:inline-flex; align-items:center; gap:6px; padding:4px 7px; border-radius:8px;
+      border:1px solid var(--border); background:#fff; font-size:11.5px; color:var(--ink-1);
+      max-width:240px; min-width:0;
+    }
+    .chat-att-chip.error { border-color:rgba(180,83,9,0.45); background:rgba(254,243,199,0.45); color:#92400E; }
+    .chat-att-thumb { width:28px; height:28px; border-radius:5px; object-fit:cover; flex-shrink:0; border:1px solid rgba(15,42,45,0.08); }
+    .chat-att-ext {
+      min-width:28px; height:24px; padding:0 5px; border-radius:5px; font-size:10px; font-weight:700;
+      display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
+      background:rgba(30,127,125,0.12); color:var(--t1-primary-deep); letter-spacing:0.02em;
+    }
+    .chat-att-remove {
+      border:none; background:transparent; color:var(--ink-3); cursor:pointer; font-size:13px;
+      line-height:1; padding:0 2px; flex-shrink:0;
+    }
+    .chat-att-remove:hover { color:#B91C1C; }
     .chat-compose {
-      padding:9px 12px; border-top:1px solid var(--border); display:flex; gap:8px; align-items:flex-end;
-      background:rgba(249,252,252,0.96); flex-shrink:0;
+      padding:9px 12px; display:flex; gap:8px; align-items:flex-end;
+    }
+    .chat-att-btn {
+      height:36px; width:36px; padding:0; display:inline-flex; align-items:center; justify-content:center;
+      font-size:16px; flex-shrink:0; border-radius:8px;
+    }
+    .chat-thread.drag-over {
+      outline:2px dashed var(--t1-primary); outline-offset:-4px; background:rgba(30,127,125,0.04);
+    }
+    .chat-att-list { white-space:normal; display:flex; flex-direction:column; gap:8px; margin-top:6px; }
+    .chat-att-list.solo { margin-top:0; }
+    .chat-att-img {
+      display:block; max-width:min(280px, 100%); max-height:220px; border-radius:8px;
+      object-fit:cover; cursor:zoom-in; border:1px solid rgba(15,42,45,0.12);
+      background:rgba(15,42,45,0.05);
+    }
+    .chat-row.me .chat-att-img { border-color:rgba(255,255,255,0.32); }
+    .chat-att-video {
+      display:block; width:min(320px, 100%); max-height:240px; border-radius:8px;
+      background:#0B1220; outline:none;
+    }
+    .chat-att-media-bar {
+      display:flex; align-items:center; justify-content:space-between; gap:8px;
+      font-size:10.5px; margin-top:3px; opacity:0.88;
+    }
+    .chat-att-file {
+      display:flex; align-items:center; gap:9px; padding:7px 10px; border-radius:8px;
+      text-decoration:none; min-width:180px; max-width:300px; transition:opacity 0.15s;
+    }
+    .chat-att-file:hover { opacity:0.9; }
+    .chat-row.me .chat-att-file {
+      background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.24);
+    }
+    .chat-row.me .chat-att-file .chat-att-ext { background:rgba(255,255,255,0.22); color:#fff; }
+    .chat-row.peer .chat-att-file {
+      background:#fff; color:var(--ink-1); border:1px solid rgba(15,42,45,0.1);
+    }
+    .chat-lightbox-mask {
+      position:fixed; inset:0; z-index:9999; background:rgba(9,13,18,0.84);
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      gap:12px; padding:24px; backdrop-filter:blur(4px);
+    }
+    .chat-lightbox-mask.hidden { display:none; }
+    .chat-lightbox-mask img {
+      max-width:92vw; max-height:80vh; border-radius:10px; box-shadow:0 16px 48px rgba(0,0,0,0.45);
+      background:#111827; object-fit:contain;
+    }
+    .chat-lightbox-bar {
+      display:flex; align-items:center; gap:12px; color:#F8FAFC; font-size:12.5px;
+      background:rgba(15,23,42,0.72); padding:7px 14px; border-radius:999px;
+      border:1px solid rgba(255,255,255,0.14);
+    }
+    .chat-lightbox-bar a, .chat-lightbox-bar button {
+      color:#99F6E4; background:transparent; border:none; cursor:pointer; font-size:12.5px;
+      text-decoration:none; font-weight:500;
     }
     .chat-back-btn { display:none; }
     #chatPeerPolicy { min-width:0; max-width:100%; }
@@ -2105,9 +2183,14 @@
                   <div class="chat-bubbles" id="chatBubbles">
                     <div style="font-size:12.5px; color:var(--ink-3); text-align:center; margin-top:60px;">选择左侧好友或队友，即可直接收发传书（人发与 AI 发均实时汇聚于此）。</div>
                   </div>
-                  <div class="chat-compose">
-                    <textarea id="chatInput" rows="2" maxlength="8000" placeholder="输入消息（Enter 发送，Shift+Enter 换行；对方本人或默认 AI 均可接收）" style="flex:1; min-width:0; border:1px solid var(--border); border-radius:8px; padding:7px 10px; font-size:13px; background:#fff; color:var(--ink-1); resize:none;"></textarea>
-                    <button type="button" class="chip-btn" id="chatSendBtn" style="height:36px; padding:0 15px; border-color:var(--t1-primary); background:var(--t1-primary); color:#fff; flex-shrink:0; font-weight:500;">发送</button>
+                  <div class="chat-compose-wrap" id="chatComposeWrap">
+                    <div class="chat-attach-tray hidden" id="chatAttachTray"></div>
+                    <div class="chat-compose">
+                      <input type="file" id="chatFileInput" multiple class="hidden" />
+                      <button type="button" class="chip-btn chat-att-btn" id="chatAttachBtn" title="发送图片 / 视频 / 文件（支持粘贴截图或拖拽）" aria-label="添加图片、视频或文件">📎</button>
+                      <textarea id="chatInput" rows="2" maxlength="8000" placeholder="输入消息（Enter 发送，Shift+Enter 换行；支持粘贴截图、拖拽或点击 📎 发送图片/视频/文件）" style="flex:1; min-width:0; border:1px solid var(--border); border-radius:8px; padding:7px 10px; font-size:13px; background:#fff; color:var(--ink-1); resize:none;"></textarea>
+                      <button type="button" class="chip-btn" id="chatSendBtn" style="height:36px; padding:0 15px; border-color:var(--t1-primary); background:var(--t1-primary); color:#fff; flex-shrink:0; font-weight:500;">发送</button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2648,6 +2731,16 @@
     <div class="video-modal-box">
       <button type="button" class="video-modal-close" id="closePromoVideo" aria-label="关闭播放器">✕</button>
       <video id="promoVideoEl" controls playsinline preload="none" poster="assets/promo_cover.png"></video>
+    </div>
+  </div>
+
+  <!-- Chat Image Lightbox -->
+  <div id="chatLightboxMask" class="chat-lightbox-mask hidden" role="dialog" aria-modal="true" aria-label="图片预览">
+    <img id="chatLightboxImg" src="" alt="传书图片预览" />
+    <div class="chat-lightbox-bar">
+      <span id="chatLightboxName" style="max-width:48vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+      <a id="chatLightboxDownload" href="#" download>下载原图</a>
+      <button type="button" id="chatLightboxClose">关闭 ✕</button>
     </div>
   </div>
 
@@ -3392,20 +3485,72 @@
           ? `${esc(m.from_agent || "AI 代理")} · 自动`
           : `本人${m.from_device_name ? " · " + esc(m.from_device_name) : " · 网页"}`;
         const titleHtml = m.title ? `<div style="font-weight:600; margin-bottom:3px;">${esc(m.title)}</div>` : "";
+        const bodyText = String(m.body || "");
+        const atts = Array.isArray(m.attachments) ? m.attachments : [];
+        const fmtBytes = (n) => {
+          const b = Number(n || 0);
+          if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + " MB";
+          if (b >= 1024) return (b / 1024).toFixed(1) + " KB";
+          return b + " B";
+        };
+        const extBadge = (fn, kind) => {
+          const p = String(fn || "").split(".");
+          if (p.length > 1 && p[p.length - 1].length <= 5) return p[p.length - 1].toUpperCase();
+          return kind === "video" ? "VID" : (kind === "image" ? "IMG" : "FILE");
+        };
+        const attsHtml = atts.length ? `<div class="chat-att-list ${(!titleHtml && !bodyText) ? "solo" : ""}">${atts.map(a => {
+          const url = esc(a.url || `api/messages/attachments/${a.id}`);
+          const dlUrl = `${url}${url.includes("?") ? "&" : "?"}download=1`;
+          const fn = esc(a.filename || "附件");
+          const sz = esc(fmtBytes(a.size));
+          if (a.kind === "image") {
+            return `<div>
+              <img class="chat-att-img" src="${url}" alt="${fn}" loading="lazy" data-lightbox-url="${url}" data-lightbox-dl="${dlUrl}" data-lightbox-name="${fn}" />
+            </div>`;
+          }
+          if (a.kind === "video") {
+            return `<div>
+              <video class="chat-att-video" src="${url}" controls preload="metadata" playsinline></video>
+              <div class="chat-att-media-bar">
+                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${fn} · ${sz}</span>
+                <a href="${dlUrl}" download="${fn}" style="color:${isMe ? "#E0F2FE" : "var(--t1-primary-deep)"}; flex-shrink:0;">下载</a>
+              </div>
+            </div>`;
+          }
+          return `<a class="chat-att-file" href="${dlUrl}" download="${fn}">
+            <span class="chat-att-ext">${esc(extBadge(a.filename, a.kind))}</span>
+            <span style="min-width:0; flex:1; display:flex; flex-direction:column; gap:1px;">
+              <span style="font-size:12px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${fn}</span>
+              <span style="font-size:10.5px; opacity:0.8;">${sz} · 点击下载</span>
+            </span>
+          </a>`;
+        }).join("")}</div>` : "";
         const linkHtml = m.ref_url ? `<div style="margin-top:4px;"><a href="${esc(m.ref_url)}" target="_blank" rel="noopener" style="font-size:11px; color:${isMe ? "#E0F2FE" : "var(--t1-primary-deep)"}; word-break:break-all;">↗ ${esc(m.ref_url)}</a></div>` : "";
         const copyBtn = !isMe ? `<button type="button" class="chip-btn" data-copy-msg="${esc(m.id)}" style="height:20px; padding:0 6px; font-size:10px;">复制给 AI</button>` : "";
         return `<div class="chat-row ${isMe ? "me" : "peer"}">
-          <div class="chat-bub">${titleHtml}${esc(m.body || "")}${linkHtml}</div>
+          <div class="chat-bub">${titleHtml}${esc(bodyText)}${attsHtml}${linkHtml}</div>
           <div class="chat-meta"><span>${srcTag}</span><span class="mono">${ts}</span>${copyBtn}</div>
         </div>`;
       }).join("");
       bubs.scrollTop = bubs.scrollHeight;
       const byId = Object.fromEntries(threadMsgs.map(x => [x.id, x]));
+      bubs.querySelectorAll("[data-lightbox-url]").forEach(img => {
+        img.onclick = () => {
+          const mask = $("chatLightboxMask");
+          if (!mask) return;
+          $("chatLightboxImg").src = img.dataset.lightboxUrl || "";
+          $("chatLightboxName").textContent = img.dataset.lightboxName || "";
+          $("chatLightboxDownload").href = img.dataset.lightboxDl || img.dataset.lightboxUrl || "#";
+          $("chatLightboxDownload").setAttribute("download", img.dataset.lightboxName || "image");
+          mask.classList.remove("hidden");
+        };
+      });
       bubs.querySelectorAll("[data-copy-msg]").forEach(btn => {
         btn.onclick = async () => {
           const m = byId[btn.dataset.copyMsg];
           if (!m) return;
-          const txt = [m.title ? `# ${m.title}` : "", `发件人：${m.from_name || m.from_account_id}`, m.ref_url ? `关联链接：${m.ref_url}` : "", "", m.body || ""].filter((x, i) => i >= 3 || x).join("\n");
+          const attLines = (Array.isArray(m.attachments) ? m.attachments : []).map(a => `附件（${a.kind}）：${a.filename} -> ${new URL(a.url || `api/messages/attachments/${a.id}`, location.href).href}`);
+          const txt = [m.title ? `# ${m.title}` : "", `发件人：${m.from_name || m.from_account_id}`, m.ref_url ? `关联链接：${m.ref_url}` : "", ...attLines, "", m.body || ""].filter((x, i) => x).join("\n");
           try { await navigator.clipboard.writeText(txt); btn.textContent = "已复制 ✓"; setTimeout(() => { btn.textContent = "复制给 AI"; }, 1200); } catch {}
         };
       });
@@ -3651,24 +3796,228 @@
         if ($("friendSearchBtn")) $("friendSearchBtn").onclick = doLookup;
         if ($("friendSearchInput")) $("friendSearchInput").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); doLookup(); } };
 
+        let pendingChatAtts = [];
+        const fmtChatBytes = (n) => {
+          const b = Number(n || 0);
+          if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + " MB";
+          if (b >= 1024) return (b / 1024).toFixed(1) + " KB";
+          return b + " B";
+        };
+        const renderPendingChatAtts = () => {
+          const tray = $("chatAttachTray");
+          if (!tray) return;
+          if (!pendingChatAtts.length) {
+            tray.classList.add("hidden");
+            tray.innerHTML = "";
+          } else {
+            tray.classList.remove("hidden");
+            tray.innerHTML = pendingChatAtts.map(item => {
+              const isImg = item.previewUrl && (!item.attachment || item.attachment.kind === "image");
+              const ext = (item.file.name.includes(".") ? item.file.name.split(".").pop().slice(0, 5).toUpperCase() : "FILE");
+              const statusTxt = item.status === "uploading"
+                ? `上传中 ${item.progress}%`
+                : (item.status === "error" ? (item.error || "上传失败") : fmtChatBytes(item.file.size));
+              return `<div class="chat-att-chip ${item.status === "error" ? "error" : ""}">
+                ${isImg ? `<img class="chat-att-thumb" src="${esc(item.previewUrl)}" alt="" />` : `<span class="chat-att-ext">${esc(ext)}</span>`}
+                <span style="min-width:0; display:flex; flex-direction:column;">
+                  <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:140px;">${esc(item.file.name)}</span>
+                  <span style="font-size:10px; color:${item.status === "error" ? "#B45309" : "var(--ink-3)"};">${esc(statusTxt)}</span>
+                </span>
+                <button type="button" class="chat-att-remove" data-rm-att="${esc(item.localId)}" title="移除">×</button>
+              </div>`;
+            }).join("");
+            tray.querySelectorAll("[data-rm-att]").forEach(btn => {
+              btn.onclick = () => {
+                const idx = pendingChatAtts.findIndex(x => x.localId === btn.dataset.rmAtt);
+                if (idx >= 0) {
+                  const [rm] = pendingChatAtts.splice(idx, 1);
+                  if (rm.xhr && rm.status === "uploading") { try { rm.xhr.abort(); } catch {} }
+                  if (rm.previewUrl) { try { URL.revokeObjectURL(rm.previewUrl); } catch {} }
+                  renderPendingChatAtts();
+                }
+              };
+            });
+          }
+          const anyUploading = pendingChatAtts.some(x => x.status === "uploading");
+          if ($("chatSendBtn") && !chatCache.viewing_as_citizen) {
+            $("chatSendBtn").disabled = anyUploading;
+            $("chatSendBtn").textContent = anyUploading ? "上传中…" : "发送";
+          }
+        };
+        const clearPendingChatAtts = () => {
+          pendingChatAtts.forEach(x => {
+            if (x.previewUrl) { try { URL.revokeObjectURL(x.previewUrl); } catch {} }
+          });
+          pendingChatAtts = [];
+          renderPendingChatAtts();
+        };
+        const queueChatFiles = (fileList) => {
+          if (chatCache.viewing_as_citizen) return;
+          const files = Array.from(fileList || []).filter(Boolean);
+          if (!files.length) return;
+          for (const file of files) {
+            if (pendingChatAtts.length >= 6) {
+              setInboxMsg("单条传书最多附加 6 个附件", true);
+              break;
+            }
+            if (!file.size) {
+              setInboxMsg(`不能上传空文件：${file.name}`, true);
+              continue;
+            }
+            const isImgType = (file.type || "").startsWith("image/") && file.type !== "image/svg+xml";
+            const maxSize = isImgType ? 10 * 1024 * 1024 : 50 * 1024 * 1024;
+            if (file.size > maxSize) {
+              setInboxMsg(`${file.name} 超过限制（图片 ≤ 10 MB，视频/文件 ≤ 50 MB）`, true);
+              continue;
+            }
+            const item = {
+              localId: `loc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              file,
+              status: "uploading",
+              progress: 0,
+              attachment: null,
+              error: "",
+              previewUrl: isImgType ? URL.createObjectURL(file) : "",
+              xhr: null,
+            };
+            pendingChatAtts.push(item);
+            renderPendingChatAtts();
+
+            const xhr = new XMLHttpRequest();
+            item.xhr = xhr;
+            const upUrl = `api/messages/attachments?filename=${encodeURIComponent(file.name || "attachment")}`;
+            xhr.open("POST", upUrl, true);
+            xhr.withCredentials = true;
+            xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+            xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name || "attachment"));
+            xhr.upload.onprogress = (ev) => {
+              if (ev.lengthComputable) {
+                item.progress = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
+                renderPendingChatAtts();
+              }
+            };
+            xhr.onload = () => {
+              let resp = {};
+              try { resp = JSON.parse(xhr.responseText || "{}"); } catch {}
+              if (xhr.status >= 200 && xhr.status < 300 && resp.ok && resp.attachment) {
+                item.status = "ready";
+                item.progress = 100;
+                item.attachment = resp.attachment;
+              } else {
+                item.status = "error";
+                item.error = resp.error || `上传失败 (${xhr.status})`;
+              }
+              renderPendingChatAtts();
+            };
+            xhr.onerror = () => {
+              item.status = "error";
+              item.error = "网络异常";
+              renderPendingChatAtts();
+            };
+            xhr.send(file);
+          }
+        };
+
+        if ($("chatAttachBtn") && $("chatFileInput")) {
+          $("chatAttachBtn").onclick = () => {
+            if (chatCache.viewing_as_citizen) return;
+            $("chatFileInput").value = "";
+            $("chatFileInput").click();
+          };
+          $("chatFileInput").onchange = (e) => queueChatFiles(e.target.files);
+        }
+        if ($("chatInput")) {
+          $("chatInput").addEventListener("paste", (e) => {
+            if (chatCache.viewing_as_citizen) return;
+            const dt = e.clipboardData;
+            if (!dt) return;
+            const pastedFiles = [];
+            for (const it of Array.from(dt.items || [])) {
+              if (it.kind === "file") {
+                const f = it.getAsFile();
+                if (f) {
+                  const named = f.name ? f : new File([f], `screenshot_${Date.now()}.png`, { type: f.type || "image/png" });
+                  pastedFiles.push(named);
+                }
+              }
+            }
+            if (pastedFiles.length) {
+              e.preventDefault();
+              queueChatFiles(pastedFiles);
+            }
+          });
+        }
+        if ($("chatThread")) {
+          const thd = $("chatThread");
+          let dragDepth = 0;
+          thd.addEventListener("dragenter", (e) => {
+            if (chatCache.viewing_as_citizen) return;
+            if (!Array.from(e.dataTransfer?.types || []).includes("Files")) return;
+            e.preventDefault();
+            dragDepth += 1;
+            thd.classList.add("drag-over");
+          });
+          thd.addEventListener("dragover", (e) => {
+            if (chatCache.viewing_as_citizen) return;
+            if (!Array.from(e.dataTransfer?.types || []).includes("Files")) return;
+            e.preventDefault();
+          });
+          thd.addEventListener("dragleave", () => {
+            dragDepth = Math.max(0, dragDepth - 1);
+            if (dragDepth === 0) thd.classList.remove("drag-over");
+          });
+          thd.addEventListener("drop", (e) => {
+            dragDepth = 0;
+            thd.classList.remove("drag-over");
+            if (chatCache.viewing_as_citizen) return;
+            if (e.dataTransfer?.files?.length) {
+              e.preventDefault();
+              queueChatFiles(e.dataTransfer.files);
+            }
+          });
+        }
+        const closeLightbox = () => {
+          const m = $("chatLightboxMask");
+          if (m) m.classList.add("hidden");
+          if ($("chatLightboxImg")) $("chatLightboxImg").src = "";
+        };
+        if ($("chatLightboxClose")) $("chatLightboxClose").onclick = closeLightbox;
+        if ($("chatLightboxMask")) $("chatLightboxMask").onclick = (e) => { if (e.target === $("chatLightboxMask")) closeLightbox(); };
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && $("chatLightboxMask") && !$("chatLightboxMask").classList.contains("hidden")) closeLightbox();
+        });
+
         const sendChat = async () => {
           const inp = $("chatInput");
           const body = (inp.value || "").trim();
           if (!chatPeerId) { setInboxMsg("请先在左侧选择一位联系人", true); return; }
-          if (!body) return;
+          if (pendingChatAtts.some(x => x.status === "uploading")) {
+            setInboxMsg("请等待附件上传完成再发送", true);
+            return;
+          }
+          const readyIds = pendingChatAtts.filter(x => x.status === "ready" && x.attachment).map(x => x.attachment.id);
+          if (!body && !readyIds.length) return;
           inp.disabled = true;
+          if ($("chatSendBtn")) $("chatSendBtn").disabled = true;
           try {
+            const payload = { to_account_id: chatPeerId, body, via: "human", approved_by_human: true };
+            if (readyIds.length) payload.attachment_ids = readyIds;
             const r = await fetch("api/messages", {
               method: "POST", credentials: "same-origin",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ to_account_id: chatPeerId, body, via: "human", approved_by_human: true }),
+              body: JSON.stringify(payload),
             });
             const d = await r.json();
             if (!r.ok) { setInboxMsg(d.error || "发送失败", true); return; }
             inp.value = "";
+            clearPendingChatAtts();
             loadInbox(true);
           } catch { setInboxMsg("网络异常，请重试", true); }
-          finally { inp.disabled = false; inp.focus(); }
+          finally {
+            inp.disabled = Boolean(chatCache.viewing_as_citizen);
+            if ($("chatSendBtn")) $("chatSendBtn").disabled = Boolean(chatCache.viewing_as_citizen);
+            inp.focus();
+          }
         };
         if ($("chatSendBtn")) $("chatSendBtn").onclick = sendChat;
         if ($("chatInput")) $("chatInput").onkeydown = e => {
@@ -3718,6 +4067,7 @@
             : "输入消息（Enter 发送，Shift+Enter 换行；发给人类私信仅本人可见，发给 AI 公民则由其独立值守回复）";
         }
         if ($("chatSendBtn")) $("chatSendBtn").disabled = Boolean(vac);
+        if ($("chatAttachBtn")) $("chatAttachBtn").disabled = Boolean(vac);
         if ($("shareTeamCodeWrap")) {
           $("shareTeamCodeWrap").classList.toggle("hidden", !firstInvCode);
           if ($("shareWithTeamLbl") && firstTeamName) $("shareWithTeamLbl").textContent = `附带团队邀请码（${firstTeamName}）`;

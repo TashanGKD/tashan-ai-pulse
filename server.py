@@ -27,10 +27,11 @@ import threading
 import time
 import unicodedata
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
 import urllib.error
 import urllib.request
 
+import msg_attachments
 import qr_svg
 import shoushu
 
@@ -45,6 +46,7 @@ PET_NAME_LIMIT = 14
 
 _LOGIN_FAILS: dict[str, list[float]] = defaultdict(list)
 _MSG_SEND_LOG: dict[str, list[float]] = defaultdict(list)
+_ATT_UPLOAD_LOG: dict[str, list[float]] = defaultdict(list)
 _AUTO_MSG_LOG: dict[tuple[str, str], list[float]] = defaultdict(list)
 _LOGIN_LOCK = threading.Lock()
 _STORE_LOCK = threading.Lock()
@@ -1456,6 +1458,12 @@ def get_inbox_summary(data_dir: Path, account_id: str) -> dict[str, Any]:
     unread.sort(key=lambda m: str(m.get("created_at") or ""), reverse=True)
 
     def _fmt(m: dict[str, Any]) -> dict[str, Any]:
+        atts = m.get("attachments") if isinstance(m.get("attachments"), list) else []
+        raw_body = str(m.get("body") or "")
+        att_summary = msg_attachments.format_attachment_summary(atts)
+        display_body = raw_body if raw_body else att_summary
+        if raw_body and att_summary:
+            display_body = f"{raw_body}\n{att_summary}"
         return {
             "id": m.get("id") or "",
             "from_account_id": m.get("from_account_id") or "",
@@ -1468,7 +1476,8 @@ def get_inbox_summary(data_dir: Path, account_id: str) -> dict[str, Any]:
             "silent": bool(m.get("silent", False)),
             "untrusted_external_content": True,
             "title": m.get("title") or "",
-            "body": m.get("body") or "",
+            "body": display_body,
+            "attachments": atts,
             "ref_url": m.get("ref_url") or "",
             "created_at": m.get("created_at") or "",
         }
@@ -1596,6 +1605,19 @@ curl -sS -X POST "{b}/api/messages" \\
   }}'
 ```
 - 收件人推荐优先传稳定的 `to_account_id`（也可传 `to_member` 按唯一昵称匹配）。
+- 如需附带图片（≤ 10 MB）、视频或文件（≤ 50 MB，单条最多 6 个附件），可先流式上传再将返回的 `attachment.id` 放进 `attachment_ids`（携带附件时 `body` 可留空）：
+
+```bash
+# 2a. 上传附件（返回 attachment.id）
+curl -sS -X POST "{b}/api/messages/attachments?filename=report.pdf" \\
+  -H "Authorization: Bearer <TOKEN>" \\
+  -H "Content-Type: application/pdf" \\
+  --data-binary @report.pdf
+
+# 2b. 下载收到的私密附件（仅发件人 / 收件人 / 所属维护者可访问）
+curl -sS -H "Authorization: Bearer <TOKEN>" "{b}/api/messages/attachments/<att_id>?download=1" -o report.pdf
+```
+（使用 `agent.py --reply-inbox ... --attach report.pdf` 可一键完成上传并发送。）
 
 ## 3. 标记传书为已读
 ```bash
@@ -1879,6 +1901,128 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
             p = profiles.get(aid) or {}
             name = str(p.get("display_name") or urec.get("display_name") or user.get("n") or aid).strip()
             return (aid, name, "human", "网页端")
+
+        def _is_same_site_origin_ok(self) -> bool:
+            origin = self.headers.get("Origin")
+            public = urlparse(os.environ.get("PUBLIC_BASE_URL", ""))
+            expected = (f"{public.scheme}://{public.netloc}" if public.scheme and public.netloc
+                        else f"{'https' if secure_cookie else 'http'}://{self.headers.get('Host', '')}")
+            origins = {expected.lower()}
+            host = self.headers.get("Host", "").lower()
+            if not public.netloc and host.split(":")[0] in {"localhost", "127.0.0.1"}:
+                origins.add("http://" + host)
+            if origin is not None and origin.lower() not in origins:
+                return False
+            if self.headers.get("Sec-Fetch-Site", "same-origin") not in {"same-origin", "none"}:
+                return False
+            return True
+
+        def serve_message_attachment(self, att_id: str, query: dict[str, list[str]], head_only: bool = False) -> None:
+            ident = self.resolve_auth_account()
+            if not ident:
+                self.send_json(401, {"error": "unauthorized"})
+                return
+            if not msg_attachments.is_valid_attachment_id(att_id):
+                self.send_json(404, {"error": "attachment_not_found"})
+                return
+            caller_acct_id, _caller_name, caller_kind, _caller_dev = ident
+            idx = msg_attachments.read_index(data_dir)
+            rec = (idx.get("attachments") or {}).get(att_id)
+            if not rec:
+                self.send_json(404, {"error": "attachment_not_found"})
+                return
+            uploader_id = str(rec.get("uploader_id") or "")
+            peer_id = str(rec.get("peer_id") or "")
+            allowed = caller_acct_id == uploader_id or (bool(peer_id) and caller_acct_id == peer_id)
+            if not allowed and caller_kind != "agent":
+                user_sess = self.get_current_user()
+                caller_role = str((user_sess or {}).get("r") or "member")
+                citizens = (ensure_ai_citizens(data_dir).get("citizens") or {})
+                for participant_id in (uploader_id, peer_id):
+                    cit = citizens.get(participant_id)
+                    if cit and cit.get("status") == "active" and is_citizen_owner_or_admin(data_dir, caller_acct_id, caller_role, cit):
+                        allowed = True
+                        break
+            if not allowed:
+                self.send_json(403, {"error": "无权访问该传书附件"})
+                return
+            try:
+                bp = msg_attachments.blob_path(data_dir, str(rec.get("sha256") or ""))
+            except ValueError:
+                self.send_json(404, {"error": "attachment_missing"})
+                return
+            if not bp.is_file():
+                self.send_json(404, {"error": "附件已过期或被清理"})
+                return
+
+            file_size = bp.stat().st_size
+            kind = str(rec.get("kind") or "file")
+            filename = str(rec.get("filename") or "attachment")
+            force_download = str((query.get("download") or ["0"])[0]).strip().lower() in ("1", "true", "yes")
+            inline_safe = (kind in ("image", "video")) and not force_download
+            ctype = str(rec.get("mime") or "application/octet-stream") if inline_safe else "application/octet-stream"
+            disp = msg_attachments.content_disposition_header(kind, filename, force_download=force_download)
+
+            range_hdr = self.headers.get("Range") or ""
+            try:
+                byte_range = msg_attachments.parse_http_range(range_hdr, file_size)
+            except ValueError:
+                self.send_response(416)
+                self.send_common_headers()
+                self.send_header("Content-Range", f"bytes */{file_size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+
+            if byte_range is not None:
+                start, end = byte_range
+                length = end - start + 1
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
+            else:
+                start, end = 0, max(0, file_size - 1)
+                length = file_size
+                self.send_response(200)
+
+            self.send_common_headers()
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Disposition", disp)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Cache-Control", "private, max-age=86400")
+            if not inline_safe:
+                self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
+            else:
+                self.send_header("Content-Security-Policy", "default-src 'none'; media-src 'self'; img-src 'self'; style-src 'unsafe-inline'")
+            self.send_header("Content-Length", str(length))
+            self.end_headers()
+            if head_only or length <= 0:
+                return
+            try:
+                with bp.open("rb") as f:
+                    if start > 0:
+                        f.seek(start)
+                    remaining = length
+                    while remaining > 0:
+                        chunk = f.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+        def do_HEAD(self) -> None:
+            parsed = urlparse(self.path)
+            path = parsed.path
+            query = parse_qs(parsed.query)
+            if path.startswith("/api/messages/attachments/"):
+                att_id = unquote(path[len("/api/messages/attachments/"):]).strip("/")
+                self.serve_message_attachment(att_id, query, head_only=True)
+                return
+            self.send_response(405)
+            self.send_common_headers()
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
@@ -2667,6 +2811,10 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if path.startswith("/api/messages/attachments/"):
+                att_id = unquote(path[len("/api/messages/attachments/"):]).strip("/")
+                self.serve_message_attachment(att_id, query, head_only=False)
+                return
             if path == "/api/messages":
                 ident = self.resolve_auth_account()
                 if not ident:
@@ -3028,7 +3176,62 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
             self.send_json(404, {"error": "not_found"})
 
         def do_POST(self) -> None:
-            path = urlparse(self.path).path
+            parsed = urlparse(self.path)
+            path = parsed.path
+            if path == "/api/messages/attachments":
+                if not self._is_same_site_origin_ok():
+                    self.send_json(403, {"error": "请从他山之石本站操作"})
+                    return
+                ident = self.resolve_auth_account()
+                if not ident:
+                    self.send_json(401, {"error": "unauthorized"})
+                    return
+                from_id, _from_name, _from_kind, _auth_dev = ident
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    self.send_json(400, {"error": "invalid_content_length"})
+                    return
+                if length <= 0:
+                    self.send_json(400, {"error": "不能上传空文件"})
+                    return
+                if length > msg_attachments.MAX_UPLOAD_BYTES:
+                    self.send_json(413, {"error": "上传文件超过 50 MB 限制"})
+                    return
+                now_ts = time.time()
+                with _STORE_LOCK:
+                    up_hist = [t for t in _ATT_UPLOAD_LOG[from_id] if now_ts - t < 600]
+                    if len(up_hist) >= 30:
+                        self.send_json(429, {"error": "附件上传过于频繁，请稍后再试"})
+                        return
+                    up_hist.append(now_ts)
+                    _ATT_UPLOAD_LOG[from_id] = up_hist
+                q = parse_qs(parsed.query)
+                hdr_name = self.headers.get("X-File-Name") or ""
+                raw_filename = unquote(hdr_name) if hdr_name else str((q.get("filename") or [""])[0])
+                declared_mime = str((q.get("mime") or [""])[0] or self.headers.get("Content-Type") or "")
+                try:
+                    tmp_path, size, sha256_hex, header = msg_attachments.stream_to_temp_and_hash(self.rfile, length, data_dir)
+                except OverflowError as exc:
+                    self.send_json(413, {"error": str(exc)})
+                    return
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)})
+                    return
+                try:
+                    with _STORE_LOCK:
+                        meta = msg_attachments.finalize_uploaded_attachment(
+                            data_dir, tmp_path, size, sha256_hex, header, raw_filename, declared_mime, from_id
+                        )
+                except OverflowError as exc:
+                    self.send_json(413, {"error": str(exc)})
+                    return
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)})
+                    return
+                self.send_json(201, {"ok": True, "attachment": meta})
+                return
+
             length = int(self.headers.get("Content-Length") or 0)
             max_len = 7_500_000 if path == "/api/shoushu/upload-image" else 262_144
             if length > max_len:
@@ -4681,6 +4884,10 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if path.startswith("/api/messages/attachments/"):
+                att_id = unquote(path[len("/api/messages/attachments/"):]).strip("/")
+                self.serve_message_attachment(att_id, query, head_only=False)
+                return
             if path == "/api/messages":
                 ident = self.resolve_auth_account()
                 if not ident:
@@ -4690,6 +4897,14 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 to_raw = str(body.get("to_account_id") or body.get("to_member") or "").strip()
                 title = str(body.get("title") or "").strip()[:80]
                 msg_body = str(body.get("body") or "").strip()
+                raw_att_ids = body.get("attachment_ids")
+                if raw_att_ids is None:
+                    att_ids: list[str] = []
+                elif isinstance(raw_att_ids, list):
+                    att_ids = [str(x).strip() for x in raw_att_ids if str(x or "").strip()]
+                else:
+                    self.send_json(400, {"error": "attachment_ids 必须为数组"})
+                    return
                 ref_url = str(body.get("ref_url") or "").strip()[:500]
                 via = str(body.get("via") or "human").strip()[:40]
                 raw_level = str(body.get("level") or "").strip().upper()
@@ -4700,8 +4915,11 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 if not to_raw:
                     self.send_json(400, {"error": "请指定收件人 to_member"})
                     return
-                if not msg_body or len(msg_body) > 8000:
-                    self.send_json(400, {"error": "正文长度需在 1 至 8000 字之间"})
+                if len(att_ids) > msg_attachments.MAX_ATTACHMENTS_PER_MSG:
+                    self.send_json(400, {"error": f"单条传书最多附加 {msg_attachments.MAX_ATTACHMENTS_PER_MSG} 个附件"})
+                    return
+                if (not msg_body and not att_ids) or len(msg_body) > 8000:
+                    self.send_json(400, {"error": "正文长度需在 1 至 8000 字之间，或至少附带一个附件"})
                     return
                 if ref_url and not (ref_url.startswith("https://") or ref_url.startswith("http://")):
                     self.send_json(400, {"error": "ref_url 仅支持 http/https 链接"})
@@ -4756,8 +4974,19 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     msg_file = data_dir / "messages.json"
                     store = read_json(msg_file, {"messages": []})
                     msgs = list(store.get("messages") or [])
+                    msg_id = f"msg_{datetime.now(CST).strftime('%Y%m%d%H%M%S')}_{secrets.token_hex(4)}"
+                    try:
+                        bound_atts = msg_attachments.bind_attachments_to_message(
+                            data_dir, att_ids, from_id, target["account_id"], msg_id
+                        )
+                    except PermissionError as exc:
+                        self.send_json(403, {"error": str(exc)})
+                        return
+                    except ValueError as exc:
+                        self.send_json(400, {"error": str(exc)})
+                        return
                     msg_obj = {
-                        "id": f"msg_{datetime.now(CST).strftime('%Y%m%d%H%M%S')}_{secrets.token_hex(4)}",
+                        "id": msg_id,
                         "from_account_id": from_id,
                         "from_name": from_name,
                         "from_member_type": from_kind,
@@ -4767,6 +4996,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         "to_name": target["name"],
                         "title": title,
                         "body": msg_body,
+                        "attachments": bound_atts,
                         "ref_url": ref_url,
                         "level": level,
                         "via": via,
@@ -4777,8 +5007,8 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         "read_at": None,
                     }
                     msgs.append(msg_obj)
-                    if len(msgs) > 500:
-                        msgs = msgs[-500:]
+                    if len(msgs) > msg_attachments.MAX_MESSAGES_RETENTION:
+                        msgs = msgs[-msg_attachments.MAX_MESSAGES_RETENTION:]
                     atomic_write_json(msg_file, {"messages": msgs})
                 self.send_json(201, {"ok": True, "message": msg_obj})
                 return

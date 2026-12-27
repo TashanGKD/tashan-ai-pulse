@@ -1227,6 +1227,61 @@ def _inbox_http_json(url: str, token: str, payload: dict[str, Any] | None = None
             return json.loads(resp.read().decode("utf-8", errors="replace"))
 
 
+def _upload_inbox_attachment(base: str, token: str, file_path: Path, timeout: int = 120) -> dict[str, Any]:
+    import mimetypes
+    from urllib.parse import quote
+    fp = file_path.expanduser().resolve()
+    if not fp.is_file():
+        raise FileNotFoundError(f"附件不存在：{fp}")
+    size = fp.stat().st_size
+    if size <= 0:
+        raise ValueError(f"不能上传空文件：{fp.name}")
+    ctype = mimetypes.guess_type(fp.name)[0] or "application/octet-stream"
+    url = f"{base}/api/messages/attachments?filename={quote(fp.name, safe='')}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "User-Agent": f"tashan-quota-agent/{AGENT_VERSION}",
+        "Content-Type": ctype,
+        "Content-Length": str(size),
+        "X-File-Name": quote(fp.name, safe=""),
+    }
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with fp.open("rb") as f:
+        req = urllib.request.Request(url, data=f, headers=headers, method="POST")
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                res = json.loads(resp.read().decode("utf-8", errors="replace"))
+        except urllib.error.HTTPError as exc:
+            err_txt = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"上传附件失败 ({exc.code}): {err_txt}") from exc
+    att = res.get("attachment")
+    if not res.get("ok") or not isinstance(att, dict):
+        raise RuntimeError(f"上传附件失败：{res}")
+    return att
+
+
+def _download_inbox_attachment(base: str, token: str, att_id: str, out_path: Path, timeout: int = 120) -> Path:
+    url = f"{base}/api/messages/attachments/{att_id.strip()}?download=1"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "User-Agent": f"tashan-quota-agent/{AGENT_VERSION}",
+    }
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    with opener.open(req, timeout=timeout) as resp:
+        dest = out_path.expanduser()
+        if dest.is_dir():
+            dest = dest / att_id.strip()
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("wb") as f:
+            while True:
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                f.write(chunk)
+    return dest
+
+
 def load_inbox_router(router_path: Path) -> dict[str, Any]:
     cfg = dict(INBOX_ROUTER_DEFAULT)
     if router_path.exists():
@@ -1306,6 +1361,19 @@ def evaluate_inbox_message(msg: dict[str, Any], router: dict[str, Any], state: d
         else:
             action = "auto_strategy_a"
 
+    raw_atts = msg.get("attachments") if isinstance(msg.get("attachments"), list) else []
+    atts_out = [
+        {
+            "id": str(a.get("id") or ""),
+            "kind": str(a.get("kind") or "file"),
+            "filename": str(a.get("filename") or ""),
+            "mime": str(a.get("mime") or ""),
+            "size": int(a.get("size") or 0),
+            "url": str(a.get("url") or ""),
+        }
+        for a in raw_atts if isinstance(a, dict)
+    ]
+
     return {
         "id": str(msg.get("id") or ""),
         "created_at": str(msg.get("created_at") or ""),
@@ -1313,6 +1381,7 @@ def evaluate_inbox_message(msg: dict[str, Any], router: dict[str, Any], state: d
         "from_name": str(msg.get("from_name") or from_id),
         "title": str(msg.get("title") or ""),
         "body": str(msg.get("body") or msg.get("content") or ""),
+        "attachments": atts_out,
         "trust": trust,
         "effective_profile": eff_profile,
         "consecutive_auto_replies": cnt,
@@ -1473,6 +1542,9 @@ def main() -> int:
     p.add_argument("--reply-inbox", default="", help="Send inbox reply to target account_id")
     p.add_argument("--reply-title", default="", help="Title for --reply-inbox")
     p.add_argument("--reply-body", default="", help="Body text (or @path/to/file) for --reply-inbox")
+    p.add_argument("--attach", action="append", default=[], help="Attach local image/video/file to --reply-inbox (repeatable, up to 6)")
+    p.add_argument("--download-attachment", default="", help="Download a private inbox attachment by id (use with --output)")
+    p.add_argument("--output", default="", help="Output file path for --download-attachment")
     p.add_argument("--reply-to-msg", default="", help="Optional incoming message id to mark as read after replying")
     p.add_argument("--auto-reply", action="store_true", help="Mark --reply-inbox as automated L1 reply and increment anti-loop counter")
     p.add_argument("--mark-read", default="", help="Mark a specific incoming message id as read and record locally")
@@ -1553,20 +1625,34 @@ def main() -> int:
         print(json.dumps(res, ensure_ascii=False))
         return 0
 
+    if args.download_attachment:
+        base = _inbox_base_url(args.server)
+        out = Path(args.output) if args.output else Path.cwd() / args.download_attachment.strip()
+        saved = _download_inbox_attachment(base, args.token, args.download_attachment.strip(), out)
+        print(json.dumps({"ok": True, "saved": str(saved), "size": saved.stat().st_size}, ensure_ascii=False))
+        return 0
+
     if args.reply_inbox:
         base = _inbox_base_url(args.server)
         body_text = args.reply_body
         if body_text.startswith("@"):
             body_text = Path(body_text[1:]).expanduser().read_text(encoding="utf-8")
+        att_ids: list[str] = []
+        for raw_p in (args.attach or []):
+            if str(raw_p or "").strip():
+                uploaded = _upload_inbox_attachment(base, args.token, Path(str(raw_p).strip()))
+                att_ids.append(str(uploaded["id"]))
         payload_msg: dict[str, Any] = {
             "to_account_id": args.reply_inbox.strip(),
-            "title": (args.reply_title or "传书回复").strip()[:80],
+            "title": (args.reply_title or ("传书附件" if att_ids and not body_text.strip() else "传书回复")).strip()[:80],
             "body": body_text.strip(),
             "via": "agent_auto" if args.auto_reply else "human",
             "level": "L1" if args.auto_reply else "L2",
             "approved_by_human": not args.auto_reply,
             "source_agent": "Antigravity",
         }
+        if att_ids:
+            payload_msg["attachment_ids"] = att_ids
         res = _inbox_http_json(f"{base}/api/messages", args.token, payload_msg)
         sp = Path(args.inbox_state).expanduser()
         st = load_inbox_state(sp)
