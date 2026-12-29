@@ -113,13 +113,27 @@ export function renderSettingsMidColumn(container, actions) {
 export function renderSettingsStage(stageEl, actions) {
   const sub = state.settingsSub || "account";
   const u = state.user || {};
+  const isAdmin = u.role === "admin";
+  const hasUpd = Boolean(state.updateInfo?.hasUpdate);
+  const tabs = SETTINGS_TABS.filter((t) => !t.adminOnly || isAdmin);
   const mobBar = (title) => isMobile() ? `
     <div class="cs-m-nav">
       <button type="button" class="cs-btn-icon" id="setMobBack" aria-label="返回">${icon("chevron-left", 20)}</button>
       <strong style="font-size:15px;">${esc(title)}</strong>
       <span style="width:34px;"></span>
     </div>
-  ` : "";
+  ` : `
+    <div class="cs-stage-tabs">
+      <div class="cs-stage-tabs-l">
+        ${tabs.map((t) => `<button type="button" class="cs-stage-tab ${sub === t.id ? "active" : ""}" data-set-top-tab="${t.id}">${icon(t.icon, 14)} ${t.label}${t.id === "about" && hasUpd ? ` <span class="cs-upd-pill">新版</span>` : ""}</button>`).join("")}
+      </div>
+    </div>
+  `;
+  const bindTopTabs = () => {
+    stageEl.querySelectorAll("[data-set-top-tab]").forEach((b) => {
+      b.onclick = () => actions.openSettings(b.dataset.setTopTab);
+    });
+  };
 
   if (sub === "devices") {
     const teams = state.teamsData.teams || [];
@@ -140,6 +154,7 @@ export function renderSettingsStage(stageEl, actions) {
     const innerScroll = inner.querySelector(".cs-stage-scroll");
     if (innerScroll) innerScroll.style.padding = "0";
     stageEl.querySelector("#setMobBack")?.addEventListener("click", () => actions.goBack());
+    bindTopTabs();
     stageEl.querySelector("#setConnDevBtn")?.addEventListener("click", () => openConnectDeviceModal(actions));
     stageEl.querySelectorAll("[data-dev-sp]").forEach((b) => {
       b.onclick = () => actions.switchDevicesSpace(b.dataset.devSp);
@@ -148,7 +163,9 @@ export function renderSettingsStage(stageEl, actions) {
   }
 
   if (sub === "admin" && u.role === "admin") {
-    renderAdminStage(stageEl, actions);
+    stageEl.innerHTML = `${mobBar("管理员控制台")}<div id="setAdminInner" style="flex:1;min-height:0;display:flex;flex-direction:column;"></div>`;
+    renderAdminStage(stageEl.querySelector("#setAdminInner"), actions);
+    bindTopTabs();
     return;
   }
 
@@ -188,6 +205,7 @@ export function renderSettingsStage(stageEl, actions) {
       </div>
     </div>`;
     stageEl.querySelector("#setMobBack")?.addEventListener("click", () => actions.goBack());
+    bindTopTabs();
     stageEl.querySelector("#setPetVisSw")?.addEventListener("click", () => actions.toggleDesktopPet());
     stageEl.querySelector("#setColSw")?.addEventListener("click", () => {
       const nb = window.webkit?.messageHandlers?.xiaoyuMain;
@@ -232,6 +250,7 @@ export function renderSettingsStage(stageEl, actions) {
       </div>
     </div>`;
     stageEl.querySelector("#setMobBack")?.addEventListener("click", () => actions.goBack());
+    bindTopTabs();
     stageEl.querySelector("#aboutDoUpdate")?.addEventListener("click", () => {
       if (window.webkit?.messageHandlers?.xiaoyuMain && !window.__XIAOYU_APP_VERSION__) {
         openUpdateModal(actions);
@@ -310,6 +329,7 @@ export function renderSettingsStage(stageEl, actions) {
   </div>`;
 
   stageEl.querySelector("#setMobBack")?.addEventListener("click", () => actions.goBack());
+  bindTopTabs();
   stageEl.querySelector("#setMyCardBtn")?.addEventListener("click", () => openMyCardModal());
   stageEl.querySelector("#sSetSound")?.addEventListener("click", (e) => {
     const next = !state.soundEnabled;

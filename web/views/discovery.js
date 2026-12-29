@@ -46,7 +46,18 @@ export function renderDiscoveryStage(stageEl, actions) {
       <strong style="font-size:15px;">${esc(title)}</strong>
       <span style="width:34px;"></span>
     </div>
-  ` : "";
+  ` : `
+    <div class="cs-stage-tabs">
+      <div class="cs-stage-tabs-l">
+        ${DISCOVERY_ITEMS.map((it) => `<button type="button" class="cs-stage-tab ${sub === it.id ? "active" : ""}" data-disc-tab="${it.id}">${icon(it.icon, 14)} ${it.title}</button>`).join("")}
+      </div>
+    </div>
+  `;
+  const bindTabs = () => {
+    stageEl.querySelectorAll("[data-disc-tab]").forEach((b) => {
+      b.onclick = () => actions.openDiscovery(b.dataset.discTab);
+    });
+  };
 
   if (sub === "plaza") {
     const p = state.plazaData || { entries: [], organizations: [], ai_citizens: [] };
@@ -142,6 +153,7 @@ export function renderDiscoveryStage(stageEl, actions) {
     </div>`;
 
     stageEl.querySelector("#discMobBack")?.addEventListener("click", () => actions.goBack());
+    bindTabs();
     stageEl.querySelectorAll("[data-pf]").forEach((b) => { b.onclick = () => { state.plazaFilter = b.dataset.pf; notify(); }; });
     stageEl.querySelector("#plazaMyCardBtn")?.addEventListener("click", () => {
       const curPub = Boolean(state.dashboardData?.my_public_profile?.public_opt_in);
@@ -218,6 +230,7 @@ export function renderDiscoveryStage(stageEl, actions) {
       `}
     </div>`;
     stageEl.querySelector("#discMobBack")?.addEventListener("click", () => actions.goBack());
+    bindTabs();
     return;
   }
 
@@ -261,6 +274,7 @@ export function renderDiscoveryStage(stageEl, actions) {
       </div>`}
     </div>`;
     stageEl.querySelector("#discMobBack")?.addEventListener("click", () => actions.goBack());
+    bindTabs();
     stageEl.querySelector("#btnCopyAiInstall")?.addEventListener("click", async () => {
       const ok = await copyText(aiInstallPrompt);
       showNotice(ok ? "已复制！发给任意 AI 即可 10 秒装好小玉" : "复制失败", !ok);
@@ -299,6 +313,7 @@ export function renderDiscoveryStage(stageEl, actions) {
     </div>`}
   </div>`;
   stageEl.querySelector("#discMobBack")?.addEventListener("click", () => actions.goBack());
+  bindTabs();
   stageEl.querySelectorAll("[data-plug-id]").forEach((sw) => {
     sw.onclick = async () => {
       const next = sw.dataset.plugOn !== "1";

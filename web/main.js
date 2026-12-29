@@ -214,6 +214,12 @@ const actions = {
       notify();
       return;
     }
+    if (!isMobile() && state.nav === "contacts" && state.contactsStage === "profile") {
+      state.contactsStage = "overview";
+      state.activeProfileKey = "";
+      notify();
+      return;
+    }
     if (!fromPopstate && state.nav !== "messages") {
       state.nav = "messages";
       notify();
@@ -559,6 +565,95 @@ function renderShell() {
   const petVis = window.__XIAOYU_PET_VISIBLE__ !== false;
   const upd = state.updateInfo || {};
 
+  function openFooterPopover() {
+    closePopover();
+    const host = document.getElementById("popoverHost");
+    const foot = document.getElementById("sbFoot");
+    if (!host || !foot) return;
+    const uCur = state.user || {};
+    const pVis = window.__XIAOYU_PET_VISIBLE__ !== false;
+    const updCur = state.updateInfo || {};
+    const isAdmin = uCur.role === "admin";
+    host.classList.remove("hidden");
+    host.innerHTML = `
+      <div class="cs-foot-pop" id="csFootPop" role="menu">
+        <button type="button" class="cs-foot-pop-hd" data-fp="card">
+          ${avatarHtml({ name: uCur.display_name || uCur.username, kind: "human", size: 34, online: true })}
+          <div style="min-width:0;flex:1;text-align:left;">
+            <div style="font-size:14px;font-weight:600;color:var(--cs-text-1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(uCur.display_name || uCur.username)}</div>
+            <div class="mono" style="font-size:11.5px;color:var(--cs-text-3);">玉号 #${esc(uCur.yu_number || "")}</div>
+          </div>
+          ${icon("qr-code", 15)}
+        </button>
+        <div class="cs-foot-pop-sep"></div>
+        <button type="button" class="cs-foot-pop-item" data-fp="pet_toggle">
+          <span class="cs-fp-ico"><img src="assets/sprites/skin_jade.png" alt="" style="width:16px;height:16px;object-fit:contain;" /></span>
+          <span style="flex:1;">${pVis ? "隐藏小玉桌宠" : "显示小玉桌宠"}</span>
+          <span class="cs-sb-pet-pill ${pVis ? "on" : ""}">${pVis ? "开" : "关"}</span>
+        </button>
+        <button type="button" class="cs-foot-pop-item" data-fp="invite">
+          <span class="cs-fp-ico">${icon("user-plus", 15)}</span>
+          <span style="flex:1;">添加好友 / 玉号名片</span>
+        </button>
+        <button type="button" class="cs-foot-pop-item" data-fp="appearance">
+          <span class="cs-fp-ico">${icon("sparkles", 15)}</span>
+          <span style="flex:1;">小玉外观与装扮</span>
+        </button>
+        <button type="button" class="cs-foot-pop-item" data-fp="devices">
+          <span class="cs-fp-ico">${icon("cpu", 15)}</span>
+          <span style="flex:1;">设备与算力</span>
+        </button>
+        <button type="button" class="cs-foot-pop-item" data-fp="account">
+          <span class="cs-fp-ico">${icon("settings", 15)}</span>
+          <span style="flex:1;">账号与偏好设置</span>
+        </button>
+        <div class="cs-foot-pop-sep"></div>
+        ${isAdmin ? `
+        <button type="button" class="cs-foot-pop-item" data-fp="admin">
+          <span class="cs-fp-ico">${icon("shield-check", 15)}</span>
+          <span style="flex:1;">管理后台</span>
+        </button>` : ""}
+        <button type="button" class="cs-foot-pop-item" data-fp="update">
+          <span class="cs-fp-ico">${icon("download", 15)}</span>
+          <span style="flex:1;">${updCur.hasUpdate ? `更新至 v${esc(updCur.remoteVersion)}` : "关于与检查更新"}</span>
+          ${updCur.hasUpdate ? `<span class="cs-upd-pill">新版</span>` : ""}
+        </button>
+        <button type="button" class="cs-foot-pop-item danger" data-fp="logout">
+          <span class="cs-fp-ico">${icon("log-out", 15)}</span>
+          <span style="flex:1;">退出登录</span>
+        </button>
+      </div>
+    `;
+    const pop = host.querySelector("#csFootPop");
+    const rect = foot.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, rect.left + 8)}px`;
+    pop.style.bottom = `${Math.max(12, window.innerHeight - rect.top + 8)}px`;
+    pop.querySelectorAll("[data-fp]").forEach((btn) => {
+      btn.onclick = () => {
+        const act = btn.dataset.fp;
+        closePopover();
+        if (act === "card") openMyCardModal();
+        else if (act === "pet_toggle") actions.toggleDesktopPet();
+        else if (act === "invite") openAddFriendModal(actions);
+        else if (act === "appearance") actions.openDiscovery("pet");
+        else if (act === "devices") actions.openSettings("devices");
+        else if (act === "account") actions.openSettings("account");
+        else if (act === "admin") actions.openSettings("admin");
+        else if (act === "update") {
+          if (updCur.hasUpdate) openUpdateModal(actions);
+          else actions.openSettings("about");
+        } else if (act === "logout") actions.logout();
+      };
+    });
+    const onOutside = (e) => {
+      if (!pop.contains(e.target) && !foot.contains(e.target)) {
+        closePopover();
+        document.removeEventListener("mousedown", onOutside, true);
+      }
+    };
+    setTimeout(() => document.addEventListener("mousedown", onOutside, true), 0);
+  }
+
   appEl.innerHTML = `
     <div class="cs-shell ${hasMobSub ? "mobile-has-sub" : ""}">
       <aside class="cs-sidebar" aria-label="主侧栏">
@@ -597,18 +692,18 @@ function renderShell() {
         <div class="cs-sb-sep"></div>
         <section class="cs-mid" id="csMid"></section>
 
-        <div class="cs-sb-foot">
-          <button type="button" class="cs-sb-user" id="sbMeBtn" title="${esc(u.display_name || u.username)} (#${esc(u.yu_number || "")}) · 查看玉号名片">
+        <div class="cs-sb-foot" id="sbFoot">
+          <button type="button" class="cs-sb-user" id="sbMeBtn" title="打开账号与快捷菜单">
             ${avatarHtml({ name: u.display_name || u.username, kind: "human", size: 28, online: true })}
             <span class="cs-sb-uname">${esc(u.display_name || u.username)}</span>
           </button>
           <div class="cs-sb-foot-acts">
             ${upd.hasUpdate ? `
-              <button type="button" class="cs-sb-upd-btn" id="sbUpdateBtn" title="发现新版 v${esc(upd.remoteVersion)} · 点击一键更新" aria-label="发现新版，点击更新">
+              <button type="button" class="cs-sb-upd-btn" id="sbUpdateBtn" title="发现新版 v${esc(upd.remoteVersion)} · 点击更新" aria-label="发现新版，点击更新">
                 ${icon("download", 14)}
               </button>
             ` : ""}
-            <button type="button" class="cs-sb-set-btn ${state.nav === "settings" ? "active" : ""}" id="sbSettingsBtn" title="设置（账号、设备与算力、外观、关于与更新）" aria-label="设置">
+            <button type="button" class="cs-sb-set-btn ${state.nav === "settings" ? "active" : ""}" id="sbSettingsBtn" title="快捷菜单与设置" aria-label="设置">
               ${icon("settings", 16)}
               <span>设置</span>
             </button>
@@ -636,8 +731,8 @@ function renderShell() {
     </nav>
   `;
 
-  appEl.querySelector("#sbMeBtn")?.addEventListener("click", () => openMyCardModal());
-  appEl.querySelector("#sbSettingsBtn")?.addEventListener("click", () => actions.openSettings(state.settingsSub || "account"));
+  appEl.querySelector("#sbMeBtn")?.addEventListener("click", () => openFooterPopover());
+  appEl.querySelector("#sbSettingsBtn")?.addEventListener("click", () => openFooterPopover());
   appEl.querySelector("#sbUpdateBtn")?.addEventListener("click", () => openUpdateModal(actions));
   appEl.querySelector("#sbPetToggle")?.addEventListener("click", () => actions.toggleDesktopPet());
   const sbAdd = appEl.querySelector("#sbQuickAdd");
@@ -655,18 +750,14 @@ function renderShell() {
       state.navStack = [];
       state.nav = next;
       state.mobileSub = null;
+      if (next === "contacts") {
+        state.contactsStage = "overview";
+        state.activeProfileKey = "";
+      }
       notify();
       if (next === "messages" && state.dirtyMessages) actions.refreshMessages();
       if (next === "discovery") actions.refreshDiscovery(state.discoverySub);
-      if (next === "contacts") {
-        actions.refreshAll();
-        if (!state.activeProfile && state.contactsStage === "profile") {
-          const firstOrg = (state.teamsData.teams || [])[0];
-          const firstAi = (state.citizensData.personal_citizens || [])[0];
-          if (firstOrg) actions.openProfile(firstOrg.id);
-          else if (firstAi) actions.openProfile(firstAi.citizen_id);
-        }
-      }
+      if (next === "contacts") actions.refreshAll();
     };
   });
   appEl.querySelectorAll("[data-mnav]").forEach((btn) => {
@@ -689,29 +780,42 @@ function renderShell() {
   const pulseFlag = lastRenderWasPulse;
   lastRenderWasPulse = false;
 
-  if (mob && state.mobileSub === "devices") {
-    renderDevicesStage(stageEl, actions);
-  } else if (mob && state.mobileSub === "admin") {
-    renderAdminStage(stageEl, actions);
-  } else if (state.nav === "messages") {
+  // 桌面端左侧下方永久保持「消息列表」，不随顶部切换跳变；通讯录/发现/设置均在右侧宽敞主画布展示
+  if (!mob) {
     renderMessagesMidColumn(midEl, actions);
-    renderChatStage(stageEl, detailEl, actions, { fromPulse: pulseFlag });
-  } else if (state.nav === "contacts") {
-    renderContactsMidColumn(midEl, actions);
-    renderContactsStage(stageEl, actions);
-  } else if (state.nav === "discovery") {
-    renderDiscoveryMidColumn(midEl, actions);
-    renderDiscoveryStage(stageEl, actions);
-  } else if (state.nav === "settings") {
-    renderSettingsMidColumn(midEl, actions);
-    renderSettingsStage(stageEl, actions);
-  } else if (state.nav === "devices") {
-    renderDevicesMidColumn(midEl, actions);
-    renderDevicesStage(stageEl, actions);
-  } else if (state.nav === "me") {
-    renderMobileMeColumn(midEl, actions);
-  } else if (state.nav === "admin") {
-    renderAdminStage(stageEl, actions);
+    if (state.nav !== "messages") detailEl.classList.add("hidden");
+    if (state.nav === "messages") {
+      renderChatStage(stageEl, detailEl, actions, { fromPulse: pulseFlag });
+    } else if (state.nav === "contacts") {
+      renderContactsStage(stageEl, actions);
+    } else if (state.nav === "discovery") {
+      renderDiscoveryStage(stageEl, actions);
+    } else if (state.nav === "settings") {
+      renderSettingsStage(stageEl, actions);
+    } else if (state.nav === "devices") {
+      state.settingsSub = "devices";
+      renderSettingsStage(stageEl, actions);
+    } else if (state.nav === "admin") {
+      state.settingsSub = "admin";
+      renderSettingsStage(stageEl, actions);
+    }
+  } else {
+    if (state.mobileSub === "devices") {
+      renderDevicesStage(stageEl, actions);
+    } else if (state.mobileSub === "admin") {
+      renderAdminStage(stageEl, actions);
+    } else if (state.nav === "messages") {
+      renderMessagesMidColumn(midEl, actions);
+      renderChatStage(stageEl, detailEl, actions, { fromPulse: pulseFlag });
+    } else if (state.nav === "contacts") {
+      renderContactsMidColumn(midEl, actions);
+      renderContactsStage(stageEl, actions);
+    } else if (state.nav === "discovery") {
+      renderDiscoveryMidColumn(midEl, actions);
+      renderDiscoveryStage(stageEl, actions);
+    } else if (state.nav === "me") {
+      renderMobileMeColumn(midEl, actions);
+    }
   }
 
   if (focusId) {

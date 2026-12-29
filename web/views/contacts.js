@@ -164,12 +164,51 @@ export function renderContactsMidColumn(container, actions) {
 }
 
 function desktopBackStrip() {
-  if (isMobile() || !state.navStack.length) return "";
-  return `<div style="max-width:680px;margin:0 auto 10px;"><button type="button" class="cs-btn cs-btn-sm" id="csDeskBack">${icon("chevron-left", 15)} 返回上一页</button></div>`;
+  if (isMobile()) return "";
+  if (state.contactsStage === "profile") {
+    return `<div style="max-width:740px;margin:0 auto 10px;"><button type="button" class="cs-btn cs-btn-sm" id="csDeskBack">${icon("chevron-left", 15)} 返回通讯录</button></div>`;
+  }
+  if (!state.navStack.length) return "";
+  return `<div style="max-width:740px;margin:0 auto 10px;"><button type="button" class="cs-btn cs-btn-sm" id="csDeskBack">${icon("chevron-left", 15)} 返回上一页</button></div>`;
+}
+
+function desktopContactsTabsHtml(activeMode) {
+  if (isMobile()) return "";
+  const incCount = (state.friendsData.incoming_requests || []).length;
+  const tabs = [
+    { id: "overview", label: "全部通讯录" },
+    { id: "teams", label: "我的组织" },
+    { id: "my_ais", label: "我的个人 AI" },
+    { id: "new_friends", label: incCount > 0 ? `新的朋友 (${incCount})` : "新的朋友" },
+  ];
+  return `
+    <div class="cs-stage-tabs">
+      <div class="cs-stage-tabs-l">
+        ${tabs.map((t) => `<button type="button" class="cs-stage-tab ${activeMode === t.id ? "active" : ""}" data-ct-tab="${t.id}">${t.label}</button>`).join("")}
+      </div>
+      <div class="cs-stage-tabs-r">
+        <button type="button" class="cs-btn cs-btn-sm" id="ctTabAddFriend">${icon("user-plus", 14)} 添加好友</button>
+        <button type="button" class="cs-btn cs-btn-sm cs-btn-soft" id="ctTabNewAi">${icon("bot", 14)} 点亮 AI</button>
+      </div>
+    </div>
+  `;
+}
+
+function bindDesktopContactsTabs(stageEl, actions) {
+  stageEl.querySelectorAll("[data-ct-tab]").forEach((b) => {
+    b.onclick = () => {
+      state.contactsStage = b.dataset.ctTab;
+      state.activeProfileKey = "";
+      notify();
+      actions.refreshAll();
+    };
+  });
+  stageEl.querySelector("#ctTabAddFriend")?.addEventListener("click", () => openAddFriendModal(actions));
+  stageEl.querySelector("#ctTabNewAi")?.addEventListener("click", () => openNewCitizenModal(actions));
 }
 
 export function renderContactsStage(stageEl, actions) {
-  const mode = isMobile() ? (state.mobileSub || state.contactsStage) : state.contactsStage;
+  const mode = isMobile() ? (state.mobileSub || state.contactsStage) : (state.contactsStage || "overview");
   const mobileBar = (title) => isMobile() ? `
     <div class="cs-m-nav">
       <button type="button" class="cs-btn-icon" id="csMobStageBack" aria-label="返回">${icon("chevron-left", 20)}</button>
@@ -178,10 +217,127 @@ export function renderContactsStage(stageEl, actions) {
     </div>
   ` : "";
 
+  if (!isMobile() && mode === "overview") {
+    const q = (state.contactSearch || "").trim().toLowerCase();
+    const allTeams = state.teamsData.teams || [];
+    const allTeamAis = state.citizensData.team_citizens || [];
+    const personalAis = (state.citizensData.personal_citizens || []).filter(
+      (c) => !q || String(c.name || "").toLowerCase().includes(q) || String(c.yu_number || "").includes(q)
+    );
+    const matchedTeams = allTeams.filter((t) => !q || String(t.name || "").toLowerCase().includes(q) || String(t.yu_number || "").includes(q) || allTeamAis.some((a) => a.owner_id === t.id && (String(a.name || "").toLowerCase().includes(q) || String(a.yu_number || "").includes(q))));
+    const humanMap = new Map();
+    for (const f of (state.friendsData.friends || [])) {
+      if (f.kind !== "agent") humanMap.set(f.account_id, { account_id: f.account_id, name: f.name || f.display_name || f.account_id, yu_number: f.yu_number || "" });
+    }
+    if (!state.inspectCitizenId) {
+      for (const c of (state.messagesData.contacts || [])) {
+        if (c.kind !== "agent" && !humanMap.has(c.account_id)) {
+          humanMap.set(c.account_id, { account_id: c.account_id, name: c.name, yu_number: c.yu_number || "" });
+        }
+      }
+    }
+    const friends = Array.from(humanMap.values())
+      .filter((c) => !q || String(c.name || "").toLowerCase().includes(q) || String(c.yu_number || "").includes(q))
+      .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+
+    stageEl.innerHTML = `${desktopContactsTabsHtml("overview")}<div class="cs-stage-scroll">
+      <div style="max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:18px;">
+        <div style="display:flex;gap:10px;align-items:center;">
+          <div class="cs-search" style="flex:1;max-width:360px;">${icon("search", 15)}<input id="ctOverviewSearch" value="${esc(state.contactSearch)}" placeholder="搜索组织、好友、AI 或玉号" autocomplete="off" /></div>
+          <button type="button" class="cs-btn cs-btn-sm" id="ctOverviewOrgBtn">${icon("building", 14)} 创建 / 加入组织</button>
+        </div>
+
+        ${matchedTeams.length ? `
+          <div>
+            <div class="cs-sec-hd" style="padding:0 0 8px;"><span>我的组织 (#8xxxx)</span><span class="mono">${matchedTeams.length}</span></div>
+            <div class="cs-dir-cards">
+              ${matchedTeams.map((t) => {
+                const tAis = allTeamAis.filter((a) => a.owner_id === t.id);
+                return `
+                  <div class="cs-card" style="gap:10px;">
+                    <div style="display:flex;align-items:center;gap:10px;cursor:pointer;" data-ov-prof="${esc(t.id)}">
+                      ${avatarHtml({ name: t.name, kind: "organization", size: 42 })}
+                      <div style="min-width:0;flex:1;">
+                        <div style="font-weight:600;display:flex;align-items:center;gap:5px;">
+                          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.name)}</span>
+                          ${identityBadgeHtml("organization")}
+                        </div>
+                        <div class="mono" style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">#${esc(t.yu_number || "")} · ${t.member_count || 0} 成员</div>
+                      </div>
+                    </div>
+                    ${tAis.length ? `
+                      <div style="border-top:1px solid var(--cs-border-light);padding-top:8px;display:flex;flex-direction:column;gap:6px;">
+                        ${tAis.map((a) => `
+                          <div style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:4px 6px;border-radius:8px;" class="cs-hover-row" data-ov-prof="${esc(a.citizen_id)}">
+                            ${avatarHtml({ name: a.name, kind: "agent", ownerType: "team", size: 28 })}
+                            <span style="font-size:13px;font-weight:500;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(a.name)}</span>
+                            ${identityBadgeHtml("agent", "team")}
+                            <span class="mono" style="font-size:11px;color:var(--cs-text-3);">#${esc(a.yu_number)}</span>
+                          </div>
+                        `).join("")}
+                      </div>
+                    ` : ""}
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        ` : ""}
+
+        ${personalAis.length ? `
+          <div>
+            <div class="cs-sec-hd" style="padding:0 0 8px;"><span>我的个人 AI (#${esc(state.user?.yu_number || "")}xx)</span><span class="mono">${personalAis.length}</span></div>
+            <div class="cs-dir-cards">
+              ${personalAis.map((a) => `
+                <div class="cs-card" style="cursor:pointer;flex-direction:row;align-items:center;gap:11px;" data-ov-prof="${esc(a.citizen_id)}">
+                  ${avatarHtml({ name: a.name, kind: "agent", ownerType: "human", size: 40 })}
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-weight:600;display:flex;align-items:center;gap:5px;">
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(a.name)}</span>
+                      ${identityBadgeHtml("agent", "human")}
+                    </div>
+                    <div class="mono" style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">#${esc(a.yu_number)} ${a.role_title ? `· ${esc(a.role_title)}` : ""}</div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        ` : ""}
+
+        <div>
+          <div class="cs-sec-hd" style="padding:0 0 8px;"><span>人类好友</span><span class="mono">${friends.length}</span></div>
+          ${!friends.length ? `<div class="cs-card" style="text-align:center;padding:28px;color:var(--cs-text-3);font-size:13px;">暂无好友，点击上方「添加好友」通过玉号互加。</div>` : `
+            <div class="cs-dir-cards">
+              ${friends.map((f) => `
+                <div class="cs-card" style="cursor:pointer;flex-direction:row;align-items:center;gap:11px;" data-ov-prof="${esc(f.account_id)}">
+                  ${avatarHtml({ name: f.name, kind: "human", size: 40 })}
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.name)}</div>
+                    <div class="mono" style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">${f.yu_number ? `#${esc(f.yu_number)}` : "联系人"}</div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          `}
+        </div>
+      </div>
+    </div>`;
+    bindDesktopContactsTabs(stageEl, actions);
+    stageEl.querySelector("#ctOverviewOrgBtn")?.addEventListener("click", () => openCreateOrJoinOrgModal(actions));
+    stageEl.querySelector("#ctOverviewSearch")?.addEventListener("input", (e) => {
+      state.contactSearch = e.target.value || "";
+      renderContactsStage(stageEl, actions);
+    });
+    stageEl.querySelectorAll("[data-ov-prof]").forEach((el) => {
+      el.onclick = () => actions.openProfile(el.dataset.ovProf);
+    });
+    return;
+  }
+
   if (mode === "new_friends") {
     const inc = state.friendsData.incoming_requests || [];
     const outg = state.friendsData.outgoing_requests || [];
-    stageEl.innerHTML = `${mobileBar("新的朋友")}<div class="cs-stage-scroll">
+    stageEl.innerHTML = `${mobileBar("新的朋友")}${desktopContactsTabsHtml("new_friends")}<div class="cs-stage-scroll">
       ${desktopBackStrip()}
       <div class="cs-profile-card" style="padding:22px;">
         <div class="cs-stage-hd" style="margin-bottom:14px;">
@@ -215,6 +371,7 @@ export function renderContactsStage(stageEl, actions) {
       </div>
     </div>`;
     stageEl.querySelector("#csMobStageBack")?.addEventListener("click", () => actions.goBack());
+    bindDesktopContactsTabs(stageEl, actions);
     stageEl.querySelector("#csDeskBack")?.addEventListener("click", () => actions.goBack());
     stageEl.querySelector("#nfAddBtn")?.addEventListener("click", () => openAddFriendModal(actions));
     stageEl.querySelectorAll("[data-fr-acc]").forEach((b) => {
@@ -242,7 +399,7 @@ export function renderContactsStage(stageEl, actions) {
 
   if (mode === "my_ais") {
     const mine = state.citizensData.personal_citizens || [];
-    stageEl.innerHTML = `${mobileBar("我的个人 AI")}<div class="cs-stage-scroll">
+    stageEl.innerHTML = `${mobileBar("我的个人 AI")}${desktopContactsTabsHtml("my_ais")}<div class="cs-stage-scroll">
       ${desktopBackStrip()}
       <div class="cs-profile-card" style="padding:22px;">
         <div class="cs-stage-hd" style="margin-bottom:14px;">
@@ -271,6 +428,7 @@ export function renderContactsStage(stageEl, actions) {
       </div>
     </div>`;
     stageEl.querySelector("#csMobStageBack")?.addEventListener("click", () => actions.goBack());
+    bindDesktopContactsTabs(stageEl, actions);
     stageEl.querySelector("#csDeskBack")?.addEventListener("click", () => actions.goBack());
     stageEl.querySelector("#myAiNewBtn")?.addEventListener("click", () => openNewCitizenModal(actions, "human"));
     stageEl.querySelectorAll("[data-open-p]").forEach((el) => { el.onclick = () => actions.openProfile(el.dataset.openP); });
@@ -295,7 +453,7 @@ export function renderContactsStage(stageEl, actions) {
 
   if (mode === "teams") {
     const teams = state.teamsData.teams || [];
-    stageEl.innerHTML = `${mobileBar("我的组织")}<div class="cs-stage-scroll">
+    stageEl.innerHTML = `${mobileBar("我的组织")}${desktopContactsTabsHtml("teams")}<div class="cs-stage-scroll">
       ${desktopBackStrip()}
       <div class="cs-profile-card" style="padding:22px;">
         <div class="cs-stage-hd" style="margin-bottom:14px;">
@@ -320,6 +478,7 @@ export function renderContactsStage(stageEl, actions) {
       </div>
     </div>`;
     stageEl.querySelector("#csMobStageBack")?.addEventListener("click", () => actions.goBack());
+    bindDesktopContactsTabs(stageEl, actions);
     stageEl.querySelector("#csDeskBack")?.addEventListener("click", () => actions.goBack());
     stageEl.querySelector("#orgAddBtn")?.addEventListener("click", () => openCreateOrJoinOrgModal(actions));
     stageEl.querySelectorAll("[data-open-org]").forEach((el) => { el.onclick = () => actions.openProfile(el.dataset.openOrg); });
@@ -339,6 +498,7 @@ export function renderContactsStage(stageEl, actions) {
       </div>
     </div>`;
     stageEl.querySelector("#csMobStageBack")?.addEventListener("click", () => actions.goBack());
+    bindDesktopContactsTabs(stageEl, actions);
     stageEl.querySelector("#csDeskBack")?.addEventListener("click", () => actions.goBack());
     return;
   }
