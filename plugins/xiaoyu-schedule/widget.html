@@ -1,0 +1,1085 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' file:; img-src 'self' file:; media-src 'self' blob: file:; base-uri 'none'; form-action 'none'"
+    />
+    <title>小玉日程</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="../pet-tokens.css" />
+    <style>
+      :root {
+        --dark: #153f39;
+        --ink: #183b35;
+        --mut: #607974;
+        --green: #247666;
+        --pale: #e9f4ef;
+        --line: #dce9e3;
+        --rust: #a54a2b;
+        --serif: 'Songti SC', 'STSong', 'SimSun', serif;
+        --lc-bg: #fff;
+        --lc-ink: var(--ink);
+        font-size: 13px;
+      }
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.5;
+      }
+      header {
+        display: none;
+      }
+      body.standalone {
+        max-width: 650px;
+        margin: auto;
+        padding: 18px;
+        background: #f4f7f2;
+      }
+      .standalone header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 2px 0 16px;
+        font-size: 19px;
+        font-family: var(--serif);
+        letter-spacing: 1px;
+      }
+      .standalone header img {
+        width: 34px;
+      }
+      .standalone header span {
+        margin-left: auto;
+        font: 11px var(--lc-font);
+        color: var(--mut);
+      }
+      .standalone #app {
+        background: white;
+        border-radius: 17px;
+        border: 1px solid var(--line);
+        padding: 16px;
+        box-shadow: 0 8px 30px #183e3210;
+      }
+      #app {
+        flex: 1;
+        min-height: 0;
+        padding: 4px 3px;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #c9ddd3 transparent;
+        overflow-wrap: anywhere;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+      #app > * {
+        flex-shrink: 0;
+      }
+      #app > .scroll {
+        flex-shrink: 1;
+        min-height: 50px;
+      }
+      h2 {
+        font-size: 17px;
+        line-height: 1.5;
+      }
+      h3 {
+        font-size: 14px;
+      }
+      p {
+        line-height: 1.7;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+        color: inherit;
+        border: 1px solid transparent;
+        background: none;
+        min-width: 0;
+      }
+      button,
+      input[type='range'] {
+        cursor: pointer;
+      }
+      button {
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        border-radius: 9px;
+        min-height: 31px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        transition:
+          background 0.15s,
+          color 0.15s;
+        line-height: 1.45;
+      }
+      button:hover {
+        background: var(--pale);
+        color: var(--green);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      button svg {
+        flex-shrink: 0;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--lc-primary);
+        outline-offset: -2px;
+      }
+      input,
+      select,
+      textarea {
+        background: #f8faf8;
+        border-radius: 9px;
+        padding: 8px 10px;
+        border-color: var(--line);
+        width: 100%;
+        font-size: 13px;
+      }
+      input[type='range'] {
+        padding: 0;
+        accent-color: var(--green);
+        background: none;
+        border: 0;
+      }
+      textarea {
+        resize: vertical;
+        min-height: 55px;
+      }
+      label {
+        display: block;
+        color: var(--mut);
+        font-size: 12px;
+      }
+      label input,
+      label select,
+      label textarea {
+        margin-top: 4px;
+        color: var(--ink);
+      }
+      form {
+        display: grid;
+        gap: 10px;
+      }
+      .row,
+      .between,
+      .foot,
+      .stack {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+      }
+      .between {
+        justify-content: space-between;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .stack {
+        align-items: stretch;
+        flex-direction: column;
+      }
+      .wrap {
+        flex-wrap: wrap;
+      }
+      .cut {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+        min-width: 0;
+      }
+      .icon {
+        width: 30px;
+        height: 30px;
+        min-height: 0;
+        padding: 0;
+        flex-shrink: 0;
+      }
+      .line {
+        border: 1px solid var(--line);
+        background: white;
+      }
+      .soft,
+      .active {
+        background: var(--pale);
+        color: var(--green);
+      }
+      .primary {
+        background: var(--green);
+        color: white;
+        font-weight: 600;
+      }
+      .primary:hover {
+        color: white;
+        background: var(--dark);
+      }
+      .tint {
+        color: var(--green);
+      }
+      .rust,
+      .danger {
+        color: var(--rust);
+      }
+      .small,
+      small {
+        font-size: 11.5px;
+        color: var(--mut);
+        line-height: 1.55;
+      }
+      .foot {
+        margin-top: auto;
+        padding-top: 4px;
+      }
+      .foot button {
+        white-space: nowrap;
+      }
+      .bar {
+        gap: 6px;
+        min-height: 30px;
+        font-size: 14px;
+      }
+      .bar > .icon:first-child {
+        margin-left: -5px;
+      }
+      .empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        flex: 1;
+        min-height: 65px;
+        color: var(--mut);
+        font-size: 12px;
+        gap: 4px;
+        padding: 6px 0;
+      }
+      .empty b {
+        font-weight: 500;
+        font-size: 14px;
+        color: var(--ink);
+      }
+      .tag {
+        color: var(--green);
+        background: var(--pale);
+        padding: 3px 7px;
+        border-radius: 6px;
+        white-space: nowrap;
+        font-size: 11px;
+        font-weight: 500;
+      }
+      .panel {
+        background: #f4f8f5;
+        border-radius: 12px;
+        padding: 12px;
+        line-height: 1.8;
+      }
+      .scroll {
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #c9ddd3 transparent;
+        flex: 1;
+      }
+      .scroll > * {
+        flex-shrink: 0;
+      }
+      .item {
+        padding: 9px 1px;
+        border-bottom: 1px solid #eaf0eb;
+        width: 100%;
+        text-align: left;
+        border-radius: 0;
+        justify-content: flex-start;
+        font-size: 13px;
+      }
+      .item:last-child {
+        border-bottom: 0;
+      }
+      .item b,
+      .item small {
+        display: block;
+      }
+      #toast {
+        position: fixed;
+        z-index: 10;
+        bottom: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        border-radius: 10px;
+        padding: 8px 13px;
+        color: white;
+        background: var(--dark);
+        font-size: 12px;
+        box-shadow: 0 2px 12px #163b3525;
+        width: max-content;
+        max-width: 92%;
+        overflow-wrap: anywhere;
+        pointer-events: none;
+      }
+      dialog {
+        margin: auto;
+        padding: 15px;
+        border: 1px solid var(--line);
+        border-radius: 15px;
+        color: var(--ink);
+        width: min(340px, 92%);
+      }
+      dialog p {
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+        max-height: 42vh;
+        overflow: auto;
+        font-size: 12px;
+        color: var(--mut);
+      }
+      dialog::backdrop {
+        background: #123d3640;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .volatile:after {
+        content: '浏览器限制了存储，当前更改可能无法保留';
+        font-size: 11px;
+        text-align: center;
+        color: var(--rust);
+      }
+      @media (max-height: 330px) {
+        body.standalone {
+          padding: 0;
+          background: white;
+        }
+        .standalone header {
+          display: none;
+        }
+        .standalone #app {
+          border: none;
+          border-radius: 0;
+          padding: 5px;
+        }
+        #app {
+          gap: 7px;
+          font-size: 12px;
+        }
+        button {
+          padding: 4px 8px;
+          min-height: 28px;
+        }
+        .icon {
+          width: 27px;
+          height: 27px;
+          min-height: 0;
+        }
+        .foot {
+          gap: 5px;
+        }
+        .panel {
+          padding: 9px;
+        }
+      }
+      @media (min-height: 440px) {
+        #app {
+          gap: 16px;
+        }
+        .foot {
+          gap: 9px;
+        }
+        button {
+          min-height: 36px;
+          font-size: 13px;
+        }
+        .icon {
+          width: 34px;
+          height: 34px;
+          min-height: 0;
+        }
+        .panel {
+          padding: 16px;
+        }
+        .scroll .item {
+          padding: 12px 4px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+
+      .tiny {
+        font-size: 11px;
+        min-height: 23px;
+        padding: 2px 8px;
+      }
+      .week {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 3px;
+      }
+      .date {
+        position: relative;
+        display: grid;
+        gap: 1px;
+        padding: 5px 0 7px;
+        background: #f5f8f5;
+      }
+      .date b {
+        font: 600 15px var(--lc-font);
+        font-variant-numeric: tabular-nums;
+      }
+      .date small {
+        font-size: 10.5px;
+      }
+      .date.now {
+        box-shadow: inset 0 0 0 1px var(--green);
+      }
+      .date.selected {
+        background: var(--green);
+        color: white;
+      }
+      .date.selected small {
+        color: #d5f0e6;
+      }
+      .date.dotted:after {
+        content: '';
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        position: absolute;
+        left: calc(50% - 1px);
+        bottom: 3px;
+        background: currentColor;
+      }
+      .quiet {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-height: 62px;
+      }
+      .quiet b {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .quiet small {
+        display: block;
+        margin-top: 4px;
+      }
+      progress {
+        height: 5px;
+        width: 30%;
+        accent-color: var(--green);
+      }
+      .tick {
+        border-radius: 50%;
+        border: 1.5px solid #9cbfb1;
+        color: transparent;
+        width: 18px;
+        height: 18px;
+        min-height: 0;
+      }
+      .tick svg {
+        width: 14px;
+      }
+      .done .tick {
+        color: white;
+        background: var(--green);
+        border-color: var(--green);
+      }
+      .done .task {
+        color: #637773;
+        text-decoration: line-through;
+      }
+      .task {
+        font-size: 13px;
+        padding: 3px;
+        min-height: 0;
+        justify-content: flex-start;
+        gap: 10px;
+      }
+      .task .mono {
+        font-size: 12px;
+        color: var(--green);
+      }
+      .item:has(.task) {
+        padding: 5px 2px;
+      }
+      @media (min-height: 440px) {
+        .date {
+          padding: 9px 1px 11px;
+        }
+        .date b {
+          font-size: 18px;
+        }
+        .quiet {
+          flex-direction: column;
+          text-align: center;
+        }
+        .quiet svg {
+          width: 135px;
+        }
+        .quiet b {
+          font-size: 17px;
+        }
+      }
+    </style>
+  </head>
+  <body data-id="xiaoyu-schedule">
+    <header><img src="icon.svg" alt="" /><b>小玉日程</b><span>他山灵窗 · 小玉</span></header>
+    <main id="app"></main>
+    <div role="status" id="toast" hidden></div>
+    <dialog id="confirm">
+      <form method="dialog">
+        <b></b>
+        <p></p>
+        <div class="row">
+          <button value="cancel" class="line grow">取消</button
+          ><button class="primary grow" value="ok">确定</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="manual">
+      <form method="dialog">
+        <b>请手动复制</b><textarea readonly rows="4"></textarea><button class="primary">完成</button>
+      </form>
+    </dialog>
+    <script>
+      'use strict'
+      const $ = (q) => document.querySelector(q)
+      const root = $('#app'),
+        key = 'jade.' + document.body.dataset.id + '.1'
+      const esc = (t) =>
+        String(t ?? '').replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        )
+      const pad = (n) => String(n).padStart(2, '0'),
+        dateKey = (d) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-'),
+        today = () => dateKey(new Date()),
+        shift = (date, n) => {
+          let d = new Date(date + 'T12:00:00')
+          d.setDate(d.getDate() + n)
+          return dateKey(d)
+        }
+      const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+      const paths = {
+        plus: 'M12 5v14M5 12h14',
+        left: 'M14 6l-6 6 6 6',
+        right: 'M10 6l6 6-6 6',
+        back: 'M20 12H4m7-7-7 7 7 7',
+        check: 'M4 12l5 5L20 6',
+        down: 'M12 3v13M7 11l5 5 5-5M4 17v4h16v-4',
+        copy: 'M9 9h11v12H9zM5 16H3V3h11v2',
+        upload: 'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
+        search: 'M17 10A7 7 0 1 1 3 10a7 7 0 1 1 14 0m-2 5 6 6',
+        dots: 'M5 12h.1M12 12h.1M19 12h.1',
+        time: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+        close: 'M6 6l12 12M18 6 6 18',
+        play: 'M7 4l13 8-13 8Z',
+        pause: 'M6 5h4v14H6zM14 5h4v14h-4z',
+        prev: 'M5 5v14M19 5 7 12l12 7z',
+        next: 'M19 5v14M5 5l12 7-12 7z',
+        heart: 'M12 20 4 12C-2 5 7 0 12 7c5-7 14-2 8 5Z',
+        repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3',
+        list: 'M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1',
+        bookmark: 'M6 3h12v18l-6-4-6 4z',
+        sound: 'M3 9h4l5-5v16l-5-5H3zM16 9q3 3 0 6m3-9q6 6 0 12',
+        calendar: 'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4',
+        pen: 'M5 15 16 4l4 4L9 19l-5 1zm9-9 4 4',
+        book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+        trash: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+      }
+      const ico = (name, w = 16, fill = false) =>
+        '<svg aria-hidden="true" width="' +
+        w +
+        '" height="' +
+        w +
+        '" viewBox="0 0 24 24" fill="' +
+        (fill ? 'currentColor' : 'none') +
+        '" stroke="currentColor" stroke-width="' +
+        (name === 'dots' ? 3.5 : 1.8) +
+        '" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+        paths[name] +
+        '"/></svg>'
+      const btn = (act, label, cl = '', title = '', extra = '') =>
+        '<button type="button" data-do="' +
+        act +
+        '" class="' +
+        cl +
+        '" ' +
+        (title ? 'aria-label="' + esc(title) + '" title="' + esc(title) + '"' : '') +
+        ' ' +
+        extra +
+        '>' +
+        label +
+        '</button>'
+      const iconBtn = (act, icon, title, cl = '', w = 16, fill = false) =>
+        btn(act, ico(icon, w, fill), 'icon ' + cl, title)
+      const bar = (title, back = 'home', other = '') =>
+        '<div class="row bar">' +
+        iconBtn(back, 'back', '返回') +
+        '<b class="grow cut">' +
+        esc(title) +
+        '</b>' +
+        other +
+        '</div>'
+      const msg = (s, sub = '') =>
+        '<div class="empty"><b>' + esc(s) + '</b><span>' + esc(sub) + '</span></div>'
+      const pickFile = (accept, multiple = false) =>
+        new Promise((resolve) => {
+          let el = document.createElement('input')
+          el.type = 'file'
+          el.accept = accept
+          el.multiple = multiple
+          el.onchange = () => resolve([...el.files])
+          el.oncancel = () => resolve([])
+          el.click()
+        })
+      function saveFile(name, data) {
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+        )
+        let a = document.createElement('a')
+        a.href = url
+        a.download = name + '.json'
+        document.body.append(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 30000)
+      }
+      function read(initial) {
+        try {
+          return JSON.parse(localStorage.getItem(key)) ?? initial
+        } catch {
+          document.body.classList.add('volatile')
+          return initial
+        }
+      }
+      function save(data) {
+        try {
+          localStorage.setItem(key, JSON.stringify(data))
+          return true
+        } catch {
+          document.body.classList.add('volatile')
+          toast('无法保存到本机，请及时导出')
+          return false
+        }
+      }
+      let tipTimer
+      function toast(s) {
+        let tip = $('#toast')
+        tip.textContent = s
+        tip.hidden = false
+        clearTimeout(tipTimer)
+        tipTimer = setTimeout(() => (tip.hidden = true), 2900)
+      }
+      let bridge = window.LingChuangBridge
+      window.onLingChuangBridgeReady = (b) => {
+        bridge = window.LingChuangBridge || b
+      }
+      function bubble(title, sub = '') {
+        try {
+          ;(bridge || window.LingChuangBridge)?.setBubble?.(title, sub)
+        } catch {}
+      }
+      async function copy(s) {
+        try {
+          let b = bridge || window.LingChuangBridge
+          if (b?.copyText) {
+            await b.copyText(s)
+          } else await navigator.clipboard.writeText(s)
+          toast('已复制')
+        } catch {
+          let n = document.createElement('textarea')
+          n.value = s
+          document.body.append(n)
+          n.select()
+          let ok = false
+          try {
+            ok = document.execCommand('copy')
+          } catch {}
+          n.remove()
+          if (ok) toast('已复制')
+          else {
+            let el = $('#manual')
+            el.querySelector('textarea').value = s
+            el.showModal()
+            el.querySelector('textarea').select()
+          }
+        }
+      }
+      function confirmIt(title, body, ok = '确定') {
+        return new Promise((resolve) => {
+          const d = $('#confirm')
+          d.querySelector('b').textContent = title
+          d.querySelector('p').textContent = body
+          d.querySelector('[value="ok"]').textContent = ok
+          d.returnValue = ''
+          d.onclose = () => resolve(d.returnValue === 'ok')
+          d.showModal()
+        })
+      }
+      if (window === window.top) document.body.classList.add('standalone')
+      function show(html) {
+        root.innerHTML = html
+        root.scrollTop = 0
+      }
+      function handle(fn) {
+        root.addEventListener('click', async (e) => {
+          const el = e.target.closest('button[data-do]')
+          if (!el || el.disabled) return
+          const [act, id] = el.dataset.do.split(':')
+          try {
+            await fn(act, id, el)
+          } catch (err) {
+            toast(err?.message || '操作未完成')
+          }
+        })
+      }
+      async function readFile(accept = '.json,.csv,.tsv,.txt') {
+        let [f] = await pickFile(accept)
+        if (!f) return ''
+        if (f.size > 3 * 1024 * 1024) throw Error('文件请控制在 3 MB 以内')
+        return (await f.text()).replace(/^\uFEFF/, '').trim()
+      }
+
+      let day = today(),
+        tasks = read([]),
+        external = [],
+        fetched = ''
+      const timeStr = (t) => pad(Math.floor(t / 60)) + ':' + pad(t % 60),
+        mins = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5))
+      const ofDay = () =>
+        tasks
+          .filter((t) => t.date === day)
+          .concat(day === fetched ? external : [])
+          .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'))
+      function free() {
+        let now = new Date(),
+          at =
+            day === today()
+              ? Math.max(480, Math.ceil((now.getHours() * 60 + now.getMinutes()) / 15) * 15)
+              : 480
+        for (const t of ofDay()) {
+          if (!t.time) continue
+          const tm = mins(t.time)
+          if (tm - at >= 30) break
+          at = Math.max(at, tm + t.length)
+        }
+        return at + 30 > 1320 ? null : timeStr(at)
+      }
+      function home() {
+        const d = new Date(day + 'T12:00:00'),
+          mon = shift(day, -((d.getDay() + 6) % 7)),
+          list = ofDay(),
+          done = list.filter((t) => t.done).length
+        const days = [...'一二三四五六日']
+          .map((w, i) => {
+            let dt = shift(mon, i)
+            return btn(
+              'day:' + dt,
+              '<small>' + w + '</small><b>' + Number(dt.slice(-2)) + '</b>',
+              'date' +
+                (dt === day ? ' selected' : dt === today() ? ' now' : '') +
+                (tasks.some((t) => t.date === dt && !t.done) ? ' dotted' : ''),
+              dt,
+            )
+          })
+          .join('')
+        show(
+          '<div class="between"><div class="row"><b>' +
+            d.getFullYear() +
+            ' 年 ' +
+            (d.getMonth() + 1) +
+            ' 月</b>' +
+            btn('today', '今天', 'tiny ' + (day === today() ? 'soft' : 'line')) +
+            '</div><div class="row">' +
+            iconBtn('prev', 'left', '上一周') +
+            iconBtn('next', 'right', '下一周') +
+            '</div></div><div class="week">' +
+            days +
+            '</div>' +
+            (list.length
+              ? '<div class="between small"><span>完成 ' +
+                done +
+                ' / ' +
+                list.length +
+                (day === fetched ? ' · 含 DaySpark 只读项' : '') +
+                '</span><progress max="' +
+                list.length +
+                '" value="' +
+                done +
+                '"></progress></div><div class="scroll">' +
+                list
+                  .map(
+                    (t) =>
+                      '<div class="row item ' +
+                      (t.done ? 'done' : '') +
+                      '">' +
+                      (t.ext
+                        ? '<span class="tag">读</span>'
+                        : iconBtn('done:' + t.id, 'check', t.done ? '标为未完成' : '完成', 'tick')) +
+                      btn(
+                        'edit:' + t.id,
+                        '<span class="mono">' +
+                          (t.time || '待定') +
+                          '</span><span class="cut">' +
+                          esc(t.title) +
+                          '</span>',
+                        'grow task',
+                        t.title,
+                      ) +
+                      ico('right', 12) +
+                      '</div>',
+                  )
+                  .join('') +
+                '</div>'
+              : '<div class="quiet grow"><svg viewBox="0 0 100 69" width="86" aria-hidden="true"><path d="M4 56Q17 34 37 42T69 36T98 56" fill="#d3e8df"/><circle cx="68" cy="18" r="11" fill="#efb285"/><path d="M13 56Q32 25 54 50Q77 35 88 56" fill="#80b7a2"/><path d="M22 34 56 16 48 38 39 33 34 42 33 32Z" fill="white" stroke="#357265"/><path d="m33 32 23-16-17 17-4 8" fill="#bad8cc" stroke="#357265"/><path d="M38 59h38m-50 4h30" fill="none" stroke="#78ad9b"/></svg><div><b>' +
+                (day === today() ? '今天' : d.getMonth() + 1 + ' 月 ' + d.getDate() + ' 日') +
+                '还没有安排</b><small>' +
+                (day === fetched ? '已查看 DaySpark，当天无项目' : '留一段时间，做想做的事。') +
+                '</small></div></div>') +
+            '<div class="foot">' +
+            btn('add', ico('plus') + '新建日程', 'primary grow') +
+            btn('gap', '找空档', 'soft') +
+            iconBtn('more', 'dots', '更多与导入', 'line') +
+            '</div>',
+        )
+      }
+      function edit(t = {}, time) {
+        if (t.ext)
+          return show(
+            bar('DaySpark · 只读') +
+              '<h2>' +
+              esc(t.title) +
+              '</h2><p>' +
+              day +
+              '　' +
+              esc(t.time || '时间待定') +
+              (t.time ? ' · ' + t.length + ' 分钟' : '') +
+              '</p><p class="small">原日程请在 DaySpark 中管理。仅在本次查看期间显示。</p>',
+          )
+        show(
+          bar(
+            t.id ? '编辑日程' : '新建日程',
+            'home',
+            t.id ? iconBtn('delete:' + t.id, 'trash', '删除日程', 'danger') : '',
+          ) +
+            '<form id="edit"><input aria-label="日程名称" name="title" placeholder="接下来要做什么？" maxlength="100" required value="' +
+            esc(t.title || '') +
+            '"><input type="date" aria-label="日期" name="date" required min="1900-01-01" max="9999-12-31" value="' +
+            day +
+            '"><div class="row"><label class="grow">开始时间（可空）<input name="time" type="time" value="' +
+            (t.time ?? time ?? free() ?? '') +
+            '"></label><label class="grow">时长（分钟）<input name="length" type="number" required min="1" max="1440" value="' +
+            (t.length || 30) +
+            '"></label></div><div class="row"><button type="submit" class="primary grow">保存到小玉</button>' +
+            iconBtn('handoff', 'copy', '复制给 DaySpark', 'line') +
+            '</div></form><p class="small">日程仅在本机保存。复制后可交给 DaySpark 确认。</p>',
+        )
+        const form = $('#edit')
+        form.elements.title.focus()
+        form.onsubmit = async (e) => {
+          e.preventDefault()
+          let a = Object.fromEntries(new FormData(form))
+          a.title = a.title.trim()
+          a.length = Number(a.length)
+          if (!a.title) return toast('请填写日程名称')
+          if (a.time && mins(a.time) + a.length > 1440) return toast('跨午夜请分两天记录')
+          const conflict = (x) =>
+            x.id !== t.id &&
+            x.date === a.date &&
+            x.time &&
+            a.time &&
+            mins(x.time) < mins(a.time) + a.length &&
+            mins(a.time) < mins(x.time) + x.length
+          if (
+            tasks.concat(external).some(conflict) &&
+            !(await confirmIt('这段时间已有安排', '还要保存这个日程吗？', '仍然保存'))
+          )
+            return
+          if (t.id) Object.assign(t, a)
+          else tasks.push({ ...a, done: false, id: uid() })
+          day = a.date
+          save(tasks)
+          home()
+          bubble('日程已保存', day + ' · ' + (a.time || '时间待定'))
+        }
+      }
+      function more() {
+        show(
+          bar('日程管理') +
+            '<input type="date" id="date" aria-label="跳到指定日期" value="' +
+            day +
+            '">' +
+            btn('handoff', '复制当天安排', 'soft') +
+            btn('snapshot', '载入 DaySpark 快照', 'line') +
+            (fetched ? btn('clear', '移除只读日程') : '') +
+            '<div class="row">' +
+            btn('import', '导入 JSON', 'line grow') +
+            btn('export', '导出本地日程', 'line grow') +
+            '</div><p class="small">仅合并新条目，不覆盖已有日程。快照请选择当日的 DaySpark agenda JSON，仅本次显示，不写入导出文件。</p>',
+        )
+        $('#date').onchange = (e) => {
+          if (e.target.value) {
+            day = e.target.value
+            home()
+          }
+        }
+      }
+      function parseDay(t) {
+        const start = t.start || '',
+          end = t.end || '',
+          date = start.slice(0, 10),
+          a = date < day && date ? '00:00' : start.slice(11, 16)
+        let tt = /^\d\d:\d\d$/.test(a) ? a : '',
+          length = tt && end ? (end.slice(0, 10) > day ? 1440 : mins(end.slice(11, 16))) - mins(tt) : 30
+        return {
+          id: uid(),
+          ext: true,
+          date: day,
+          time: tt,
+          length: length > 0 ? length : 30,
+          title: t.title || '未命名',
+          done: t.status === 'COMPLETED',
+        }
+      }
+      handle(async (a, id, el) => {
+        const t = ofDay().find((t) => t.id === id)
+        if (['prev', 'next', 'day', 'today'].includes(a))
+          day = a === 'day' ? id : a === 'today' ? today() : shift(day, a === 'prev' ? -7 : 7)
+        else if (a === 'edit') return edit(t)
+        else if (a === 'add') return edit()
+        else if (a === 'done') {
+          t.done = !t.done
+          save(tasks)
+          bubble('小玉日程', ofDay().filter((t) => t.done).length + ' 项完成')
+        } else if (a === 'gap') {
+          let f = free()
+          if (!f) return toast('08:00–22:00 内没有连续 30 分钟空档')
+          return edit({}, f)
+        } else if (a === 'more') return more()
+        else if (a === 'delete') {
+          if (!(await confirmIt('删除这条日程？', t.title, '删除'))) return
+          tasks = tasks.filter((x) => x !== t)
+          save(tasks)
+        } else if (a === 'clear') {
+          external = []
+          fetched = ''
+        } else if (a === 'snapshot') {
+          const str = await readFile('.json')
+          if (!str) return
+          const rows = JSON.parse(str)?.items
+          if (!Array.isArray(rows)) return toast('请选择 DaySpark agenda JSON')
+          const validTime = (s) =>
+            typeof s === 'string' && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d/.test(s)
+          external = rows
+            .filter(
+              (t) =>
+                t &&
+                typeof t.title === 'string' &&
+                t.title.trim() &&
+                (validTime(t.start)
+                  ? t.start.slice(0, 10) === day ||
+                    (t.start.slice(0, 10) < day && validTime(t.end) && t.end > day + 'T00:00')
+                  : t.plan_day === day || String(t.due || '').slice(0, 10) === day),
+            )
+            .map((t) =>
+              parseDay({
+                title: t.title.slice(0, 200),
+                start: validTime(t.start) ? t.start : '',
+                end: validTime(t.end) ? t.end : '',
+                status: t.status,
+              }),
+            )
+          fetched = day
+          toast('已载入 ' + external.length + ' 项只读日程')
+        } else if (a === 'handoff') {
+          const form = $('#edit')
+          if (form) {
+            if (!form.reportValidity()) return
+            const f = form.elements
+            return copy(
+              '请在 DaySpark 预览这项日程，等我确认后再写入。\n' +
+                f.date.value +
+                ' ' +
+                f.time.value +
+                ' ' +
+                f.title.value +
+                ' ' +
+                f.length.value +
+                '分钟',
+            )
+          }
+          return copy(
+            day +
+              ' 小玉日程\n' +
+              ofDay()
+                .map((x) => (x.time || '待定') + ' ' + x.title + ' ' + x.length + '分钟')
+                .join('\n'),
+          )
+        } else if (a === 'export') return saveFile('小玉日程-' + today(), tasks)
+        else if (a === 'import') {
+          const s = await readFile('.json')
+          if (!s) return
+          let rows = JSON.parse(s)
+          if (!Array.isArray(rows)) throw Error('请选择小玉日程导出的 JSON')
+          let n = 0
+          for (const x of rows) {
+            if (
+              !x ||
+              typeof x.date !== 'string' ||
+              typeof x.time !== 'string' ||
+              typeof x.title !== 'string' ||
+              !x.title.trim() ||
+              !/^\d{4}-\d\d-\d\d$/.test(x.date) ||
+              shift(x.date, 0) !== x.date ||
+              !/^([01]\d|2[0-3]):[0-5]\d$|^$/.test(x.time) ||
+              !Number.isInteger(x.length) ||
+              x.length < 1 ||
+              x.length > 1440 ||
+              (x.time && mins(x.time) + x.length > 1440)
+            )
+              continue
+            if (!tasks.some((y) => y.date === x.date && y.time === x.time && y.title === x.title)) {
+              tasks.push({
+                id: uid(),
+                title: x.title.slice(0, 100),
+                date: x.date,
+                time: x.time,
+                length: x.length,
+                done: !!x.done,
+              })
+              n++
+            }
+          }
+          save(tasks)
+          toast('新增 ' + n + ' 条日程')
+        }
+        home()
+      })
+      home()
+    </script>
+  </body>
+</html>

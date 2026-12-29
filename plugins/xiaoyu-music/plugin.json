@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "xiaoyu-music",
+  "name": "小玉音乐盒",
+  "category": "音乐与氛围",
+  "version": "0.1.0",
+  "author": "sezejmatthias-afk",
+  "icon_svg": "plugins/xiaoyu-music/icon.svg",
+  "tagline": "一张小唱片，陪你读完这一页",
+  "description": "播放随附的原创小曲和你选择的本地音频。支持队列、循环、喜欢、定时暂停和复制音乐创作需求。",
+  "widget": "plugins/xiaoyu-music/widget.html",
+  "readme": "plugins/xiaoyu-music/README.md",
+  "permissions": [
+    "audio_playback",
+    "pet_bubble",
+    "clipboard"
+  ],
+  "screenshots": [
+    "plugins/xiaoyu-music/assets/preview.png"
+  ],
+  "default_enabled": false,
+  "slots": [
+    "web_card",
+    "pet_bubble"
+  ],
+  "design_doc": "plugins/xiaoyu-music/DESIGN.md",
+  "homepage": "https://github.com/TashanGKD/tashan-ai-pulse/tree/main/plugins/xiaoyu-music"
+}

@@ -1,0 +1,1050 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' file:; img-src 'self' file:; media-src 'self' blob: file:; base-uri 'none'; form-action 'none'"
+    />
+    <title>小玉自习室</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="../pet-tokens.css" />
+    <style>
+      :root {
+        --dark: #153f39;
+        --ink: #183b35;
+        --mut: #607974;
+        --green: #247666;
+        --pale: #e9f4ef;
+        --line: #dce9e3;
+        --rust: #a54a2b;
+        --serif: 'Songti SC', 'STSong', 'SimSun', serif;
+        --lc-bg: #fff;
+        --lc-ink: var(--ink);
+        font-size: 13px;
+      }
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.5;
+      }
+      header {
+        display: none;
+      }
+      body.standalone {
+        max-width: 650px;
+        margin: auto;
+        padding: 18px;
+        background: #f4f7f2;
+      }
+      .standalone header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 2px 0 16px;
+        font-size: 19px;
+        font-family: var(--serif);
+        letter-spacing: 1px;
+      }
+      .standalone header img {
+        width: 34px;
+      }
+      .standalone header span {
+        margin-left: auto;
+        font: 11px var(--lc-font);
+        color: var(--mut);
+      }
+      .standalone #app {
+        background: white;
+        border-radius: 17px;
+        border: 1px solid var(--line);
+        padding: 16px;
+        box-shadow: 0 8px 30px #183e3210;
+      }
+      #app {
+        flex: 1;
+        min-height: 0;
+        padding: 4px 3px;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #c9ddd3 transparent;
+        overflow-wrap: anywhere;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+      #app > * {
+        flex-shrink: 0;
+      }
+      #app > .scroll {
+        flex-shrink: 1;
+        min-height: 50px;
+      }
+      h2 {
+        font-size: 17px;
+        line-height: 1.5;
+      }
+      h3 {
+        font-size: 14px;
+      }
+      p {
+        line-height: 1.7;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+        color: inherit;
+        border: 1px solid transparent;
+        background: none;
+        min-width: 0;
+      }
+      button,
+      input[type='range'] {
+        cursor: pointer;
+      }
+      button {
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        border-radius: 9px;
+        min-height: 31px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        transition:
+          background 0.15s,
+          color 0.15s;
+        line-height: 1.45;
+      }
+      button:hover {
+        background: var(--pale);
+        color: var(--green);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      button svg {
+        flex-shrink: 0;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--lc-primary);
+        outline-offset: -2px;
+      }
+      input,
+      select,
+      textarea {
+        background: #f8faf8;
+        border-radius: 9px;
+        padding: 8px 10px;
+        border-color: var(--line);
+        width: 100%;
+        font-size: 13px;
+      }
+      input[type='range'] {
+        padding: 0;
+        accent-color: var(--green);
+        background: none;
+        border: 0;
+      }
+      textarea {
+        resize: vertical;
+        min-height: 55px;
+      }
+      label {
+        display: block;
+        color: var(--mut);
+        font-size: 12px;
+      }
+      label input,
+      label select,
+      label textarea {
+        margin-top: 4px;
+        color: var(--ink);
+      }
+      form {
+        display: grid;
+        gap: 10px;
+      }
+      .row,
+      .between,
+      .foot,
+      .stack {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+      }
+      .between {
+        justify-content: space-between;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .stack {
+        align-items: stretch;
+        flex-direction: column;
+      }
+      .wrap {
+        flex-wrap: wrap;
+      }
+      .cut {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+        min-width: 0;
+      }
+      .icon {
+        width: 30px;
+        height: 30px;
+        min-height: 0;
+        padding: 0;
+        flex-shrink: 0;
+      }
+      .line {
+        border: 1px solid var(--line);
+        background: white;
+      }
+      .soft,
+      .active {
+        background: var(--pale);
+        color: var(--green);
+      }
+      .primary {
+        background: var(--green);
+        color: white;
+        font-weight: 600;
+      }
+      .primary:hover {
+        color: white;
+        background: var(--dark);
+      }
+      .tint {
+        color: var(--green);
+      }
+      .rust,
+      .danger {
+        color: var(--rust);
+      }
+      .small,
+      small {
+        font-size: 11.5px;
+        color: var(--mut);
+        line-height: 1.55;
+      }
+      .foot {
+        margin-top: auto;
+        padding-top: 4px;
+      }
+      .foot button {
+        white-space: nowrap;
+      }
+      .bar {
+        gap: 6px;
+        min-height: 30px;
+        font-size: 14px;
+      }
+      .bar > .icon:first-child {
+        margin-left: -5px;
+      }
+      .empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        flex: 1;
+        min-height: 65px;
+        color: var(--mut);
+        font-size: 12px;
+        gap: 4px;
+        padding: 6px 0;
+      }
+      .empty b {
+        font-weight: 500;
+        font-size: 14px;
+        color: var(--ink);
+      }
+      .tag {
+        color: var(--green);
+        background: var(--pale);
+        padding: 3px 7px;
+        border-radius: 6px;
+        white-space: nowrap;
+        font-size: 11px;
+        font-weight: 500;
+      }
+      .panel {
+        background: #f4f8f5;
+        border-radius: 12px;
+        padding: 12px;
+        line-height: 1.8;
+      }
+      .scroll {
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #c9ddd3 transparent;
+        flex: 1;
+      }
+      .scroll > * {
+        flex-shrink: 0;
+      }
+      .item {
+        padding: 9px 1px;
+        border-bottom: 1px solid #eaf0eb;
+        width: 100%;
+        text-align: left;
+        border-radius: 0;
+        justify-content: flex-start;
+        font-size: 13px;
+      }
+      .item:last-child {
+        border-bottom: 0;
+      }
+      .item b,
+      .item small {
+        display: block;
+      }
+      #toast {
+        position: fixed;
+        z-index: 10;
+        bottom: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        border-radius: 10px;
+        padding: 8px 13px;
+        color: white;
+        background: var(--dark);
+        font-size: 12px;
+        box-shadow: 0 2px 12px #163b3525;
+        width: max-content;
+        max-width: 92%;
+        overflow-wrap: anywhere;
+        pointer-events: none;
+      }
+      dialog {
+        margin: auto;
+        padding: 15px;
+        border: 1px solid var(--line);
+        border-radius: 15px;
+        color: var(--ink);
+        width: min(340px, 92%);
+      }
+      dialog p {
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+        max-height: 42vh;
+        overflow: auto;
+        font-size: 12px;
+        color: var(--mut);
+      }
+      dialog::backdrop {
+        background: #123d3640;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .volatile:after {
+        content: '浏览器限制了存储，当前更改可能无法保留';
+        font-size: 11px;
+        text-align: center;
+        color: var(--rust);
+      }
+      @media (max-height: 330px) {
+        body.standalone {
+          padding: 0;
+          background: white;
+        }
+        .standalone header {
+          display: none;
+        }
+        .standalone #app {
+          border: none;
+          border-radius: 0;
+          padding: 5px;
+        }
+        #app {
+          gap: 7px;
+          font-size: 12px;
+        }
+        button {
+          padding: 4px 8px;
+          min-height: 28px;
+        }
+        .icon {
+          width: 27px;
+          height: 27px;
+          min-height: 0;
+        }
+        .foot {
+          gap: 5px;
+        }
+        .panel {
+          padding: 9px;
+        }
+      }
+      @media (min-height: 440px) {
+        #app {
+          gap: 16px;
+        }
+        .foot {
+          gap: 9px;
+        }
+        button {
+          min-height: 36px;
+          font-size: 13px;
+        }
+        .icon {
+          width: 34px;
+          height: 34px;
+          min-height: 0;
+        }
+        .panel {
+          padding: 16px;
+        }
+        .scroll .item {
+          padding: 12px 4px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+
+      .timer {
+        color: var(--green);
+        font-weight: 600;
+        font-size: 12px;
+        padding: 4px 7px;
+        min-height: 27px;
+      }
+      .clock {
+        font-size: 40px;
+        letter-spacing: 2px;
+        font-weight: 500;
+        color: var(--green);
+      }
+      .flash {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        border: 1px solid #eee4cf;
+        border-radius: 13px;
+        background: repeating-linear-gradient(transparent 0 26px, #d3c39533 26px 27px), #fffaee;
+        padding: 8px 12px;
+        color: #5e432b;
+        min-height: 117px;
+        box-shadow:
+          0 3px 0 -1px #fffaf0,
+          0 4px 0 -1px #e8decb;
+        margin-bottom: 3px;
+      }
+      .flash:after {
+        content: '玉';
+        font: 14px var(--serif);
+        border: 1px solid #c37653;
+        color: #ba623f;
+        position: absolute;
+        right: 12px;
+        bottom: 10px;
+        padding: 2px;
+        border-radius: 4px;
+        transform: rotate(5deg);
+        pointer-events: none;
+      }
+      .cardName {
+        font-size: 11px;
+        color: #94653e;
+        letter-spacing: 1px;
+      }
+      .flashText {
+        font: bold clamp(16px, 4.4vw, 21px) / 1.65 var(--serif);
+        letter-spacing: 0.6px;
+        padding: 9px 10px 26px;
+        white-space: pre-wrap;
+        display: block;
+        text-align: center;
+        min-height: 75px;
+        overflow-wrap: anywhere;
+      }
+      .flashText:hover {
+        background: transparent;
+        color: #935933;
+      }
+      .flash.flipped {
+        background: #f2f7ef;
+        border-color: var(--line);
+        color: var(--ink);
+      }
+      .flipped .flashText {
+        font: 14px/1.8 var(--lc-font);
+        text-align: left;
+        letter-spacing: 0;
+      }
+      @media (max-height: 330px) {
+        .flashText {
+          padding: 4px 6px 19px;
+        }
+        .flash {
+          padding: 6px 10px;
+        }
+      }
+    </style>
+  </head>
+  <body data-id="xiaoyu-study">
+    <header><img src="icon.svg" alt="" /><b>小玉自习室</b><span>他山灵窗 · 小玉</span></header>
+    <main id="app"></main>
+    <div role="status" id="toast" hidden></div>
+    <dialog id="confirm">
+      <form method="dialog">
+        <b></b>
+        <p></p>
+        <div class="row">
+          <button value="cancel" class="line grow">取消</button
+          ><button class="primary grow" value="ok">确定</button>
+        </div>
+      </form>
+    </dialog>
+    <script>
+      'use strict'
+      const $ = (q) => document.querySelector(q)
+      const root = $('#app'),
+        key = 'jade.' + document.body.dataset.id + '.1'
+      const esc = (t) =>
+        String(t ?? '').replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        )
+      const pad = (n) => String(n).padStart(2, '0'),
+        dateKey = (d) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-'),
+        today = () => dateKey(new Date()),
+        shift = (date, n) => {
+          let d = new Date(date + 'T12:00:00')
+          d.setDate(d.getDate() + n)
+          return dateKey(d)
+        }
+      const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+      const paths = {
+        plus: 'M12 5v14M5 12h14',
+        left: 'M14 6l-6 6 6 6',
+        right: 'M10 6l6 6-6 6',
+        back: 'M20 12H4m7-7-7 7 7 7',
+        check: 'M4 12l5 5L20 6',
+        down: 'M12 3v13M7 11l5 5 5-5M4 17v4h16v-4',
+        copy: 'M9 9h11v12H9zM5 16H3V3h11v2',
+        upload: 'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
+        search: 'M17 10A7 7 0 1 1 3 10a7 7 0 1 1 14 0m-2 5 6 6',
+        dots: 'M5 12h.1M12 12h.1M19 12h.1',
+        time: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+        close: 'M6 6l12 12M18 6 6 18',
+        play: 'M7 4l13 8-13 8Z',
+        pause: 'M6 5h4v14H6zM14 5h4v14h-4z',
+        prev: 'M5 5v14M19 5 7 12l12 7z',
+        next: 'M19 5v14M5 5l12 7-12 7z',
+        heart: 'M12 20 4 12C-2 5 7 0 12 7c5-7 14-2 8 5Z',
+        repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3',
+        list: 'M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1',
+        bookmark: 'M6 3h12v18l-6-4-6 4z',
+        sound: 'M3 9h4l5-5v16l-5-5H3zM16 9q3 3 0 6m3-9q6 6 0 12',
+        calendar: 'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4',
+        pen: 'M5 15 16 4l4 4L9 19l-5 1zm9-9 4 4',
+        book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+        trash: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+      }
+      const ico = (name, w = 16, fill = false) =>
+        '<svg aria-hidden="true" width="' +
+        w +
+        '" height="' +
+        w +
+        '" viewBox="0 0 24 24" fill="' +
+        (fill ? 'currentColor' : 'none') +
+        '" stroke="currentColor" stroke-width="' +
+        (name === 'dots' ? 3.5 : 1.8) +
+        '" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+        paths[name] +
+        '"/></svg>'
+      const btn = (act, label, cl = '', title = '', extra = '') =>
+        '<button type="button" data-do="' +
+        act +
+        '" class="' +
+        cl +
+        '" ' +
+        (title ? 'aria-label="' + esc(title) + '" title="' + esc(title) + '"' : '') +
+        ' ' +
+        extra +
+        '>' +
+        label +
+        '</button>'
+      const iconBtn = (act, icon, title, cl = '', w = 16, fill = false) =>
+        btn(act, ico(icon, w, fill), 'icon ' + cl, title)
+      const bar = (title, back = 'home', other = '') =>
+        '<div class="row bar">' +
+        iconBtn(back, 'back', '返回') +
+        '<b class="grow cut">' +
+        esc(title) +
+        '</b>' +
+        other +
+        '</div>'
+      const msg = (s, sub = '') =>
+        '<div class="empty"><b>' + esc(s) + '</b><span>' + esc(sub) + '</span></div>'
+      const pickFile = (accept, multiple = false) =>
+        new Promise((resolve) => {
+          let el = document.createElement('input')
+          el.type = 'file'
+          el.accept = accept
+          el.multiple = multiple
+          el.onchange = () => resolve([...el.files])
+          el.oncancel = () => resolve([])
+          el.click()
+        })
+      function saveFile(name, data) {
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+        )
+        let a = document.createElement('a')
+        a.href = url
+        a.download = name + '.json'
+        document.body.append(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 30000)
+      }
+      function read(initial) {
+        try {
+          return JSON.parse(localStorage.getItem(key)) ?? initial
+        } catch {
+          document.body.classList.add('volatile')
+          return initial
+        }
+      }
+      function save(data) {
+        try {
+          localStorage.setItem(key, JSON.stringify(data))
+          return true
+        } catch {
+          document.body.classList.add('volatile')
+          toast('无法保存到本机，请及时导出')
+          return false
+        }
+      }
+      let tipTimer
+      function toast(s) {
+        let tip = $('#toast')
+        tip.textContent = s
+        tip.hidden = false
+        clearTimeout(tipTimer)
+        tipTimer = setTimeout(() => (tip.hidden = true), 2900)
+      }
+      let bridge = window.LingChuangBridge
+      window.onLingChuangBridgeReady = (b) => {
+        bridge = window.LingChuangBridge || b
+      }
+      function bubble(title, sub = '') {
+        try {
+          ;(bridge || window.LingChuangBridge)?.setBubble?.(title, sub)
+        } catch {}
+      }
+      function confirmIt(title, body, ok = '确定') {
+        return new Promise((resolve) => {
+          const d = $('#confirm')
+          d.querySelector('b').textContent = title
+          d.querySelector('p').textContent = body
+          d.querySelector('[value="ok"]').textContent = ok
+          d.returnValue = ''
+          d.onclose = () => resolve(d.returnValue === 'ok')
+          d.showModal()
+        })
+      }
+      if (window === window.top) document.body.classList.add('standalone')
+      function show(html) {
+        root.innerHTML = html
+        root.scrollTop = 0
+      }
+      function handle(fn) {
+        root.addEventListener('click', async (e) => {
+          const el = e.target.closest('button[data-do]')
+          if (!el || el.disabled) return
+          const [act, id] = el.dataset.do.split(':')
+          try {
+            await fn(act, id, el)
+          } catch (err) {
+            toast(err?.message || '操作未完成')
+          }
+        })
+      }
+      function tableRows(text) {
+        text = text.replace(/^\uFEFF/, '').trim()
+        if (/^[\[{]/.test(text)) {
+          let a = JSON.parse(text)
+          a = a.items || a.cards || a
+          if (!Array.isArray(a)) throw Error('请使用 JSON 数组')
+          return a
+        }
+        const sep = text.includes('\t') ? '\t' : ',',
+          lines = []
+        let quoted = false,
+          row = [],
+          v = ''
+        for (let i = 0; i <= text.length; i++) {
+          let c = text[i]
+          if (c === '"') {
+            if (quoted && text[i + 1] === '"') {
+              v += '"'
+              i++
+            } else quoted = !quoted
+          } else if (!quoted && (c === sep || c === '\n' || c === undefined)) {
+            row.push(v.trim())
+            v = ''
+            if (c !== sep) {
+              if (row.some(Boolean)) lines.push(row)
+              row = []
+            }
+          } else v += c
+        }
+        if (quoted) throw Error('表格引号未闭合')
+        return lines
+      }
+      function asRecords(rows, keys) {
+        if (!Array.isArray(rows[0])) return rows
+        let headers = rows[0].some((h) => keys.includes(h)) ? rows.shift() : keys
+        return rows.map((r) => Object.fromEntries(headers.map((k, i) => [k, r[i] || ''])))
+      }
+      async function readFile(accept = '.json,.csv,.tsv,.txt') {
+        let [f] = await pickFile(accept)
+        if (!f) return ''
+        if (f.size > 3 * 1024 * 1024) throw Error('文件请控制在 3 MB 以内')
+        return (await f.text()).replace(/^\uFEFF/, '').trim()
+      }
+
+      const starter = [
+        [
+          '读一篇论文，先回答哪三个问题？',
+          '作者想解决什么问题？用了什么证据？这些证据最多能支持什么结论？',
+        ],
+        ['如何快速定位一条摘录？', '留下论文题名、版本、PDF 页码和一小段可检索的原文。'],
+        ['相关性足以说明因果关系吗？', '不足以。还要考虑混杂因素、反向因果和研究设计。'],
+        ['何时应该缩小一条结论的适用范围？', '样本、材料或实验条件有限时，把结论限定在已验证的范围内。'],
+        [
+          '把数字写进证据卡时，需要保留什么？',
+          '数值与单位、观察对象、对照条件、误差的定义，以及表格或图号。',
+        ],
+      ].map(([q, a], i) => ({
+        id: 'intro' + i,
+        q,
+        a,
+        tag: '科研入门',
+        due: '',
+        stage: 0,
+        miss: 0,
+        star: false,
+      }))
+      const deck = read({ cards: starter, day: '', count: 0, minutes: 25 })
+      let view = 'home',
+        filter = 'due',
+        flipped = false,
+        current,
+        until = 0,
+        remaining = deck.minutes * 60,
+        focusDone = false
+      const intervals = [1, 3, 7, 14, 30, 60]
+      function refreshDay() {
+        if (deck.day !== today()) {
+          deck.day = today()
+          deck.count = 0
+          save(deck)
+        }
+      }
+      function available() {
+        return deck.cards.filter(
+          (x) =>
+            filter === 'all' ||
+            (filter === 'star' ? x.star : filter === 'wrong' ? x.miss > 0 : x.due <= today()),
+        )
+      }
+      const clock = () => pad(Math.floor(remaining / 60)) + ':' + pad(remaining % 60)
+      function home() {
+        refreshDay()
+        view = 'home'
+        let rows = available()
+        current = rows[0]
+        let c = current,
+          n = deck.cards.filter((x) => x.due <= today()).length
+        let mode = { due: '今日到期', star: '收藏练习', wrong: '错题复习', all: '全部练习' }[filter]
+        show(
+          '<div class="between"><div class="row">' +
+            btn('mode', mode + ' ' + rows.length + ' ﹀', 'soft tiny') +
+            '<small>掌握 ' +
+            deck.count +
+            ' 次</small></div>' +
+            btn(
+              'timer',
+              ico('time', 14) + '<span class="mono" id="clock">' + clock() + '</span>',
+              'timer',
+              '专注计时',
+            ) +
+            '</div>' +
+            (c
+              ? '<div class="flash grow ' +
+                (flipped ? 'flipped' : '') +
+                '"><div class="between"><span class="cardName cut">' +
+                esc(c.tag || '我的卡片') +
+                '　/　' +
+                (flipped ? '答案' : '问题') +
+                '</span>' +
+                iconBtn(
+                  'star',
+                  'bookmark',
+                  c.star ? '取消收藏' : '收藏卡片',
+                  c.star ? 'rust' : '',
+                  16,
+                  c.star,
+                ) +
+                '</div>' +
+                btn('flip', esc(flipped ? c.a : c.q), 'flashText grow', flipped ? '查看问题' : '翻看答案') +
+                '</div>'
+              : msg(
+                  filter === 'due' ? '今天的复习完成了' : '这里还没有卡片',
+                  n ? '还有 ' + n + ' 张到期卡片' : '可以导入新卡或练习全部卡片',
+                )) +
+            '<div class="foot">' +
+            iconBtn('manage', 'list', '卡片管理与导入', 'line') +
+            (c
+              ? flipped
+                ? btn('miss', '再练一次', 'soft grow') +
+                  btn('pass', '掌握 · ' + intervals[Math.min(c.stage, 5)] + '天后', 'primary grow')
+                : btn('flip', '查看答案', 'primary grow') + iconBtn('skip', 'next', '下一题', 'line')
+              : btn('all', '练习全部', 'soft grow') + btn('new', '加卡片', 'primary grow')) +
+            '</div>',
+        )
+      }
+      function tick() {
+        if (until) {
+          remaining = Math.max(0, Math.ceil((until - Date.now()) / 1000))
+          if (!remaining) {
+            until = 0
+            focusDone = true
+            toast('专注结束，休息一下吧')
+            bubble('专注计时结束', '起来活动一下吧')
+            if (view === 'timer') timer()
+          }
+        }
+        if ($('#clock')) $('#clock').textContent = clock()
+        if (deck.day !== today() && view === 'home') {
+          flipped = false
+          home()
+        }
+      }
+      setInterval(tick, 500)
+      function timer() {
+        view = 'timer'
+        show(
+          bar('专注计时') +
+            '<div class="empty"><strong id="clock" class="mono clock">' +
+            clock() +
+            '</strong><span>' +
+            (focusDone ? '完成了，休息一下吧' : until ? '返回卡片后仍会继续' : '关闭微窗将结束本轮计时') +
+            '</span></div><div class="row">' +
+            [5, 15, 25, 45]
+              .map((n) => btn('minute:' + n, n + ' 分', 'grow ' + (deck.minutes === n ? 'soft' : 'line')))
+              .join('') +
+            '</div><div class="foot">' +
+            btn('start', until ? '暂停' : remaining === 0 ? '再来一次' : '开始专注', 'primary grow') +
+            btn('reset', '重置', 'line') +
+            '</div>',
+        )
+      }
+      function manage() {
+        view = 'manage'
+        show(
+          bar('我的卡片 · ' + deck.cards.length, 'home', iconBtn('new', 'plus', '新增卡片', 'soft')) +
+            '<div class="row">' +
+            btn('import', '导入卡片', 'soft grow') +
+            btn('export', '导出备份', 'line grow') +
+            '</div><small>支持 JSON、CSV 和 TSV，按问题、答案、分类排列。点击卡片可编辑。</small><div class="scroll">' +
+            deck.cards
+              .map((x) =>
+                btn(
+                  'edit:' + x.id,
+                  '<span class="grow cut">' + esc(x.q) + '</span>' + ico('pen', 13),
+                  'item',
+                ),
+              )
+              .join('') +
+            '</div>',
+        )
+      }
+      function edit(c) {
+        view = 'edit'
+        show(
+          bar(
+            c ? '编辑卡片' : '新增卡片',
+            'manage',
+            c ? iconBtn('remove:' + c.id, 'trash', '删除卡片', 'danger') : '',
+          ) +
+            '<form id="form"><textarea name="q" maxlength="800" placeholder="问题" required>' +
+            esc(c?.q || '') +
+            '</textarea><textarea maxlength="4000" placeholder="答案" required name="a">' +
+            esc(c?.a || '') +
+            '</textarea><input name="tag" maxlength="32" placeholder="分类（可选）" value="' +
+            esc(c?.tag || '') +
+            '"><button class="primary">保存卡片</button></form>',
+        )
+        $('#form').onsubmit = (e) => {
+          e.preventDefault()
+          let data = Object.fromEntries(new FormData(e.target))
+          if (!data.q.trim() || !data.a.trim()) return toast('问题和答案都要填写')
+          if (c) Object.assign(c, data)
+          else deck.cards.unshift({ ...data, id: uid(), star: false, stage: 0, miss: 0, due: '' })
+          save(deck)
+          filter = 'due'
+          flipped = false
+          home()
+        }
+      }
+      handle(async (a, id) => {
+        if (a === 'manage') return manage()
+        if (a === 'timer') return timer()
+        if (a === 'minute' || a === 'reset') {
+          if (id) {
+            deck.minutes = +id
+            save(deck)
+          }
+          until = 0
+          remaining = deck.minutes * 60
+          focusDone = false
+          return timer()
+        }
+        if (a === 'start') {
+          if (until) until = 0
+          else {
+            if (!remaining) remaining = deck.minutes * 60
+            until = Date.now() + remaining * 1000
+            focusDone = false
+          }
+          return timer()
+        }
+        if (a === 'mode') {
+          view = 'mode'
+          return show(
+            bar('练习范围') +
+              [
+                ['due', '今日到期'],
+                ['wrong', '错题复习'],
+                ['star', '我的收藏'],
+                ['all', '全部卡片'],
+              ]
+                .map(([v, n]) => btn('filter:' + v, n, filter === v ? 'primary' : 'line'))
+                .join('') +
+              '<small>点「再练一次」会将卡片加入错题。掌握后移出，并在 1、3、7、14、30、60 天后依次复习。</small>',
+          )
+        }
+        if (a === 'all' || a === 'filter') {
+          filter = id || 'all'
+          flipped = false
+        }
+        if (a === 'flip') flipped = !flipped
+        if (a === 'star') {
+          current.star = !current.star
+          save(deck)
+          if (filter === 'star' && !current.star) flipped = false
+        }
+        if (['skip', 'pass', 'miss'].includes(a)) {
+          refreshDay()
+          let c = current
+          if (a === 'pass') {
+            c.due = shift(today(), intervals[Math.min(c.stage, 5)])
+            c.stage = Math.min(c.stage + 1, 5)
+            c.miss = 0
+            deck.count++
+          }
+          if (a === 'miss') {
+            c.due = today()
+            c.stage = 0
+            c.miss++
+          }
+          deck.cards.splice(deck.cards.indexOf(c), 1)
+          deck.cards.push(c)
+          flipped = false
+          save(deck)
+          if (a === 'pass' && !available().length) bubble('练习完成', '今天已掌握 ' + deck.count + ' 次')
+        }
+        if (a === 'new' || a === 'edit') return edit(deck.cards.find((x) => x.id === id))
+        if (a === 'remove') {
+          if (await confirmIt('删除这张卡片？', '本卡的复习进度也会移除。', '删除')) {
+            deck.cards = deck.cards.filter((x) => x.id !== id)
+            save(deck)
+            flipped = false
+            manage()
+          }
+          return
+        }
+        if (a === 'export') return saveFile('小玉自习室-' + today(), deck.cards)
+        if (a === 'import') {
+          const s = await readFile()
+          if (!s) return
+          let rows = asRecords(tableRows(s), [
+              'q',
+              'a',
+              'tag',
+              '问题',
+              '答案',
+              '分类',
+              'question',
+              'answer',
+              'front',
+              'back',
+              '题目',
+              '正面',
+              '背面',
+            ]),
+            n = 0,
+            seen = new Set(deck.cards.map((x) => x.q))
+          let added = []
+          for (const r of rows) {
+            let q = String(r?.q || r?.问题 || r?.题目 || r?.question || r?.front || r?.正面 || '')
+                .trim()
+                .slice(0, 800),
+              ans = String(r?.a || r?.答案 || r?.answer || r?.back || r?.背面 || '')
+                .trim()
+                .slice(0, 4000)
+            if (!q || !ans || seen.has(q)) continue
+            seen.add(q)
+            added.push({
+              id: uid(),
+              q,
+              a: ans,
+              tag: String(r.tag || r.分类 || '').slice(0, 32),
+              due: /^\d{4}-\d\d-\d\d$/.test(r.due) ? r.due : '',
+              stage: Math.max(0, Math.min(5, parseInt(r.stage) || 0)),
+              miss: Math.max(0, parseInt(r.miss) || 0),
+              star: r.star === true,
+            })
+            n++
+          }
+          deck.cards = added.concat(deck.cards)
+          save(deck)
+          filter = 'due'
+          flipped = false
+          toast('新增 ' + n + ' 张卡片，已跳过重复或缺项')
+        }
+        home()
+      })
+      home()
+    </script>
+  </body>
+</html>

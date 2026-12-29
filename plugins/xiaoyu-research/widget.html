@@ -1,0 +1,1081 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' file:; img-src 'self' file:; media-src 'self' blob: file:; base-uri 'none'; form-action 'none'"
+    />
+    <title>科研速查</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="../pet-tokens.css" />
+    <style>
+      :root {
+        --dark: #153f39;
+        --ink: #183b35;
+        --mut: #607974;
+        --green: #247666;
+        --pale: #e9f4ef;
+        --line: #dce9e3;
+        --rust: #a54a2b;
+        --serif: 'Songti SC', 'STSong', 'SimSun', serif;
+        --lc-bg: #fff;
+        --lc-ink: var(--ink);
+        font-size: 13px;
+      }
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.5;
+      }
+      header {
+        display: none;
+      }
+      body.standalone {
+        max-width: 650px;
+        margin: auto;
+        padding: 18px;
+        background: #f4f7f2;
+      }
+      .standalone header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 2px 0 16px;
+        font-size: 19px;
+        font-family: var(--serif);
+        letter-spacing: 1px;
+      }
+      .standalone header img {
+        width: 34px;
+      }
+      .standalone header span {
+        margin-left: auto;
+        font: 11px var(--lc-font);
+        color: var(--mut);
+      }
+      .standalone #app {
+        background: white;
+        border-radius: 17px;
+        border: 1px solid var(--line);
+        padding: 16px;
+        box-shadow: 0 8px 30px #183e3210;
+      }
+      #app {
+        flex: 1;
+        min-height: 0;
+        padding: 4px 3px;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #c9ddd3 transparent;
+        overflow-wrap: anywhere;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+      #app > * {
+        flex-shrink: 0;
+      }
+      #app > .scroll {
+        flex-shrink: 1;
+        min-height: 50px;
+      }
+      h2 {
+        font-size: 17px;
+        line-height: 1.5;
+      }
+      h3 {
+        font-size: 14px;
+      }
+      p {
+        line-height: 1.7;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+        color: inherit;
+        border: 1px solid transparent;
+        background: none;
+        min-width: 0;
+      }
+      button,
+      input[type='range'] {
+        cursor: pointer;
+      }
+      button {
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        border-radius: 9px;
+        min-height: 31px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        transition:
+          background 0.15s,
+          color 0.15s;
+        line-height: 1.45;
+      }
+      button:hover {
+        background: var(--pale);
+        color: var(--green);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      button svg {
+        flex-shrink: 0;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--lc-primary);
+        outline-offset: -2px;
+      }
+      input,
+      select,
+      textarea {
+        background: #f8faf8;
+        border-radius: 9px;
+        padding: 8px 10px;
+        border-color: var(--line);
+        width: 100%;
+        font-size: 13px;
+      }
+      input[type='range'] {
+        padding: 0;
+        accent-color: var(--green);
+        background: none;
+        border: 0;
+      }
+      textarea {
+        resize: vertical;
+        min-height: 55px;
+      }
+      label {
+        display: block;
+        color: var(--mut);
+        font-size: 12px;
+      }
+      label input,
+      label select,
+      label textarea {
+        margin-top: 4px;
+        color: var(--ink);
+      }
+      form {
+        display: grid;
+        gap: 10px;
+      }
+      .row,
+      .between,
+      .foot,
+      .stack {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+      }
+      .between {
+        justify-content: space-between;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .stack {
+        align-items: stretch;
+        flex-direction: column;
+      }
+      .wrap {
+        flex-wrap: wrap;
+      }
+      .cut {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+        min-width: 0;
+      }
+      .icon {
+        width: 30px;
+        height: 30px;
+        min-height: 0;
+        padding: 0;
+        flex-shrink: 0;
+      }
+      .line {
+        border: 1px solid var(--line);
+        background: white;
+      }
+      .soft,
+      .active {
+        background: var(--pale);
+        color: var(--green);
+      }
+      .primary {
+        background: var(--green);
+        color: white;
+        font-weight: 600;
+      }
+      .primary:hover {
+        color: white;
+        background: var(--dark);
+      }
+      .tint {
+        color: var(--green);
+      }
+      .rust,
+      .danger {
+        color: var(--rust);
+      }
+      .small,
+      small {
+        font-size: 11.5px;
+        color: var(--mut);
+        line-height: 1.55;
+      }
+      .foot {
+        margin-top: auto;
+        padding-top: 4px;
+      }
+      .foot button {
+        white-space: nowrap;
+      }
+      .bar {
+        gap: 6px;
+        min-height: 30px;
+        font-size: 14px;
+      }
+      .bar > .icon:first-child {
+        margin-left: -5px;
+      }
+      .empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        flex: 1;
+        min-height: 65px;
+        color: var(--mut);
+        font-size: 12px;
+        gap: 4px;
+        padding: 6px 0;
+      }
+      .empty b {
+        font-weight: 500;
+        font-size: 14px;
+        color: var(--ink);
+      }
+      .tag {
+        color: var(--green);
+        background: var(--pale);
+        padding: 3px 7px;
+        border-radius: 6px;
+        white-space: nowrap;
+        font-size: 11px;
+        font-weight: 500;
+      }
+      .panel {
+        background: #f4f8f5;
+        border-radius: 12px;
+        padding: 12px;
+        line-height: 1.8;
+      }
+      .scroll {
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #c9ddd3 transparent;
+        flex: 1;
+      }
+      .scroll > * {
+        flex-shrink: 0;
+      }
+      .item {
+        padding: 9px 1px;
+        border-bottom: 1px solid #eaf0eb;
+        width: 100%;
+        text-align: left;
+        border-radius: 0;
+        justify-content: flex-start;
+        font-size: 13px;
+      }
+      .item:last-child {
+        border-bottom: 0;
+      }
+      .item b,
+      .item small {
+        display: block;
+      }
+      #toast {
+        position: fixed;
+        z-index: 10;
+        bottom: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        border-radius: 10px;
+        padding: 8px 13px;
+        color: white;
+        background: var(--dark);
+        font-size: 12px;
+        box-shadow: 0 2px 12px #163b3525;
+        width: max-content;
+        max-width: 92%;
+        overflow-wrap: anywhere;
+        pointer-events: none;
+      }
+      dialog {
+        margin: auto;
+        padding: 15px;
+        border: 1px solid var(--line);
+        border-radius: 15px;
+        color: var(--ink);
+        width: min(340px, 92%);
+      }
+      dialog p {
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+        max-height: 42vh;
+        overflow: auto;
+        font-size: 12px;
+        color: var(--mut);
+      }
+      dialog::backdrop {
+        background: #123d3640;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .volatile:after {
+        content: '浏览器限制了存储，当前更改可能无法保留';
+        font-size: 11px;
+        text-align: center;
+        color: var(--rust);
+      }
+      @media (max-height: 330px) {
+        body.standalone {
+          padding: 0;
+          background: white;
+        }
+        .standalone header {
+          display: none;
+        }
+        .standalone #app {
+          border: none;
+          border-radius: 0;
+          padding: 5px;
+        }
+        #app {
+          gap: 7px;
+          font-size: 12px;
+        }
+        button {
+          padding: 4px 8px;
+          min-height: 28px;
+        }
+        .icon {
+          width: 27px;
+          height: 27px;
+          min-height: 0;
+        }
+        .foot {
+          gap: 5px;
+        }
+        .panel {
+          padding: 9px;
+        }
+      }
+      @media (min-height: 440px) {
+        #app {
+          gap: 16px;
+        }
+        .foot {
+          gap: 9px;
+        }
+        button {
+          min-height: 36px;
+          font-size: 13px;
+        }
+        .icon {
+          width: 34px;
+          height: 34px;
+          min-height: 0;
+        }
+        .panel {
+          padding: 16px;
+        }
+        .scroll .item {
+          padding: 12px 4px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+
+      .search {
+        background: #f5f8f6;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 0 10px;
+        color: var(--mut);
+        gap: 5px;
+      }
+      .search input {
+        padding: 8px 1px;
+        border: none;
+        background: none;
+        color: var(--ink);
+      }
+      .search input:focus-visible {
+        outline: none;
+      }
+      .search:focus-within {
+        border-color: var(--green);
+      }
+      #search > button {
+        height: 37px;
+        padding: 0 17px;
+      }
+      .filters {
+        gap: 3px;
+      }
+      .filters button {
+        font-size: 11.5px;
+        padding: 3px 7px;
+        min-height: 25px;
+      }
+      .paper {
+        background: #e9f3ed;
+        color: #397361;
+        display: grid;
+        place-content: center;
+        flex-shrink: 0;
+        width: 31px;
+        height: 33px;
+        border-radius: 9px;
+      }
+      .result {
+        gap: 10px;
+        padding: 10px 3px;
+      }
+      .result:nth-child(2n) .paper {
+        color: #9e6540;
+        background: #f8efe4;
+      }
+      .result:nth-child(3n) .paper {
+        color: #537486;
+        background: #eaf1f5;
+      }
+      .result b {
+        font-size: 13px;
+        letter-spacing: 0.1px;
+        font-weight: 600;
+      }
+      .result small {
+        margin-top: 3px;
+      }
+      .pg {
+        font: 11px var(--lc-mono);
+        color: var(--mut);
+        max-width: 26%;
+      }
+      .excerpt {
+        border-left: 3px solid #82b9a7;
+        white-space: pre-wrap;
+      }
+      @media (max-height: 330px) {
+        .result {
+          padding: 7px 2px;
+        }
+        .result small {
+          margin-top: 1px;
+        }
+      }
+      @media (max-width: 330px) {
+        .result {
+          gap: 7px;
+        }
+        .result b {
+          font-size: 12px;
+        }
+        .filters button {
+          padding: 2px 5px;
+        }
+        .filters {
+          gap: 2px;
+        }
+      }
+    </style>
+  </head>
+  <body data-id="xiaoyu-research">
+    <header><img src="icon.svg" alt="" /><b>科研速查</b><span>他山灵窗 · 小玉</span></header>
+    <main id="app"></main>
+    <div role="status" id="toast" hidden></div>
+    <dialog id="confirm">
+      <form method="dialog">
+        <b></b>
+        <p></p>
+        <div class="row">
+          <button value="cancel" class="line grow">取消</button
+          ><button class="primary grow" value="ok">确定</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="manual">
+      <form method="dialog">
+        <b>请手动复制</b><textarea readonly rows="4"></textarea><button class="primary">完成</button>
+      </form>
+    </dialog>
+    <script>
+      'use strict'
+      const $ = (q) => document.querySelector(q)
+      const root = $('#app'),
+        key = 'jade.' + document.body.dataset.id + '.1'
+      const esc = (t) =>
+        String(t ?? '').replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        )
+      const pad = (n) => String(n).padStart(2, '0'),
+        dateKey = (d) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-'),
+        today = () => dateKey(new Date()),
+        shift = (date, n) => {
+          let d = new Date(date + 'T12:00:00')
+          d.setDate(d.getDate() + n)
+          return dateKey(d)
+        }
+      const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+      const paths = {
+        plus: 'M12 5v14M5 12h14',
+        left: 'M14 6l-6 6 6 6',
+        right: 'M10 6l6 6-6 6',
+        back: 'M20 12H4m7-7-7 7 7 7',
+        check: 'M4 12l5 5L20 6',
+        down: 'M12 3v13M7 11l5 5 5-5M4 17v4h16v-4',
+        copy: 'M9 9h11v12H9zM5 16H3V3h11v2',
+        upload: 'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
+        search: 'M17 10A7 7 0 1 1 3 10a7 7 0 1 1 14 0m-2 5 6 6',
+        dots: 'M5 12h.1M12 12h.1M19 12h.1',
+        time: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+        close: 'M6 6l12 12M18 6 6 18',
+        play: 'M7 4l13 8-13 8Z',
+        pause: 'M6 5h4v14H6zM14 5h4v14h-4z',
+        prev: 'M5 5v14M19 5 7 12l12 7z',
+        next: 'M19 5v14M5 5l12 7-12 7z',
+        heart: 'M12 20 4 12C-2 5 7 0 12 7c5-7 14-2 8 5Z',
+        repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3',
+        list: 'M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1',
+        bookmark: 'M6 3h12v18l-6-4-6 4z',
+        sound: 'M3 9h4l5-5v16l-5-5H3zM16 9q3 3 0 6m3-9q6 6 0 12',
+        calendar: 'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4',
+        pen: 'M5 15 16 4l4 4L9 19l-5 1zm9-9 4 4',
+        book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+        trash: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+      }
+      const ico = (name, w = 16, fill = false) =>
+        '<svg aria-hidden="true" width="' +
+        w +
+        '" height="' +
+        w +
+        '" viewBox="0 0 24 24" fill="' +
+        (fill ? 'currentColor' : 'none') +
+        '" stroke="currentColor" stroke-width="' +
+        (name === 'dots' ? 3.5 : 1.8) +
+        '" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+        paths[name] +
+        '"/></svg>'
+      const btn = (act, label, cl = '', title = '', extra = '') =>
+        '<button type="button" data-do="' +
+        act +
+        '" class="' +
+        cl +
+        '" ' +
+        (title ? 'aria-label="' + esc(title) + '" title="' + esc(title) + '"' : '') +
+        ' ' +
+        extra +
+        '>' +
+        label +
+        '</button>'
+      const iconBtn = (act, icon, title, cl = '', w = 16, fill = false) =>
+        btn(act, ico(icon, w, fill), 'icon ' + cl, title)
+      const bar = (title, back = 'home', other = '') =>
+        '<div class="row bar">' +
+        iconBtn(back, 'back', '返回') +
+        '<b class="grow cut">' +
+        esc(title) +
+        '</b>' +
+        other +
+        '</div>'
+      const msg = (s, sub = '') =>
+        '<div class="empty"><b>' + esc(s) + '</b><span>' + esc(sub) + '</span></div>'
+      const pickFile = (accept, multiple = false) =>
+        new Promise((resolve) => {
+          let el = document.createElement('input')
+          el.type = 'file'
+          el.accept = accept
+          el.multiple = multiple
+          el.onchange = () => resolve([...el.files])
+          el.oncancel = () => resolve([])
+          el.click()
+        })
+      function saveFile(name, data) {
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+        )
+        let a = document.createElement('a')
+        a.href = url
+        a.download = name + '.json'
+        document.body.append(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 30000)
+      }
+      function read(initial) {
+        try {
+          return JSON.parse(localStorage.getItem(key)) ?? initial
+        } catch {
+          document.body.classList.add('volatile')
+          return initial
+        }
+      }
+      function save(data) {
+        try {
+          localStorage.setItem(key, JSON.stringify(data))
+          return true
+        } catch {
+          document.body.classList.add('volatile')
+          toast('无法保存到本机，请及时导出')
+          return false
+        }
+      }
+      let tipTimer
+      function toast(s) {
+        let tip = $('#toast')
+        tip.textContent = s
+        tip.hidden = false
+        clearTimeout(tipTimer)
+        tipTimer = setTimeout(() => (tip.hidden = true), 2900)
+      }
+      let bridge = window.LingChuangBridge
+      window.onLingChuangBridgeReady = (b) => {
+        bridge = window.LingChuangBridge || b
+      }
+      async function copy(s) {
+        try {
+          let b = bridge || window.LingChuangBridge
+          if (b?.copyText) {
+            await b.copyText(s)
+          } else await navigator.clipboard.writeText(s)
+          toast('已复制')
+        } catch {
+          let n = document.createElement('textarea')
+          n.value = s
+          document.body.append(n)
+          n.select()
+          let ok = false
+          try {
+            ok = document.execCommand('copy')
+          } catch {}
+          n.remove()
+          if (ok) toast('已复制')
+          else {
+            let el = $('#manual')
+            el.querySelector('textarea').value = s
+            el.showModal()
+            el.querySelector('textarea').select()
+          }
+        }
+      }
+      function confirmIt(title, body, ok = '确定') {
+        return new Promise((resolve) => {
+          const d = $('#confirm')
+          d.querySelector('b').textContent = title
+          d.querySelector('p').textContent = body
+          d.querySelector('[value="ok"]').textContent = ok
+          d.returnValue = ''
+          d.onclose = () => resolve(d.returnValue === 'ok')
+          d.showModal()
+        })
+      }
+      if (window === window.top) document.body.classList.add('standalone')
+      function show(html) {
+        root.innerHTML = html
+        root.scrollTop = 0
+      }
+      function handle(fn) {
+        root.addEventListener('click', async (e) => {
+          const el = e.target.closest('button[data-do]')
+          if (!el || el.disabled) return
+          const [act, id] = el.dataset.do.split(':')
+          try {
+            await fn(act, id, el)
+          } catch (err) {
+            toast(err?.message || '操作未完成')
+          }
+        })
+      }
+      function tableRows(text) {
+        text = text.replace(/^\uFEFF/, '').trim()
+        if (/^[\[{]/.test(text)) {
+          let a = JSON.parse(text)
+          a = a.items || a.cards || a
+          if (!Array.isArray(a)) throw Error('请使用 JSON 数组')
+          return a
+        }
+        const sep = text.includes('\t') ? '\t' : ',',
+          lines = []
+        let quoted = false,
+          row = [],
+          v = ''
+        for (let i = 0; i <= text.length; i++) {
+          let c = text[i]
+          if (c === '"') {
+            if (quoted && text[i + 1] === '"') {
+              v += '"'
+              i++
+            } else quoted = !quoted
+          } else if (!quoted && (c === sep || c === '\n' || c === undefined)) {
+            row.push(v.trim())
+            v = ''
+            if (c !== sep) {
+              if (row.some(Boolean)) lines.push(row)
+              row = []
+            }
+          } else v += c
+        }
+        if (quoted) throw Error('表格引号未闭合')
+        return lines
+      }
+      function asRecords(rows, keys) {
+        if (!Array.isArray(rows[0])) return rows
+        let headers = rows[0].some((h) => keys.includes(h)) ? rows.shift() : keys
+        return rows.map((r) => Object.fromEntries(headers.map((k, i) => [k, r[i] || ''])))
+      }
+      const demos = [
+        {
+          id: 'sample1',
+          title: '不同光照下的幼苗生长记录',
+          text: '试验组的平均株高高于对照组。',
+          page: '6',
+          topic: '植物生长',
+          level: '观察',
+          scope: '仅适用于本次观测期，未排除其他环境因素。',
+        },
+        {
+          id: 'sample2',
+          title: '水凝胶的含水率与拉伸表现',
+          text: '增加含水率后，样品的断裂伸长率提高。',
+          page: '12',
+          topic: '材料性能',
+          level: '实验',
+          scope: '仅比较同一配方的两组样品，不推断最优配方。',
+        },
+        {
+          id: 'sample3',
+          title: '间隔复习与延迟回忆',
+          text: '间隔组在一周后回忆测验中的得分更高。',
+          page: '8',
+          topic: '学习行为',
+          level: '组间比较',
+          scope: '分组方法未交代，不能据此断言因果关系。',
+        },
+      ].map((x) => ({ ...x, demo: true }))
+      const lib = read({ items: [], pins: [] })
+      let tab = lib.items.length ? 'mine' : 'demo',
+        query = '',
+        activeRow,
+        limit = 40
+      function normalize(x) {
+        if (!x || typeof x !== 'object') return null
+        const val = (...names) => {
+          for (const n of names)
+            if (x[n] != null && String(x[n]).trim()) return String(x[n]).trim().slice(0, 6000)
+          return ''
+        }
+        const title = val(
+            'title',
+            '标题',
+            '题名',
+            '论文',
+            '文献',
+            '条目',
+            'source',
+            '来源',
+            '结论',
+            '文献编号',
+          ),
+          text = val('text', 'quote', '原文', '摘录', '片段', '证据', '原文摘录', '内容', '结论')
+        if (!title || !text) return null
+        return {
+          id: uid(),
+          title,
+          text,
+          page: val('page', 'PDF页', '页码', 'PDF 页', '定位'),
+          level: val('level', '分级', '证据等级', '类型', '判断'),
+          scope: val('scope', '边界', '局限', '适用范围', '限制'),
+          topic: val('topic', '主题', '标签', '方向', '涉及'),
+          source: val('source', '文献编号', '条目', 'DOI', 'doi', '证据节点'),
+          demo: x.demo === true,
+        }
+      }
+      function parseSource(s, file) {
+        if (!/^\s*\|.*\|/m.test(s) || /^[\[{]/.test(s))
+          return asRecords(tableRows(s), [
+            'title',
+            'text',
+            'page',
+            'scope',
+            'topic',
+            'level',
+            'source',
+            '论文',
+            '片段',
+            '摘录',
+            '标题',
+            '原文',
+            '页码',
+            '题名',
+          ]).map(normalize)
+        let result = [],
+          title = file.replace(/\.md$/i, '')
+        for (let line of s.split(/\r?\n/)) {
+          if (/^#\s+/.test(line)) title = line.replace(/^#\s+/, '').trim()
+          if (!line.trim().startsWith('|')) continue
+          const r = line
+            .trim()
+            .replace(/^\||\|$/g, '')
+            .split(/(?<!\\)\|/)
+            .map((v) => v.trim().replace(/\\\|/g, '|'))
+          if (!/^C\d+/i.test(r[0]) || r.length < 5) continue
+          result.push(
+            normalize({
+              title,
+              text: r[2] || r[1],
+              topic: r[1],
+              page: r[4],
+              level: [r[5], r[6]].filter(Boolean).join(' · '),
+              scope: r[7],
+              source: r[0],
+            }),
+          )
+        }
+        return result
+      }
+      const all = () => (tab === 'mine' ? lib.items : demos)
+      function filters() {
+        return (
+          '<div class="row filters">' +
+          (lib.items.length
+            ? btn('tab:mine', '本地 ' + lib.items.length, tab === 'mine' ? 'soft' : '')
+            : '') +
+          btn('tab:demo', '虚构示例', tab === 'demo' ? 'soft' : '') +
+          '<span class="grow"></span>' +
+          iconBtn('manage', 'dots', '导入、导出与管理') +
+          '</div>'
+        )
+      }
+      function home() {
+        show(
+          '<form id="search" class="row"><div class="search grow row">' +
+            ico('search', 17) +
+            '<input type="search" aria-label="搜索证据" id="q" placeholder="查关键词、文献或页码" maxlength="140" value="' +
+            esc(query) +
+            '"></div><button class="primary">查找</button></form>' +
+            filters() +
+            '<div class="scroll" id="results"></div>',
+        )
+        $('#search').onsubmit = (e) => {
+          e.preventDefault()
+          draw()
+          $('#q').blur()
+        }
+        $('#q').oninput = (e) => {
+          query = e.target.value
+          limit = 40
+          draw()
+        }
+        draw()
+      }
+      function draw() {
+        let words = query.toLowerCase().trim().split(/\s+/)
+        let rows = all()
+          .filter((r) =>
+            words.every((w) =>
+              [r.title, r.text, r.page, r.source, r.scope, r.topic, r.level]
+                .join(' ')
+                .toLowerCase()
+                .includes(w),
+            ),
+          )
+          .sort((a, b) => lib.pins.includes(b.id) - lib.pins.includes(a.id))
+        $('#results').innerHTML = rows.length
+          ? rows
+              .slice(0, limit)
+              .map((x) =>
+                btn(
+                  'view:' + x.id,
+                  '<span class="paper">' +
+                    ico('book', 15) +
+                    '</span><span class="grow"><b class="cut">' +
+                    (lib.pins.includes(x.id) ? '★ ' : '') +
+                    esc(x.title) +
+                    '</b><small class="cut">' +
+                    esc(x.topic || x.text) +
+                    '</small></span><span class="pg cut">' +
+                    esc(page(x)) +
+                    '</span>',
+                  'item result',
+                ),
+              )
+              .join('') + (rows.length > limit ? btn('more', '再看 40 条', 'soft') : '')
+          : msg('没有找到匹配的证据', '换个词试试，或从右上角菜单导入文献卡')
+      }
+      const page = (x) => (x.page ? (/^\d/.test(x.page) ? 'p. ' + x.page : x.page) : '页码待核')
+      function detail(x) {
+        activeRow = x
+        show(
+          bar(
+            x.demo ? '虚构示例 · 请勿引用' : '本地证据',
+            'home',
+            tab === 'mine' ? iconBtn('delete', 'trash', '删除此条', 'danger') : '',
+          ) +
+            '<h2>' +
+            esc(x.title) +
+            '</h2><div class="row wrap"><span class="tag" style="white-space:normal">' +
+            esc(page(x)) +
+            '</span><span class="small">' +
+            esc([x.source, x.level].filter(Boolean).join(' · ') || '证据类型待核') +
+            '</span></div><div class="panel excerpt">' +
+            esc(x.text) +
+            '</div><div><b class="rust">适用边界</b><p>' +
+            esc(x.scope || '未标注。引用前请回到原文核对上下文。') +
+            '</p></div>' +
+            '<div class="foot">' +
+            (!x.demo ? btn('card', ico('book', 14) + '导出题卡', 'line') : '') +
+            iconBtn(
+              'pin',
+              'bookmark',
+              lib.pins.includes(x.id) ? '取消置顶' : '置顶',
+              'soft',
+              15,
+              lib.pins.includes(x.id),
+            ) +
+            btn('cite', ico('copy') + '复制证据', 'primary grow') +
+            '</div>',
+        )
+      }
+      function manage() {
+        show(
+          bar('证据库 · ' + lib.items.length + ' 条') +
+            btn('import', ico('upload') + '导入证据文件', 'primary') +
+            btn('new', ico('plus') + '手动录入', 'line') +
+            (lib.items.length ? btn('export', ico('down') + '导出本地证据 JSON', 'line') : '') +
+            '<p class="small">支持 JSON 数组、CSV、TSV 和 Markdown 的 C01 八列证据卡。表格按标题、原文、页码、适用范围、主题排列。可用空格组合关键词。示例仅供练习，不会导出。</p>',
+        )
+      }
+      function merge(rows) {
+        let n = 0
+        const sig = (x) => JSON.stringify([x.title, x.text, x.page, x.source]),
+          seen = new Set(lib.items.map(sig))
+        for (let x of rows) {
+          if (!x || x.demo || seen.has(sig(x))) continue
+          lib.items.push(x)
+          seen.add(sig(x))
+          n++
+        }
+        if (!n) return toast('没有新证据，请核对标题、原文和格式')
+        save(lib)
+        query = ''
+        tab = 'mine'
+        home()
+        toast('已加入 ' + n + ' 条证据')
+      }
+      handle(async (a, id) => {
+        if (a === 'tab') {
+          tab = id
+          query = ''
+          home()
+          return
+        }
+        if (a === 'more') {
+          limit += 40
+          draw()
+          return
+        }
+        if (a === 'view') return detail(all().find((r) => r.id === id))
+        if (a === 'pin') {
+          let i = activeRow.id
+          lib.pins = lib.pins.includes(i) ? lib.pins.filter((p) => p !== i) : [...lib.pins, i]
+          save(lib)
+          home()
+          return
+        }
+        if (a === 'card' && activeRow && !activeRow.demo) {
+          const x = activeRow
+          const q = '《' + x.title + '》中这条证据说明了什么？有哪些适用边界？（' + page(x) + '）'
+          const answer =
+            x.text +
+            '\n\n适用边界　' +
+            (x.scope || '原文未标注，请核对') +
+            '\n来源　' +
+            [x.title, x.source, page(x)].filter(Boolean).join(' · ')
+          if (q.length > 800 || answer.length > 4000) return toast('证据过长，请先整理成较短的题卡')
+          return saveFile('科研复习卡-' + today(), [{ q, a: answer, tag: '科研速查' }])
+        }
+        if (a === 'cite') {
+          let x = activeRow
+          return copy(
+            (x.demo ? '【虚构示例，禁止引用】\n' : '') +
+              [x.title, x.source, page(x), x.level].filter(Boolean).join(' · ') +
+              '\n' +
+              x.text +
+              '\n适用边界　' +
+              (x.scope || '待核对'),
+          )
+        }
+        if (a === 'delete') {
+          if (!(await confirmIt('删除这条本地证据？', activeRow.title, '删除'))) return
+          lib.items = lib.items.filter((r) => r !== activeRow)
+          lib.pins = lib.pins.filter((i) => i !== activeRow.id)
+          save(lib)
+          if (!lib.items.length) tab = 'demo'
+        }
+        if (a === 'manage') return manage()
+        if (a === 'new') {
+          show(
+            bar('录入证据', 'manage') +
+              '<form id="new"><input name="title" required maxlength="250" placeholder="文献标题或来源"><textarea name="text" required maxlength="6000" placeholder="原文摘录"></textarea><div class="row"><input name="page" maxlength="40" placeholder="PDF 页码"><input name="topic" maxlength="80" placeholder="主题"></div><input name="scope" maxlength="500" placeholder="适用边界"><button class="primary">存入本地证据库</button></form>',
+          )
+          $('#new').onsubmit = (e) => {
+            e.preventDefault()
+            merge([normalize(Object.fromEntries(new FormData(e.target)))])
+          }
+          return
+        }
+        if (a === 'import') {
+          const [f] = await pickFile('.json,.csv,.tsv,.md,.txt')
+          if (!f) return
+          if (f.size > 3145728) throw Error('请拆分为 3 MB 以内的文件')
+          return merge(parseSource((await f.text()).trim(), f.name))
+        }
+        if (a === 'export') return saveFile('科研速查-' + today(), lib.items)
+        home()
+      })
+      home()
+    </script>
+  </body>
+</html>

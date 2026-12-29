@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "xiaoyu-study",
+  "name": "小玉自习室",
+  "category": "学习与科研",
+  "version": "0.1.0",
+  "author": "sezejmatthias-afk",
+  "icon_svg": "plugins/xiaoyu-study/icon.svg",
+  "tagline": "翻一张卡，把错题留到下一轮",
+  "description": "先回忆再翻面，按反馈安排复习。支持自建题库、错题、收藏、专注计时以及 JSON 和表格导入。",
+  "widget": "plugins/xiaoyu-study/widget.html",
+  "readme": "plugins/xiaoyu-study/README.md",
+  "permissions": [
+    "pet_bubble"
+  ],
+  "screenshots": [
+    "plugins/xiaoyu-study/assets/preview.png"
+  ],
+  "default_enabled": false,
+  "slots": [
+    "web_card",
+    "pet_bubble"
+  ],
+  "design_doc": "plugins/xiaoyu-study/DESIGN.md",
+  "homepage": "https://github.com/TashanGKD/tashan-ai-pulse/tree/main/plugins/xiaoyu-study"
+}

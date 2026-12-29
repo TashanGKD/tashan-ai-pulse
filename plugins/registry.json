@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-20T15:35:00+08:00",
+  "updated_at": "2026-12-30T00:45:50+08:00",
   "plugins": [
     {
       "id": "shoushu",
@@ -74,6 +74,74 @@
         "plugins/digital-employee/assets/preview.png"
       ],
       "permissions": ["clipboard", "open_url", "pet_bubble"]
+    },
+    {
+      "id": "xiaoyu-schedule",
+      "name": "小玉日程",
+      "category": "效率工具",
+      "version": "0.1.0",
+      "author": "sezejmatthias-afk",
+      "icon_svg": "plugins/xiaoyu-schedule/icon.svg",
+      "tagline": "看一周安排，找半小时空档",
+      "description": "按周查看、编辑和完成本地日程，检查时间冲突，寻找连续 30 分钟的空档。支持 JSON 备份和手动载入 DaySpark 日程快照。",
+      "manifest": "plugins/xiaoyu-schedule/plugin.json",
+      "widget": "plugins/xiaoyu-schedule/widget.html",
+      "readme": "plugins/xiaoyu-schedule/README.md",
+      "permissions": ["pet_bubble", "clipboard"],
+      "screenshots": ["plugins/xiaoyu-schedule/assets/preview.png"],
+      "design_doc": "plugins/xiaoyu-schedule/DESIGN.md",
+      "homepage": "https://github.com/TashanGKD/tashan-ai-pulse/tree/main/plugins/xiaoyu-schedule"
+    },
+    {
+      "id": "xiaoyu-research",
+      "name": "科研速查",
+      "category": "学习与科研",
+      "version": "0.1.0",
+      "author": "sezejmatthias-afk",
+      "icon_svg": "plugins/xiaoyu-research/icon.svg",
+      "tagline": "从关键词查到原文、页码和边界",
+      "description": "按多个关键词搜索本地文献卡，保留原文、页码和适用边界。可置顶、复制证据，或导出复习卡供小玉自习室导入。",
+      "manifest": "plugins/xiaoyu-research/plugin.json",
+      "widget": "plugins/xiaoyu-research/widget.html",
+      "readme": "plugins/xiaoyu-research/README.md",
+      "permissions": ["clipboard"],
+      "screenshots": ["plugins/xiaoyu-research/assets/preview.png"],
+      "design_doc": "plugins/xiaoyu-research/DESIGN.md",
+      "homepage": "https://github.com/TashanGKD/tashan-ai-pulse/tree/main/plugins/xiaoyu-research"
+    },
+    {
+      "id": "xiaoyu-study",
+      "name": "小玉自习室",
+      "category": "学习与科研",
+      "version": "0.1.0",
+      "author": "sezejmatthias-afk",
+      "icon_svg": "plugins/xiaoyu-study/icon.svg",
+      "tagline": "翻一张卡，把错题留到下一轮",
+      "description": "先回忆再翻面，按反馈安排复习。支持自建题库、错题、收藏、专注计时以及 JSON 和表格导入。",
+      "manifest": "plugins/xiaoyu-study/plugin.json",
+      "widget": "plugins/xiaoyu-study/widget.html",
+      "readme": "plugins/xiaoyu-study/README.md",
+      "permissions": ["pet_bubble"],
+      "screenshots": ["plugins/xiaoyu-study/assets/preview.png"],
+      "design_doc": "plugins/xiaoyu-study/DESIGN.md",
+      "homepage": "https://github.com/TashanGKD/tashan-ai-pulse/tree/main/plugins/xiaoyu-study"
+    },
+    {
+      "id": "xiaoyu-music",
+      "name": "小玉音乐盒",
+      "category": "音乐与氛围",
+      "version": "0.1.0",
+      "author": "sezejmatthias-afk",
+      "icon_svg": "plugins/xiaoyu-music/icon.svg",
+      "tagline": "一张小唱片，陪你读完这一页",
+      "description": "播放随附的原创小曲和你选择的本地音频。支持队列、循环、喜欢、定时暂停和复制音乐创作需求。",
+      "manifest": "plugins/xiaoyu-music/plugin.json",
+      "widget": "plugins/xiaoyu-music/widget.html",
+      "readme": "plugins/xiaoyu-music/README.md",
+      "permissions": ["audio_playback", "pet_bubble", "clipboard"],
+      "screenshots": ["plugins/xiaoyu-music/assets/preview.png"],
+      "design_doc": "plugins/xiaoyu-music/DESIGN.md",
+      "homepage": "https://github.com/TashanGKD/tashan-ai-pulse/tree/main/plugins/xiaoyu-music"
     }
   ]
 }
