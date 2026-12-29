@@ -33,6 +33,10 @@ export function triggerAppUpdateAction(actions) {
     nativeBridge.postMessage({ type: "restartToUpdate" });
     return;
   }
+  if (nativeBridge && !window.__XIAOYU_APP_VERSION__) {
+    showNotice("请点击桌角小玉头顶的 ⬆ 蓝色角标即可自动原地更新，或复制下方命令一键升级");
+    return;
+  }
   if (state.updateInfo?.isWebRefresh) {
     location.reload();
     return;
@@ -41,34 +45,57 @@ export function triggerAppUpdateAction(actions) {
   const url = /Windows/i.test(ua)
     ? "downloads/Xiaoyu-Windows.exe"
     : (/Macintosh|Mac OS/i.test(ua) ? "downloads/Xiaoyu-macOS.dmg" : "downloads/install-linux.sh");
-  window.open(url, "_blank", "noopener");
+  window.location.href = url;
 }
 
 export function openUpdateModal(actions) {
   const u = state.updateInfo || {};
-  const isDesk = Boolean(window.__XIAOYU_DESKTOP__ || window.webkit?.messageHandlers?.xiaoyuMain);
-  const localVer = u.localVersion || window.__XIAOYU_APP_VERSION__ || "当前版";
+  const nativeBridge = window.webkit?.messageHandlers?.xiaoyuMain;
+  const isDesk = Boolean(window.__XIAOYU_DESKTOP__ || nativeBridge);
+  const canSelfRestart = Boolean(nativeBridge && window.__XIAOYU_APP_VERSION__);
+  const isLegacyDesk = isDesk && !canSelfRestart;
+  const localVer = u.localVersion || window.__XIAOYU_APP_VERSION__ || "3.2.1";
   const remoteVer = u.remoteVersion || state.petRelease?.version || "";
   const notes = u.notes || state.petRelease?.notes || "包含体验优化与稳定性提升。";
+  const siteBase = location.origin + location.pathname.replace(/\/[^/]*$/, "");
+  const macCmd = `curl -fsSL "${siteBase}/downloads/install-mac.sh" | bash`;
+
   openModal("发现新版「小玉」", `
     <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:var(--cs-bg-canvas);border:1px solid var(--cs-border-light);">
       <img src="assets/sprites/skin_jade.png" alt="小玉" style="width:40px;height:40px;object-fit:contain;flex-shrink:0;" />
       <div style="min-width:0;flex:1;">
         <div style="font-size:14.5px;font-weight:600;color:var(--cs-text-1);">v${esc(localVer)} → <span style="color:var(--cs-brand);">v${esc(remoteVer)}</span></div>
-        <div style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">${isDesk ? "点击后自动下载并原地重启，登录状态保持不变" : "点击刷新网页或下载最新版桌面客户端"}</div>
+        <div style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">${canSelfRestart ? "点击后自动下载并原地重启，登录状态保持不变" : (isLegacyDesk ? "本次升级完成后，后续版本可直接在主窗口一键重启更新" : "点击刷新网页或下载最新版桌面客户端")}</div>
       </div>
     </div>
     <div style="font-size:13px;color:var(--cs-text-2);line-height:1.6;padding:6px 2px;">${esc(notes)}</div>
+    ${isLegacyDesk ? `
+      <div style="padding:10px 12px;border-radius:11px;background:rgba(24,121,119,0.08);border:1px solid rgba(24,121,119,0.20);font-size:12.5px;color:var(--cs-text-1);line-height:1.6;">
+        <div><strong>方式一（推荐 · 全自动）：</strong>点桌角小玉头顶的蓝色 <strong>⬆</strong> 角标（或展开桌宠面板点 <strong>Restart to Update →</strong>），自动下载并原地重启。</div>
+        <div style="margin-top:6px;"><strong>方式二（终端一行升级）：</strong></div>
+        <div class="mono" style="margin-top:4px;padding:6px 8px;border-radius:8px;background:#fff;border:1px solid var(--cs-border-light);font-size:11px;word-break:break-all;user-select:all;">${esc(macCmd)}</div>
+      </div>
+    ` : ""}
   `, `
     <button type="button" class="cs-btn" id="mUpdLater">稍后再说</button>
-    <button type="button" class="cs-btn cs-btn-primary" id="mUpdNow">${icon("download", 14)} ${isDesk ? "立即更新并重启" : "立即获取新版"}</button>
+    ${isLegacyDesk
+      ? `<button type="button" class="cs-btn cs-btn-primary" id="mUpdCopyCmd">${icon("copy", 14)} 复制一行升级命令</button>`
+      : `<button type="button" class="cs-btn cs-btn-primary" id="mUpdNow">${icon("download", 14)} ${canSelfRestart ? "立即更新并重启" : "立即获取新版"}</button>`}
   `, {
     onMount: (root) => {
       root.querySelector("#mUpdLater").onclick = () => closeModal();
-      root.querySelector("#mUpdNow").onclick = () => {
+      root.querySelector("#mUpdNow")?.addEventListener("click", () => {
         closeModal();
         triggerAppUpdateAction(actions);
-      };
+      });
+      root.querySelector("#mUpdCopyCmd")?.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(macCmd);
+          showNotice("已复制升级命令！粘贴到终端回车，3 秒即可完成原地更新");
+        } catch {
+          showNotice("请手动选中上方命令复制", true);
+        }
+      });
     },
   });
 }
@@ -217,7 +244,13 @@ export function renderSettingsStage(stageEl, actions) {
       </div>
     </div>`;
     stageEl.querySelector("#setMobBack")?.addEventListener("click", () => actions.goBack());
-    stageEl.querySelector("#aboutDoUpdate")?.addEventListener("click", () => triggerAppUpdateAction(actions));
+    stageEl.querySelector("#aboutDoUpdate")?.addEventListener("click", () => {
+      if (window.webkit?.messageHandlers?.xiaoyuMain && !window.__XIAOYU_APP_VERSION__) {
+        openUpdateModal(actions);
+      } else {
+        triggerAppUpdateAction(actions);
+      }
+    });
     stageEl.querySelector("#aboutCheckUpdate")?.addEventListener("click", async () => {
       await actions.checkForUpdates(true);
     });

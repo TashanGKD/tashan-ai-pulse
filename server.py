@@ -3379,7 +3379,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     {
                         "ok": True,
                         "version": pet_ver,
-                        "notes": "小玉 v3.3.0：全面升级 Antigravity/Codex 风格单一文字侧栏（对话/通讯录/发现/小玉桌宠开关）、统一设置中心（收口设备算力与管理项），以及全员自动亮起的 ↓ 更新标识。",
+                        "notes": "小玉 v3.3.1：支持主窗口内下载与外链直达系统浏览器、主窗口左下角 ↓ 按钮一键自动原地替换并重启，以及 Antigravity/Codex 风格单一文字侧栏与统一设置中心。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
                         "plugins": [{"id": p["id"], "name": p["name"], "version": p["version"]} for p in plist],

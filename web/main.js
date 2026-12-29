@@ -12,7 +12,7 @@ import { renderDiscoveryMidColumn, renderDiscoveryStage } from "./views/discover
 import { patchMessagesFromPulse, renderChatStage, renderMessagesMidColumn } from "./views/messages.js";
 import { compareSemver, openUpdateModal, renderSettingsMidColumn, renderSettingsStage } from "./views/settings.js";
 
-const WEB_APP_VERSION = "3.3.0";
+const WEB_APP_VERSION = "3.3.1";
 
 const appEl = document.getElementById("app");
 let lastRenderWasPulse = false;
