@@ -137,8 +137,9 @@ const actions = {
       const d = await api.dashboard(teamId);
       if (seq !== dashReqSeq || !state.user) return;
       state.dashboardData = d;
-      // 网页首次加载沿用本人的偏好。晚到的看板响应不能覆盖刚保存的开关或原生窗口状态。
-      if (!window.webkit?.messageHandlers?.xiaoyuMain && window.__XIAOYU_PET_VISIBLE__ === undefined) {
+      // 网页及 v3.2.0 旧版桌面端沿用云端偏好；v3.2.1+ 原生客户端以原生窗口状态为准
+      const hasNativePetToggle = Boolean(window.webkit?.messageHandlers?.xiaoyuMain && window.__XIAOYU_DESKTOP__);
+      if (!hasNativePetToggle && window.__XIAOYU_PET_VISIBLE__ === undefined) {
         const visible = d.accounts?.find(a => a.account_id === state.user.account_id)?.pet_prefs?.visible;
         if (typeof visible === "boolean") window.__XIAOYU_PET_VISIBLE__ = visible;
       }
@@ -387,7 +388,7 @@ const actions = {
   },
   async toggleDesktopPet() {
     const nativeBridge = window.webkit?.messageHandlers?.xiaoyuMain;
-    if (nativeBridge) {
+    if (nativeBridge && window.__XIAOYU_DESKTOP__) {
       const nextVis = window.__XIAOYU_PET_VISIBLE__ === false;
       nativeBridge.postMessage({ type: "togglePet" });
       showNotice(nextVis ? "已唤出小玉桌宠" : "已隐藏小玉桌宠");
@@ -750,7 +751,7 @@ async function bootstrapUser() {
     return;
   }
   state.user = me.data;
-  if (!window.webkit?.messageHandlers?.xiaoyuMain) delete window.__XIAOYU_PET_VISIBLE__;
+  if (!(window.webkit?.messageHandlers?.xiaoyuMain && window.__XIAOYU_DESKTOP__)) delete window.__XIAOYU_PET_VISIBLE__;
   state.nav = "messages";
   state.mobileSub = null;
   state.navStack = [];
