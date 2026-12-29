@@ -13,6 +13,7 @@ import { patchMessagesFromPulse, renderChatStage, renderMessagesMidColumn } from
 import { compareSemver, openUpdateModal, renderSettingsMidColumn, renderSettingsStage } from "./views/settings.js";
 
 const WEB_APP_VERSION = "3.3.1";
+const BOOT_WEB_BUILD = document.querySelector('meta[name="xiaoyu-web-build"]')?.getAttribute("content") || "";
 
 const appEl = document.getElementById("app");
 let lastRenderWasPulse = false;
@@ -417,26 +418,43 @@ const actions = {
     }
     notify();
   },
+  applyVersionSignal({ webBuild = "", appVersion = "", notes = "" } = {}) {
+    const isDesk = Boolean(window.__XIAOYU_DESKTOP__ || window.webkit?.messageHandlers?.xiaoyuMain);
+    const localVer = String(window.__XIAOYU_APP_VERSION__ || (isDesk ? "3.2.1" : WEB_APP_VERSION));
+    const remoteVer = String(appVersion || state.petRelease?.version || "");
+    const hasNativeUpd = Boolean(isDesk && remoteVer && compareSemver(remoteVer, localVer) > 0);
+    const hasWebUpd = Boolean(!hasNativeUpd && BOOT_WEB_BUILD && webBuild && webBuild !== BOOT_WEB_BUILD);
+    const hasUpd = hasNativeUpd || hasWebUpd;
+    const prev = state.updateInfo || {};
+    const nextInfo = {
+      hasUpdate: hasUpd,
+      kind: hasNativeUpd ? "native" : (hasWebUpd ? "web" : ""),
+      localVersion: localVer,
+      remoteVersion: remoteVer || localVer,
+      notes: notes || prev.notes || state.petRelease?.notes || "",
+      isWebRefresh: hasWebUpd,
+    };
+    const changed = prev.hasUpdate !== nextInfo.hasUpdate
+      || prev.kind !== nextInfo.kind
+      || prev.remoteVersion !== nextInfo.remoteVersion
+      || (nextInfo.notes && prev.notes !== nextInfo.notes);
+    state.updateInfo = nextInfo;
+    if (changed) notify();
+    return nextInfo;
+  },
   async checkForUpdates(manual = false) {
     try {
       const rel = await api.petRelease();
       if (!rel || !rel.version) return;
       state.petRelease = rel;
-      const isDesk = Boolean(window.__XIAOYU_DESKTOP__ || window.webkit?.messageHandlers?.xiaoyuMain);
-      const localVer = String(window.__XIAOYU_APP_VERSION__ || (isDesk ? "3.2.1" : WEB_APP_VERSION));
-      const remoteVer = String(rel.version || "");
-      const hasUpd = compareSemver(remoteVer, localVer) > 0;
-      state.updateInfo = {
-        hasUpdate: hasUpd,
-        localVersion: localVer,
-        remoteVersion: remoteVer,
+      const info = actions.applyVersionSignal({
+        webBuild: rel.web_build || "",
+        appVersion: rel.version || "",
         notes: String(rel.notes || ""),
-        isWebRefresh: !isDesk && hasUpd,
-      };
-      notify();
+      });
       if (manual) {
-        if (hasUpd) openUpdateModal(actions);
-        else showNotice(`当前已是最新版本 v${localVer}`);
+        if (info.hasUpdate) openUpdateModal(actions);
+        else showNotice(`当前已是最新版本 v${info.localVersion}`);
       }
     } catch {
       if (manual) showNotice("暂时无法检查更新，请稍后再试", true);
@@ -615,7 +633,7 @@ function renderShell() {
         </button>` : ""}
         <button type="button" class="cs-foot-pop-item" data-fp="update">
           <span class="cs-fp-ico">${icon("download", 15)}</span>
-          <span style="flex:1;">${updCur.hasUpdate ? `更新至 v${esc(updCur.remoteVersion)}` : "关于与检查更新"}</span>
+          <span style="flex:1;">${updCur.hasUpdate ? (updCur.isWebRefresh ? "发现界面更新 · 立即更新" : `更新至 v${esc(updCur.remoteVersion)}`) : "关于与检查更新"}</span>
           ${updCur.hasUpdate ? `<span class="cs-upd-pill">新版</span>` : ""}
         </button>
         <button type="button" class="cs-foot-pop-item danger" data-fp="logout">
@@ -699,8 +717,9 @@ function renderShell() {
           </button>
           <div class="cs-sb-foot-acts">
             ${upd.hasUpdate ? `
-              <button type="button" class="cs-sb-upd-btn" id="sbUpdateBtn" title="发现新版 v${esc(upd.remoteVersion)} · 点击更新" aria-label="发现新版，点击更新">
-                ${icon("download", 14)}
+              <button type="button" class="cs-sb-upd-btn" id="sbUpdateBtn" title="${upd.isWebRefresh ? "发现界面新更新 · 点击立即更新" : `发现新版 v${esc(upd.remoteVersion)} · 点击更新`}" aria-label="发现新版本，点击更新">
+                ${icon("download", 13)}
+                <span>更新</span>
               </button>
             ` : ""}
             <button type="button" class="cs-sb-set-btn ${state.nav === "settings" ? "active" : ""}" id="sbSettingsBtn" title="快捷菜单与设置" aria-label="设置">
@@ -727,6 +746,7 @@ function renderShell() {
       </button>
       <button type="button" class="cs-m-tab ${state.nav === "me" ? "active" : ""}" data-mnav="me" aria-label="我">
         ${icon("user", 21)}<span>我</span>
+        ${upd.hasUpdate ? `<span class="cs-red-dot" aria-hidden="true">新</span>` : ""}
       </button>
     </nav>
   `;
@@ -876,6 +896,7 @@ setInterval(() => {
 bindPulseCallbacks({
   onOpenPeer: (pid) => actions.openChat(pid),
   onRefreshMessages: (opts) => actions.refreshMessages(opts),
+  onVersionSignal: (sig) => actions.applyVersionSignal(sig),
 });
 
 subscribe(renderShell);

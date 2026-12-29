@@ -12,11 +12,13 @@ let titleFlip = false;
 let flashSender = "";
 let onOpenPeerCallback = null;
 let onRefreshMessagesCallback = null;
+let onVersionSignalCallback = null;
 const alertedMsgIds = new Set();
 
-export function bindPulseCallbacks({ onOpenPeer, onRefreshMessages }) {
+export function bindPulseCallbacks({ onOpenPeer, onRefreshMessages, onVersionSignal }) {
   onOpenPeerCallback = onOpenPeer;
   onRefreshMessagesCallback = onRefreshMessages;
+  onVersionSignalCallback = onVersionSignal || null;
 }
 
 export function resetPulseState() {
@@ -97,7 +99,7 @@ export function updateBadgePillsInPlace() {
     if (unread > 0) {
       if (!dot) {
         dot = document.createElement("span");
-        dot.className = btn.dataset.nav ? "cs-red-dot cs-rail-badge" : "cs-red-dot";
+        dot.className = "cs-red-dot";
         dot.setAttribute("aria-hidden", "true");
         btn.appendChild(dot);
       }
@@ -147,6 +149,11 @@ export async function pollPulseOnce() {
   try {
     const d = await api.messagesPulse();
     if (!d.ok || !state.user) return;
+    if (onVersionSignalCallback && (d.web_build || d.app_version)) {
+      try {
+        onVersionSignalCallback({ webBuild: d.web_build || "", appVersion: d.app_version || "" });
+      } catch {}
+    }
     const prevLatest = state.pulse.latestMsgId;
     const prevUnmuted = state.pulse.unmutedUnreadCount;
     const lu = d.latest_unread || null;

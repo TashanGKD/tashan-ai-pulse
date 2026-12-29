@@ -27,6 +27,12 @@ export function compareSemver(a, b) {
 }
 
 export function triggerAppUpdateAction(actions) {
+  if (state.updateInfo?.isWebRefresh) {
+    showNotice("正在更新至最新界面…");
+    const cleanPath = location.pathname || "/";
+    location.replace(`${cleanPath}?_u=${Date.now()}`);
+    return;
+  }
   const nativeBridge = window.webkit?.messageHandlers?.xiaoyuMain;
   if (nativeBridge && window.__XIAOYU_APP_VERSION__) {
     showNotice("正在后台下载最新版小玉并自动重启更新…");
@@ -34,11 +40,7 @@ export function triggerAppUpdateAction(actions) {
     return;
   }
   if (nativeBridge && !window.__XIAOYU_APP_VERSION__) {
-    showNotice("请点击桌角小玉头顶的 ⬆ 蓝色角标即可自动原地更新，或复制下方命令一键升级");
-    return;
-  }
-  if (state.updateInfo?.isWebRefresh) {
-    location.reload();
+    showNotice("请点击桌角小玉头顶的 ⬆ 蓝色角标即可自动原地更新");
     return;
   }
   const ua = navigator.userAgent || "";
@@ -50,6 +52,29 @@ export function triggerAppUpdateAction(actions) {
 
 export function openUpdateModal(actions) {
   const u = state.updateInfo || {};
+  if (u.isWebRefresh) {
+    openModal("发现界面更新", `
+      <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:var(--cs-bg-canvas);border:1px solid var(--cs-border-light);">
+        <img src="assets/sprites/skin_jade.png" alt="小玉" style="width:40px;height:40px;object-fit:contain;flex-shrink:0;" />
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:14.5px;font-weight:600;color:var(--cs-text-1);">已有新版界面上线</div>
+          <div style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">无需重新安装，点一下 1 秒即可生效，登录状态不会丢失</div>
+        </div>
+      </div>
+    `, `
+      <button type="button" class="cs-btn" id="mUpdLater">稍后再说</button>
+      <button type="button" class="cs-btn cs-btn-primary" id="mUpdNow">${icon("refresh", 14)} 立即更新</button>
+    `, {
+      onMount: (root) => {
+        root.querySelector("#mUpdLater").onclick = () => closeModal();
+        root.querySelector("#mUpdNow").onclick = () => {
+          closeModal();
+          triggerAppUpdateAction(actions);
+        };
+      },
+    });
+    return;
+  }
   const nativeBridge = window.webkit?.messageHandlers?.xiaoyuMain;
   const isDesk = Boolean(window.__XIAOYU_DESKTOP__ || nativeBridge);
   const canSelfRestart = Boolean(nativeBridge && window.__XIAOYU_APP_VERSION__);
@@ -221,9 +246,14 @@ export function renderSettingsStage(stageEl, actions) {
   if (sub === "about") {
     const upd = state.updateInfo || {};
     const isDesk = Boolean(window.__XIAOYU_DESKTOP__ || window.webkit?.messageHandlers?.xiaoyuMain);
-    const curVer = upd.localVersion || window.__XIAOYU_APP_VERSION__ || "3.3.0";
+    const curVer = upd.localVersion || window.__XIAOYU_APP_VERSION__ || "3.3.1";
     const latestVer = upd.remoteVersion || state.petRelease?.version || curVer;
     const notes = upd.notes || state.petRelease?.notes || "当前已是最新版本。";
+    const updTitle = upd.isWebRefresh ? "发现界面新更新" : `发现新版本 v${esc(latestVer)}`;
+    const updDesc = upd.isWebRefresh
+      ? "无需重新安装，点一下 1 秒即可更新至最新界面，登录状态不会丢失。"
+      : esc(notes);
+    const updBtnText = upd.isWebRefresh ? "立即更新" : (isDesk ? "立即更新并重启" : "获取最新版本");
     stageEl.innerHTML = `${mobBar("关于与更新")}<div class="cs-stage-scroll">
       <div class="cs-settings-panel">
         <div class="cs-set-card" style="text-align:center;padding:28px 22px;">
@@ -232,11 +262,11 @@ export function renderSettingsStage(stageEl, actions) {
           <div class="mono" style="font-size:12.5px;color:var(--cs-text-3);margin-top:4px;">${isDesk ? `桌面客户端 v${esc(curVer)}` : `网页端 · 最新客户端 v${esc(latestVer)}`}</div>
           ${upd.hasUpdate ? `
             <div style="margin:16px auto 0;max-width:420px;padding:12px 14px;border-radius:12px;background:rgba(99,102,241,0.08);border:1px solid rgba(99,102,241,0.22);text-align:left;">
-              <div style="font-weight:600;color:#4338CA;font-size:13.5px;">发现新版本 v${esc(latestVer)}</div>
-              <div style="font-size:12.5px;color:var(--cs-text-2);margin-top:4px;line-height:1.55;">${esc(notes)}</div>
+              <div style="font-weight:600;color:#4338CA;font-size:13.5px;">${updTitle}</div>
+              <div style="font-size:12.5px;color:var(--cs-text-2);margin-top:4px;line-height:1.55;">${updDesc}</div>
             </div>
             <div style="margin-top:14px;display:flex;justify-content:center;gap:10px;">
-              <button type="button" class="cs-btn cs-btn-primary" id="aboutDoUpdate">${icon("download", 15)} ${isDesk ? "立即更新并重启" : "获取最新版本"}</button>
+              <button type="button" class="cs-btn cs-btn-primary" id="aboutDoUpdate">${icon(upd.isWebRefresh ? "refresh" : "download", 15)} ${updBtnText}</button>
             </div>
           ` : `
             <div style="font-size:13px;color:var(--cs-text-2);margin-top:12px;">✓ 当前已是最新版本</div>

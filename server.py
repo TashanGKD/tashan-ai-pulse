@@ -1155,6 +1155,45 @@ _DESKTOP_WEB_TICKETS: dict[str, dict[str, Any]] = {}
 _DESKTOP_SAFE_TOKEN_RE = re.compile(r"^[A-Za-z0-9._~-]{8,160}$")
 
 
+_WEB_BUILD_CACHE: dict[str, Any] = {"sig": None, "id": ""}
+
+
+def _current_pet_version() -> str:
+    ver_file = APP_DIR / "pet" / "VERSION"
+    if ver_file.is_file():
+        try:
+            v = ver_file.read_text(encoding="utf-8").strip()
+            if v:
+                return v[:24]
+        except Exception:
+            pass
+    return "3.3.1"
+
+
+def _compute_web_build_id() -> str:
+    web_root = APP_DIR / "web"
+    if not web_root.is_dir():
+        return ""
+    sig_parts: list[tuple[str, int, int]] = []
+    for p in sorted(web_root.rglob("*")):
+        if p.is_file() and p.suffix.lower() in (".html", ".js", ".css"):
+            try:
+                st = p.stat()
+                sig_parts.append((str(p.relative_to(web_root)), int(st.st_mtime_ns), int(st.st_size)))
+            except OSError:
+                continue
+    sig = tuple(sig_parts)
+    if _WEB_BUILD_CACHE["sig"] == sig and _WEB_BUILD_CACHE["id"]:
+        return str(_WEB_BUILD_CACHE["id"])
+    h = hashlib.sha256()
+    for rel, mtime_ns, size in sig_parts:
+        h.update(f"{rel}:{mtime_ns}:{size}\n".encode("utf-8"))
+    bid = h.hexdigest()[:12]
+    _WEB_BUILD_CACHE["sig"] = sig
+    _WEB_BUILD_CACHE["id"] = bid
+    return bid
+
+
 def _safe_desktop_next(raw_next: str) -> str:
     s = str(raw_next or "").strip()
     if not s or not s.startswith("/auth/desktop?") or "//" in s or "\r" in s or "\n" in s:
@@ -2585,7 +2624,14 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 if not target_index.exists():
                     self.send_json(500, {"error": "index.html missing"})
                     return
-                body = target_index.read_bytes()
+                if target_index == web_index:
+                    wb = _compute_web_build_id()
+                    html_txt = target_index.read_text(encoding="utf-8")
+                    if wb and "</head>" in html_txt:
+                        html_txt = html_txt.replace("</head>", f'  <meta name="xiaoyu-web-build" content="{wb}" />\n</head>', 1)
+                    body = html_txt.encode("utf-8")
+                else:
+                    body = target_index.read_bytes()
                 self.send_response(200)
                 self.send_common_headers()
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -3361,15 +3407,8 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 })
                 return
             if path == "/api/pet-release":
-                ver_file = APP_DIR / "pet" / "VERSION"
-                pet_ver = "3.1.3"
-                if ver_file.is_file():
-                    try:
-                        v = ver_file.read_text(encoding="utf-8").strip()
-                        if v:
-                            pet_ver = v[:24]
-                    except Exception:
-                        pass
+                pet_ver = _current_pet_version()
+                web_build = _compute_web_build_id()
                 reg_file = APP_DIR / "plugins" / "registry.json"
                 reg_bytes = reg_file.read_bytes() if reg_file.is_file() else b"{}"
                 plugins_hash = hashlib.sha256(reg_bytes).hexdigest()[:12]
@@ -3379,6 +3418,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     {
                         "ok": True,
                         "version": pet_ver,
+                        "web_build": web_build,
                         "notes": "左侧栏焕新升级，对话、通讯录、发现与小玉桌宠一目了然；设备、外观与账号统一归入左下角「设置」；新增版本更新自动提醒，点一下即可轻松升级。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
@@ -3519,6 +3559,8 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     "unmuted_unread_count": len(unmuted_unread),
                     "muted_peers": sorted(muted_peers),
                     "latest_msg_id": str((latest_any or {}).get("id") or ""),
+                    "app_version": _current_pet_version(),
+                    "web_build": _compute_web_build_id(),
                     "latest_msg_at": str((latest_any or {}).get("created_at") or ""),
                     "latest_unread": latest_un_out,
                 })

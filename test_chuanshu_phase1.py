@@ -645,6 +645,19 @@ class TestChuanshuPhase1(unittest.TestCase):
         self.assertEqual(st_wme, 200, wme)
         self.assertEqual(wme["account_id"], me["account_id"])
 
+        # 5. Unified web_build + app_version auto-update signals across /, /api/pet-release, and /api/messages/pulse
+        st_root, _, root_html = self._req_raw(wv_client, "/")
+        self.assertEqual(st_root, 200)
+        st_rel, rel_json = self._req_json(wv_client, "/api/pet-release")
+        self.assertEqual(st_rel, 200)
+        st_pul, pul_json = self._req_json(wv_client, "/api/messages/pulse")
+        self.assertEqual(st_pul, 200)
+        wb = rel_json.get("web_build") or ""
+        self.assertTrue(len(wb) >= 8, rel_json)
+        self.assertEqual(pul_json.get("web_build"), wb)
+        self.assertEqual(pul_json.get("app_version"), rel_json.get("version"))
+        self.assertIn(f'name="xiaoyu-web-build" content="{wb}"', root_html.decode("utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
