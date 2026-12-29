@@ -68,7 +68,7 @@
           </StackPanel>
         </Grid>
         <Button x:Name="Update" Visibility="Collapsed" Background="#2064BA" Foreground="White"
-                FontWeight="DemiBold" Content="Restart to Update →" Margin="0,0,0,8" Padding="8,6"/>
+                FontWeight="DemiBold" Content="立即更新并重启" Margin="0,0,0,8" Padding="8,6"/>
         <ScrollViewer x:Name="ShopScroll" MaxHeight="356" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="Collapsed">
           <StackPanel>

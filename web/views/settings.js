@@ -57,44 +57,32 @@ export function openUpdateModal(actions) {
   const localVer = u.localVersion || window.__XIAOYU_APP_VERSION__ || "3.2.1";
   const remoteVer = u.remoteVersion || state.petRelease?.version || "";
   const notes = u.notes || state.petRelease?.notes || "包含体验优化与稳定性提升。";
-  const siteBase = location.origin + location.pathname.replace(/\/[^/]*$/, "");
-  const macCmd = `curl -fsSL "${siteBase}/downloads/install-mac.sh" | bash`;
 
   openModal("发现新版「小玉」", `
     <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:var(--cs-bg-canvas);border:1px solid var(--cs-border-light);">
       <img src="assets/sprites/skin_jade.png" alt="小玉" style="width:40px;height:40px;object-fit:contain;flex-shrink:0;" />
       <div style="min-width:0;flex:1;">
         <div style="font-size:14.5px;font-weight:600;color:var(--cs-text-1);">v${esc(localVer)} → <span style="color:var(--cs-brand);">v${esc(remoteVer)}</span></div>
-        <div style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">${canSelfRestart ? "点击后自动下载并原地重启，登录状态保持不变" : (isLegacyDesk ? "本次升级完成后，后续版本可直接在主窗口一键重启更新" : "点击刷新网页或下载最新版桌面客户端")}</div>
+        <div style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">${canSelfRestart ? "更新期间会自动重启小玉，登录状态不受影响" : (isLegacyDesk ? "点桌面右下角小玉头顶的 ⬆ 图标即可自动更新" : "点击刷新或下载最新版客户端")}</div>
       </div>
     </div>
-    <div style="font-size:13px;color:var(--cs-text-2);line-height:1.6;padding:6px 2px;">${esc(notes)}</div>
+    <div style="font-size:13.5px;color:var(--cs-text-2);line-height:1.65;padding:6px 2px;">${esc(notes)}</div>
     ${isLegacyDesk ? `
       <div style="padding:10px 12px;border-radius:11px;background:rgba(24,121,119,0.08);border:1px solid rgba(24,121,119,0.20);font-size:12.5px;color:var(--cs-text-1);line-height:1.6;">
-        <div><strong>方式一（推荐 · 全自动）：</strong>点桌角小玉头顶的蓝色 <strong>⬆</strong> 角标（或展开桌宠面板点 <strong>Restart to Update →</strong>），自动下载并原地重启。</div>
-        <div style="margin-top:6px;"><strong>方式二（终端一行升级）：</strong></div>
-        <div class="mono" style="margin-top:4px;padding:6px 8px;border-radius:8px;background:#fff;border:1px solid var(--cs-border-light);font-size:11px;word-break:break-all;user-select:all;">${esc(macCmd)}</div>
+        当前旧版本需点一下<strong>桌面右下角小玉头顶的蓝色 ⬆ 图标</strong>完成本次自动升级；升完后，以后都可以直接在这里点「立即更新并重启」。
       </div>
     ` : ""}
   `, `
-    <button type="button" class="cs-btn" id="mUpdLater">稍后再说</button>
     ${isLegacyDesk
-      ? `<button type="button" class="cs-btn cs-btn-primary" id="mUpdCopyCmd">${icon("copy", 14)} 复制一行升级命令</button>`
-      : `<button type="button" class="cs-btn cs-btn-primary" id="mUpdNow">${icon("download", 14)} ${canSelfRestart ? "立即更新并重启" : "立即获取新版"}</button>`}
+      ? `<button type="button" class="cs-btn cs-btn-primary" id="mUpdLater">知道了</button>`
+      : `<button type="button" class="cs-btn" id="mUpdLater">稍后再说</button>
+         <button type="button" class="cs-btn cs-btn-primary" id="mUpdNow">${icon("download", 14)} ${canSelfRestart ? "立即更新并重启" : "立即获取新版"}</button>`}
   `, {
     onMount: (root) => {
       root.querySelector("#mUpdLater").onclick = () => closeModal();
       root.querySelector("#mUpdNow")?.addEventListener("click", () => {
         closeModal();
         triggerAppUpdateAction(actions);
-      });
-      root.querySelector("#mUpdCopyCmd")?.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(macCmd);
-          showNotice("已复制升级命令！粘贴到终端回车，3 秒即可完成原地更新");
-        } catch {
-          showNotice("请手动选中上方命令复制", true);
-        }
       });
     },
   });
@@ -171,21 +159,21 @@ export function renderSettingsStage(stageEl, actions) {
     stageEl.innerHTML = `${mobBar("小玉与外观")}<div class="cs-stage-scroll">
       <div class="cs-settings-panel">
         <h2 class="cs-stage-title" style="margin-bottom:4px;">小玉桌宠与外观</h2>
-        <div style="font-size:12.5px;color:var(--cs-text-3);margin-bottom:18px;">小玉是内置在客户端中的成长型桌宠，统计本机纯数字 AI 协作量与作息以驱动升级与健康关怀。</div>
+        <div style="font-size:12.5px;color:var(--cs-text-3);margin-bottom:18px;">小玉常驻在桌面右下角，陪伴你每天与 AI 一起探索并提醒劳逸结合。</div>
 
         <div class="cs-set-card">
           <div class="cs-detail-row">
             <div>
               <div style="font-weight:500;">显示小玉桌宠</div>
-              <div style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">常驻屏幕右下角，也可在左侧栏或右键 Dock 图标随时显隐</div>
+              <div style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">也可随时在左侧栏或右键程序坞图标一键显隐</div>
             </div>
             <button type="button" role="switch" aria-checked="${petVis ? "true" : "false"}" class="cs-switch ${petVis ? "on" : ""}" id="setPetVisSw"></button>
           </div>
           ${isDesk ? `
           <div class="cs-detail-row">
             <div>
-              <div style="font-weight:500;">本机成长与健康采集</div>
-              <div style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">仅汇总纯数字 Token 与时间戳，绝不读取对话正文、代码或主机名</div>
+              <div style="font-weight:500;">小玉成长与休息节律</div>
+              <div style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">开启后记录每日协作节律，用于小玉升级与休息提醒（不读取聊天正文与代码）</div>
             </div>
             <button type="button" role="switch" aria-checked="${colOn ? "true" : "false"}" class="cs-switch ${colOn ? "on" : ""}" id="setColSw"></button>
           </div>` : ""}
