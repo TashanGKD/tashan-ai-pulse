@@ -581,7 +581,7 @@ function renderManagedAiChatStage(stageEl, detailEl, t, actions, { fromPulse = f
       <div class="cs-chat-hd-r">
         ${!isMobile() ? `
           <button type="button" class="cs-btn-icon" id="csAiSearchHist" aria-label="查找聊天记录" title="查找聊天记录">${icon("search", 17)}</button>
-          <button type="button" class="cs-btn-icon ${state.rightPanelOpen ? "active" : ""}" id="csToggleRightBtn" aria-label="展开或收起详情" title="展开/收起详情">${icon("panel-right", 17)}</button>
+          ${!state.rightPanelOpen ? `<button type="button" class="cs-btn-icon" id="csToggleRightBtn" aria-label="展开详情栏" title="展开详情栏">${icon("panel-right", 17)}</button>` : ""}
         ` : ""}
       </div>
     </div>
@@ -631,6 +631,11 @@ function renderManagedAiChatStage(stageEl, detailEl, t, actions, { fromPulse = f
       const allMedia = msgs.flatMap((m) => m.attachments || []);
       const media = allMedia.slice(-6).reverse();
       detailEl.innerHTML = `
+        <div class="cs-detail-hd">
+          <span class="cs-detail-hd-title">对话详情</span>
+          <button type="button" class="cs-btn-icon active" id="csDetailCloseBtn" aria-label="收起详情栏" title="收起详情栏">${icon("panel-right", 17)}</button>
+        </div>
+        <div class="cs-detail-body">
         <div style="font-size:12px;font-weight:500;color:var(--cs-text-3);">对话对象与经手 AI</div>
         <div class="cs-subcard" style="margin-top:0;">
           <div class="cs-subcard-row" style="cursor:pointer;" id="csAiDetPeer">
@@ -669,7 +674,9 @@ function renderManagedAiChatStage(stageEl, detailEl, t, actions, { fromPulse = f
             </div>
           `}
         </div>
+        </div>
       `;
+      detailEl.querySelector("#csDetailCloseBtn")?.addEventListener("click", () => setPref("rightPanelOpen", "cs_right_open", false));
       detailEl.querySelector("#csAiDetActor")?.addEventListener("click", () => actions.openProfile(t.actor_id));
       detailEl.querySelector("#csAiDetPeer")?.addEventListener("click", () => actions.openProfile(t.peer_id));
       detailEl.querySelectorAll("[data-det-lb]").forEach((tile) => {
@@ -780,7 +787,7 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
       <div class="cs-chat-hd-r">
         ${!isMobile() ? `
           <button type="button" class="cs-btn-icon" id="csSearchHistBtn" aria-label="查找聊天记录" title="查找聊天记录">${icon("search", 17)}</button>
-          <button type="button" class="cs-btn-icon ${state.rightPanelOpen ? "active" : ""}" id="csToggleRightBtn" aria-label="展开或收起聊天详情" title="展开/收起聊天详情">${icon("panel-right", 17)}</button>
+          ${!state.rightPanelOpen ? `<button type="button" class="cs-btn-icon" id="csToggleRightBtn" aria-label="展开聊天详情" title="展开聊天详情">${icon("panel-right", 17)}</button>` : ""}
         ` : `
           <button type="button" class="cs-btn-icon" id="csMobDetailBtn" aria-label="聊天详情" title="聊天详情">${icon("more-horizontal", 20)}</button>
         `}
@@ -980,6 +987,11 @@ function renderDesktopDetailPanel(el, peer, msgs, actions) {
   const media = allMedia.slice(-6).reverse();
 
   el.innerHTML = `
+    <div class="cs-detail-hd">
+      <span class="cs-detail-hd-title">聊天详情</span>
+      <button type="button" class="cs-btn-icon active" id="csDetailCloseBtn" aria-label="收起聊天详情" title="收起聊天详情">${icon("panel-right", 17)}</button>
+    </div>
+    <div class="cs-detail-body">
     <div class="cs-detail-id" id="csDetailOpenProf" role="button" tabindex="0">
       ${avatarHtml({ name: peer.name, kind: peer.kind, ownerType: peer.owner_type, size: 58 })}
       <div style="font-size:15px;font-weight:600;display:flex;align-items:center;gap:5px;">
@@ -1024,8 +1036,10 @@ function renderDesktopDetailPanel(el, peer, msgs, actions) {
         </div>
       `}
     </div>
+    </div>
   `;
 
+  el.querySelector("#csDetailCloseBtn")?.addEventListener("click", () => setPref("rightPanelOpen", "cs_right_open", false));
   el.querySelector("#csDetailOpenProf").onclick = () => {
     if (peer.account_id !== "tashan-support") actions.openProfile(peer.account_id);
   };
