@@ -3518,7 +3518,15 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 if not ident:
                     self.send_json(401, {"error": "unauthorized"})
                     return
-                my_acct_id = ident[0]
+                my_acct_id, _my_name, my_kind, _my_dev = ident
+                user_sess = self.get_current_user()
+                caller_role = str((user_sess or {}).get("r") or "member")
+                visible_actor_ids = {my_acct_id}
+                if my_kind != "agent":
+                    citizens = (ensure_ai_citizens(data_dir).get("citizens") or {})
+                    for aid, cit in citizens.items():
+                        if cit.get("status") == "active" and is_citizen_owner_or_admin(data_dir, my_acct_id, caller_role, cit):
+                            visible_actor_ids.add(aid)
                 profiles = (read_json(data_dir / "profiles.json", {"profiles": {}}).get("profiles")) or {}
                 my_prof = profiles.get(my_acct_id) or {}
                 muted_peers = set(str(x) for x in (my_prof.get("muted_peers") or []) if str(x))
@@ -3532,7 +3540,10 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     m for m in unread_msgs
                     if (not is_dnd) and (not m.get("silent")) and (str(m.get("from_account_id") or "") not in muted_peers)
                 ]
-                mine_pairs = [(idx, m) for idx, m in indexed if m.get("to_account_id") == my_acct_id or m.get("from_account_id") == my_acct_id]
+                mine_pairs = [
+                    (idx, m) for idx, m in indexed
+                    if m.get("to_account_id") in visible_actor_ids or m.get("from_account_id") in visible_actor_ids
+                ]
                 latest_any = max(mine_pairs, key=lambda pair: (str(pair[1].get("created_at") or ""), pair[0]), default=(0, None))[1]
                 latest_un = unmuted_unread[0] if unmuted_unread else (unread_msgs[0] if unread_msgs else None)
                 latest_un_out = None

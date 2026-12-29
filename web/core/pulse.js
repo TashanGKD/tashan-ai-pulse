@@ -208,7 +208,7 @@ export async function pollPulseOnce() {
       }
     }
 
-    const hasChange = isFresh || (prevLatest && state.pulse.latestMsgId !== prevLatest);
+    const hasChange = isFresh || state.pulse.latestMsgId !== prevLatest;
     if (hasChange || unmutedCount !== prevUnmuted) {
       syncUnreadTitle(unmutedCount, lu && !lu.muted ? lu.from_name : "");
     }

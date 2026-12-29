@@ -499,6 +499,11 @@ class TestChuanshuPhase1(unittest.TestCase):
         )
         self.assertIn(st_ws2, (200, 201), ws2)
 
+        # Managed AI external messages must advance owner's /api/messages/pulse latest_msg_id immediately
+        st_mpulse, mpulse = self._req_json(mgr, "/api/messages/pulse")
+        self.assertEqual(st_mpulse, 200, mpulse)
+        self.assertEqual(mpulse["latest_msg_id"], ws2["message"]["id"])
+
         # Direct msg between 吾愿 and mgr
         st_wm, wm = self._req_json(
             ai_c,
