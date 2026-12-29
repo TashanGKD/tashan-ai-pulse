@@ -1,4 +1,4 @@
-﻿# Xiaoyu (Chuanshu Desktop) Windows Installer
+# Xiaoyu (Chuanshu Desktop) Windows Installer
 $ErrorActionPreference = "Stop"
 
 $BaseUrl = if ($env:XIAOYU_URL) { $env:XIAOYU_URL.TrimEnd("/") } else { "https://preview.tashan.ac.cn/quota" }
