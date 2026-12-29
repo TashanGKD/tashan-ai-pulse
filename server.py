@@ -3379,7 +3379,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     {
                         "ok": True,
                         "version": pet_ver,
-                        "notes": "小玉 v3.2.0：一壳双窗（内置传书主窗口 + 可开关小玉桌宠）、浏览器一键授权登录、内置本机成长/健康节律采集与统一经典小玉图标。",
+                        "notes": "小玉 v3.2.1：1:1 标准圆角小玉图标、点击 Dock 图标 0 毫秒瞬间唤起不再重载、新增右键 Dock 图标与传书左侧栏「桌宠」一键显隐开关。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
                         "plugins": [{"id": p["id"], "name": p["name"], "version": p["version"]} for p in plist],

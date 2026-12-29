@@ -503,6 +503,15 @@ function renderShell() {
           </button>
         </div>
         <div class="cs-rail-bot">
+          <button type="button" class="cs-rail-pet-btn ${window.__XIAOYU_PET_VISIBLE__ === false ? "is-off" : "is-on"}" id="railPetToggleBtn"
+            aria-label="${window.__XIAOYU_PET_VISIBLE__ === false ? "显示小玉桌宠" : "隐藏小玉桌宠"}"
+            title="${window.__XIAOYU_PET_VISIBLE__ === false ? "小玉桌宠：已隐藏（点击唤出）" : "小玉桌宠：显示中（点击隐藏）"}">
+            <span class="cs-rail-pet-wrap">
+              <img src="assets/sprites/skin_jade.png" alt="小玉桌宠" />
+              <span class="cs-rail-pet-led" aria-hidden="true"></span>
+            </span>
+            <span class="cs-rail-pet-lbl">桌宠</span>
+          </button>
           <button type="button" class="cs-rail-btn ${state.nav === "devices" ? "active" : ""}" data-nav="devices" aria-label="我的设备与算力" title="我的设备与算力">
             ${icon("cpu", 20)}
             ${hasOnlineDev ? `<span class="cs-rail-dot" aria-hidden="true"></span>` : ""}
@@ -541,6 +550,25 @@ function renderShell() {
 
   appEl.querySelector("#railMeBtn")?.addEventListener("click", () => openMyCardModal());
   appEl.querySelector("#railSettingsBtn")?.addEventListener("click", () => openSettingsModal(actions));
+  appEl.querySelector("#railPetToggleBtn")?.addEventListener("click", async () => {
+    const nativeBridge = window.webkit?.messageHandlers?.xiaoyuMain;
+    if (nativeBridge) {
+      const nextVis = window.__XIAOYU_PET_VISIBLE__ === false;
+      nativeBridge.postMessage({ type: "togglePet" });
+      showNotice(nextVis ? "已唤出小玉桌宠" : "已隐藏小玉桌宠");
+      return;
+    }
+    const nextVis = window.__XIAOYU_PET_VISIBLE__ === false;
+    window.__XIAOYU_PET_VISIBLE__ = nextVis;
+    try {
+      await fetch(`http://127.0.0.1:18799/${nextVis ? "show" : "hide"}`, { mode: "cors" }).catch(() => null);
+      await api.updatePetPrefs({ visible: nextVis }).catch(() => null);
+      showNotice(nextVis ? "已发送指令：显示小玉桌宠" : "已发送指令：隐藏小玉桌宠");
+    } catch {
+      showNotice("请先安装并打开桌面端「小玉」", true);
+    }
+    notify();
+  });
   appEl.querySelectorAll("[data-nav]").forEach((btn) => {
     btn.onclick = () => {
       const next = btn.dataset.nav;
@@ -694,5 +722,21 @@ document.addEventListener("keydown", (e) => {
   const mh = document.getElementById("modalHost");
   if (mh && !mh.classList.contains("hidden")) { closeModal(); }
 });
+
+window.addEventListener("xiaoyu-pet-state", (e) => {
+  const vis = Boolean(e?.detail?.visible);
+  window.__XIAOYU_PET_VISIBLE__ = vis;
+  const btn = document.getElementById("railPetToggleBtn");
+  if (btn) {
+    btn.classList.toggle("is-on", vis);
+    btn.classList.toggle("is-off", !vis);
+    btn.setAttribute("aria-label", vis ? "隐藏小玉桌宠" : "显示小玉桌宠");
+    btn.title = vis ? "小玉桌宠：显示中（点击隐藏）" : "小玉桌宠：已隐藏（点击唤出）";
+  }
+});
+
+if (window.webkit?.messageHandlers?.xiaoyuMain) {
+  try { window.webkit.messageHandlers.xiaoyuMain.postMessage({ type: "queryPetState" }); } catch {}
+}
 
 bootstrapUser();

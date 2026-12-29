@@ -16,6 +16,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
     var webView: WKWebView!
     var mainWindow: NSWindow?
     var mainWebView: WKWebView?
+    var mainWindowLoadedAuth = false
     var statusItem: NSStatusItem!
     var petToggleMenuItem: NSMenuItem?
     var collectToggleMenuItem: NSMenuItem?
@@ -120,8 +121,30 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        openMainWindow(forceWelcome: discoverCredentials().token == nil)
+        openMainWindow(forceWelcome: discoverCredentials().token == nil, forceReload: false)
         return true
+    }
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        let petItem = NSMenuItem(
+            title: window.isVisible ? "隐藏小玉桌宠" : "显示小玉桌宠",
+            action: #selector(toggleVisible),
+            keyEquivalent: ""
+        )
+        petItem.state = window.isVisible ? .on : .off
+        menu.addItem(petItem)
+        menu.addItem(NSMenuItem(title: "打开「传书」主窗口", action: #selector(menuOpenMainWindow), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "归位小玉到右下角", action: #selector(resetPosition), keyEquivalent: ""))
+        menu.addItem(NSMenuItem.separator())
+        let colOn = isBuiltInCollectorEnabled()
+        menu.addItem(NSMenuItem(
+            title: colOn ? "本机成长采集：已开启（点击暂停）" : "本机成长采集：已暂停（点击开启）",
+            action: #selector(toggleBuiltInCollector),
+            keyEquivalent: ""
+        ))
+        menu.addItem(NSMenuItem(title: "浏览器登录 / 切换账号", action: #selector(menuBrowserLogin), keyEquivalent: ""))
+        return menu
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -133,19 +156,44 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
     }
 
     func applyXiaoyuAppIcon() {
-        let iconPath = resolvePetDir().appendingPathComponent("assets/sprites/pose_working.png")
-        if let img = NSImage(contentsOf: iconPath) {
+        // 优先使用 1:1 规范圆角 AppIcon.icns；绝不用非正方形精灵原图覆盖 Dock 图标
+        if let res = Bundle.main.resourceURL {
+            let bundledIcns = res.appendingPathComponent("AppIcon.icns")
+            if let img = NSImage(contentsOf: bundledIcns) {
+                NSApp.applicationIconImage = img
+                return
+            }
+        }
+        let repoIcns = resolvePetDir().appendingPathComponent("assets/AppIcon.icns")
+        if let img = NSImage(contentsOf: repoIcns) {
             NSApp.applicationIconImage = img
         }
+    }
+
+    func makeAspectFitMenuBarIcon() -> NSImage? {
+        let iconPath = resolvePetDir().appendingPathComponent("assets/sprites/pose_working.png")
+        guard let src = NSImage(contentsOf: iconPath), src.size.width > 0, src.size.height > 0 else { return nil }
+        let side: CGFloat = 18
+        let scale = min(side / src.size.width, side / src.size.height)
+        let dw = src.size.width * scale
+        let dh = src.size.height * scale
+        let out = NSImage(size: NSSize(width: side, height: side))
+        out.lockFocus()
+        src.draw(
+            in: NSRect(x: (side - dw) / 2.0, y: (side - dh) / 2.0, width: dw, height: dh),
+            from: .zero,
+            operation: .sourceOver,
+            fraction: 1.0
+        )
+        out.unlockFocus()
+        out.isTemplate = false
+        return out
     }
 
     func setupMenuBar() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let btn = statusItem.button {
-            let iconPath = resolvePetDir().appendingPathComponent("assets/sprites/pose_working.png")
-            if let img = NSImage(contentsOf: iconPath) {
-                img.size = NSSize(width: 18, height: 18)
-                img.isTemplate = false
+            if let img = makeAspectFitMenuBarIcon() {
                 btn.image = img
                 btn.title = ""
             } else {
@@ -177,8 +225,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         collectToggleMenuItem?.title = colOn ? "本机成长采集：已开启（点击暂停）" : "本机成长采集：已暂停（点击开启）"
     }
 
+    func syncPetStateToMainWindow() {
+        let vis = window.isVisible ? "true" : "false"
+        let js = "window.__XIAOYU_DESKTOP__ = true; window.__XIAOYU_PET_VISIBLE__ = \(vis); window.dispatchEvent(new CustomEvent('xiaoyu-pet-state', { detail: { visible: \(vis) } }));"
+        mainWebView?.evaluateJavaScript(js, completionHandler: nil)
+    }
+
     @objc func menuOpenMainWindow() {
-        openMainWindow(forceWelcome: discoverCredentials().token == nil)
+        openMainWindow(forceWelcome: discoverCredentials().token == nil, forceReload: false)
     }
 
     @objc func menuBrowserLogin() {
@@ -194,6 +248,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
             pushPrefsToCloud(["visible": true])
         }
         updateMenuLabels()
+        syncPetStateToMainWindow()
     }
 
     @objc func toggleBuiltInCollector() {
@@ -247,6 +302,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         win.delegate = self
         let wv = WKWebView(frame: rect, configuration: wcfg)
         wv.autoresizingMask = [.width, .height]
+        wv.navigationDelegate = self
         win.contentView = wv
         mainWindow = win
         mainWebView = wv
@@ -301,18 +357,27 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         """
     }
 
-    func openMainWindow(forceWelcome: Bool = false) {
+    func openMainWindow(forceWelcome: Bool = false, forceReload: Bool = false) {
         let (win, wv) = ensureMainWindow()
         win.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         let creds = discoverCredentials()
         if forceWelcome || creds.token == nil {
+            mainWindowLoadedAuth = false
             wv.loadHTMLString(welcomeHTML(), baseURL: nil)
+            return
+        }
+        // 已加载过登录后的传书页面时直接唤起到前台，0ms 恢复原画面，绝不重复刷新出现「正在连接…」
+        if mainWindowLoadedAuth && !forceReload {
+            syncPetStateToMainWindow()
             return
         }
         guard let token = creds.token,
               let ticketUrl = URL(string: creds.baseUrl + "/api/desktop-auth/web-ticket") else {
-            if let u = URL(string: creds.baseUrl + "/") { wv.load(URLRequest(url: u)) }
+            if let u = URL(string: creds.baseUrl + "/") {
+                mainWindowLoadedAuth = true
+                wv.load(URLRequest(url: u))
+            }
             return
         }
         var req = URLRequest(url: ticketUrl, timeoutInterval: 8)
@@ -320,7 +385,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = Data("{}".utf8)
-        session.dataTask(with: req) { data, response, _ in
+        session.dataTask(with: req) { [weak self] data, response, _ in
             var target = creds.baseUrl + "/"
             if (response as? HTTPURLResponse)?.statusCode == 200,
                let data = data,
@@ -329,6 +394,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
                 target = creds.baseUrl + "/auth/desktop-session?ticket=" + ticket
             }
             DispatchQueue.main.async {
+                self?.mainWindowLoadedAuth = true
                 if let u = URL(string: target) {
                     wv.load(URLRequest(url: u))
                 }
@@ -465,8 +531,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
                 self.injectLocalPluginData()
                 self.updateMenuLabels()
                 self.window.orderFrontRegardless()
+                self.syncPetStateToMainWindow()
                 self.fetchAndPushData()
-                self.openMainWindow(forceWelcome: false)
+                self.openMainWindow(forceWelcome: false, forceReload: true)
                 self.runBuiltInCollector()
             }
         }.resume()
@@ -563,6 +630,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView == mainWebView {
+            syncPetStateToMainWindow()
+            return
+        }
         injectLocalPluginData()
         fetchAndPushData()
     }
@@ -627,6 +698,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
                   let type = body["type"] as? String else { return }
             if type == "browserLogin" { startBrowserLogin() }
             else if type == "hideMainWindow" { mainWindow?.orderOut(nil) }
+            else if type == "togglePet" { toggleVisible() }
+            else if type == "setPetVisible", let vis = body["visible"] as? Bool {
+                if vis { window.orderFrontRegardless() } else { window.orderOut(nil) }
+                pushPrefsToCloud(["visible": vis])
+                updateMenuLabels()
+                syncPetStateToMainWindow()
+            } else if type == "queryPetState" {
+                syncPetStateToMainWindow()
+            }
             return
         }
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true,
@@ -654,6 +734,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         case "hide":
             window.orderOut(nil)
             pushPrefsToCloud(["visible": false])
+            updateMenuLabels()
+            syncPetStateToMainWindow()
         case "savePrefs":
             var payload: [String: Any] = [:]
             if let nm = body["name"] as? String { payload["name"] = nm }
@@ -1244,6 +1326,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
                         self.lastCloudPrefsTs = version
                         if visible { self.window.orderFrontRegardless() }
                         else { self.window.orderOut(nil) }
+                        self.updateMenuLabels()
+                        self.syncPetStateToMainWindow()
                     }
                 }
                 if isWrite { self.refreshPending = true }
@@ -1301,6 +1385,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
                 self.revision &+= 1
                 if command == "/show" { self.window.orderFrontRegardless() }
                 if command == "/hide" { self.window.orderOut(nil) }
+                self.updateMenuLabels()
+                self.syncPetStateToMainWindow()
                 self.fetchAndPushData()
             }
             let body = status == 200 ? "{\"ok\":true}" : ""

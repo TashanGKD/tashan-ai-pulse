@@ -189,6 +189,25 @@
   position: absolute; top: 8px; right: 8px; width: 7px; height: 7px;
   border-radius: 50%; background: var(--cs-online); border: 1.5px solid var(--cs-bg-rail);
 }
+.cs-rail-pet-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  width: 46px; padding: 5px 2px 4px; border: 1px solid transparent; border-radius: 12px;
+  background: transparent; cursor: pointer; transition: background 0.14s, border-color 0.14s, opacity 0.14s;
+}
+.cs-rail-pet-btn:hover { background: var(--cs-brand-soft); border-color: rgba(24, 121, 119, 0.22); }
+.cs-rail-pet-btn.is-on { background: rgba(24, 121, 119, 0.10); border-color: rgba(24, 121, 119, 0.22); }
+.cs-rail-pet-btn.is-off { opacity: 0.68; }
+.cs-rail-pet-btn.is-off:hover { opacity: 1; }
+.cs-rail-pet-wrap { position: relative; width: 24px; height: 22px; display: flex; align-items: center; justify-content: center; }
+.cs-rail-pet-wrap img { width: 22px; height: 22px; object-fit: contain; display: block; }
+.cs-rail-pet-btn.is-off .cs-rail-pet-wrap img { filter: grayscale(0.75); }
+.cs-rail-pet-led {
+  position: absolute; right: -2px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%;
+  border: 1.5px solid var(--cs-bg-rail); background: #22C55E;
+}
+.cs-rail-pet-btn.is-off .cs-rail-pet-led { background: #94A3B8; }
+.cs-rail-pet-lbl { font-size: 10px; font-weight: 600; color: var(--cs-text-2); line-height: 1.1; }
+.cs-rail-pet-btn.is-on .cs-rail-pet-lbl { color: var(--cs-brand); }
 
 /* Middle Column (Session List / Directory / Discovery / Devices) */
 .cs-mid {
