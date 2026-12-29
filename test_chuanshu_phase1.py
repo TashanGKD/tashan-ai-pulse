@@ -562,6 +562,89 @@ class TestChuanshuPhase1(unittest.TestCase):
         _, str_data = self._req_json(stranger, "/api/messages?box=all&limit=50")
         self.assertEqual(str_data.get("managed_ai_threads"), [])
 
+    def test_05_desktop_browser_pkce_auth_web_ticket_and_fast_join(self):
+        import base64
+        import hashlib
+        import secrets
+        from urllib.parse import parse_qs, urlparse
+
+        u = self._client()
+        self._register(u, "desk_user", "Pass123456!", "桌面一键用户")
+        _, me = self._req_json(u, "/api/me")
+
+        # 1. Unified fast /join.md & installer endpoints
+        st_j, _, body_j = self._req_raw(u, "/join.md")
+        self.assertEqual(st_j, 200)
+        jtxt = body_j.decode("utf-8")
+        self.assertIn("install-mac.sh", jtxt)
+        self.assertIn("install-win.ps1", jtxt)
+        self.assertNotIn("api/join", jtxt)
+        for dlp in ("/downloads/install-mac.sh", "/downloads/install-win.ps1", "/downloads/install-linux.sh", "/downloads/Xiaoyu-macOS.dmg"):
+            st_dl, _, _ = self._req_raw(u, dlp)
+            self.assertEqual(st_dl, 200, f"{dlp} failed")
+
+        # 2. Invalid desktop auth params rejected
+        self.assertEqual(self._req_raw(u, "/auth/desktop?port=80&state=short&challenge=bad")[0], 400)
+
+        # 3. Valid PKCE flow: GET /auth/desktop -> POST approve -> POST exchange (wrong verifier fails, right succeeds, replay fails)
+        verifier = secrets.token_urlsafe(40)
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).decode("ascii").rstrip("=")
+        state_tok = secrets.token_urlsafe(16)
+        st_pg, _, pg_body = self._req_raw(u, f"/auth/desktop?port=45678&state={state_tok}&challenge={challenge}&platform=darwin")
+        self.assertEqual(st_pg, 200)
+        self.assertIn("确认授权登录本机「小玉」", pg_body.decode("utf-8"))
+
+        # Unauthenticated approve -> 401
+        anon = self._client()
+        self.assertEqual(self._req_json(anon, "/api/desktop-auth/approve", {"port": 45678, "state": state_tok, "challenge": challenge})[0], 401)
+        # Cross-origin approve -> 403
+        self.assertEqual(
+            self._req_json(u, "/api/desktop-auth/approve", {"port": 45678, "state": state_tok, "challenge": challenge}, headers={"Origin": "https://evil.example"})[0],
+            403,
+        )
+
+        st_ap, ap = self._req_json(
+            u,
+            "/api/desktop-auth/approve",
+            {"port": 45678, "state": state_tok, "challenge": challenge, "platform": "darwin", "device_name": "我的 MacBook"},
+        )
+        self.assertEqual(st_ap, 200, ap)
+        redir = ap["redirect_url"]
+        self.assertTrue(redir.startswith("http://127.0.0.1:45678/callback?"))
+        qs = parse_qs(urlparse(redir).query)
+        self.assertEqual(qs["state"][0], state_tok)
+        code = qs["code"][0]
+
+        # Wrong PKCE verifier -> 403 (and consumes code -> mint fresh one next)
+        st_bad, _ = self._req_json(anon, "/api/desktop-auth/exchange", {"code": code, "code_verifier": "wrong_verifier_12345678"})
+        self.assertEqual(st_bad, 403)
+
+        # Fresh approve + valid exchange -> returns tq_ token
+        _, ap2 = self._req_json(
+            u,
+            "/api/desktop-auth/approve",
+            {"port": 45678, "state": state_tok, "challenge": challenge, "platform": "darwin", "device_name": "我的 MacBook"},
+        )
+        code2 = parse_qs(urlparse(ap2["redirect_url"]).query)["code"][0]
+        st_ex, ex = self._req_json(anon, "/api/desktop-auth/exchange", {"code": code2, "code_verifier": verifier})
+        self.assertEqual(st_ex, 200, ex)
+        self.assertTrue(ex["token"].startswith("tq_"))
+        self.assertEqual(ex["account_id"], me["account_id"])
+        self.assertEqual(ex["device_name"], "我的 MacBook")
+
+        # Replay consumed code -> 403
+        self.assertEqual(self._req_json(anon, "/api/desktop-auth/exchange", {"code": code2, "code_verifier": verifier})[0], 403)
+
+        # 4. Desktop embedded WebView auto-login via web-ticket -> sets session cookie cleanly
+        st_wt, wt = self._req_json(anon, "/api/desktop-auth/web-ticket", {}, headers={"Authorization": f"Bearer {ex['token']}"})
+        self.assertEqual(st_wt, 200, wt)
+        wv_client = self._client()
+        st_sess, _, _ = self._req_raw(wv_client, f"/auth/desktop-session?ticket={wt['ticket']}")
+        self.assertEqual(st_sess, 200)
+        st_wme, wme = self._req_json(wv_client, "/api/me")
+        self.assertEqual(st_wme, 200, wme)
+        self.assertEqual(wme["account_id"], me["account_id"])
+
 
 if __name__ == "__main__":
     unittest.main()

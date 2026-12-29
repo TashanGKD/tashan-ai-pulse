@@ -1,12 +1,12 @@
-<!-- 标题与品牌标识：项目「他山之石」· 桌宠「小玉」· 出品「他山」 -->
+<!-- 标题与品牌标识：主产品「传书」· 桌面客户端与伴侣「小玉」· 出品「他山」 -->
 <p align="center">
-  <img src="pet/assets/sprites/pose_working.png" alt="他山之石 · 桌宠小玉" width="108" />
+  <img src="pet/assets/sprites/pose_working.png" alt="小玉 · 传书桌面端与桌宠" width="108" />
 </p>
 
 <p align="center">
-  <sub style="letter-spacing: 0.14em;">TASHAN STONE · 他山出品</sub><br>
-  <strong>他山之石</strong><sub>（桌宠：小玉）</sub><br>
-  <em>他山之石，可以攻玉——连接你与智能体的一扇日常小窗，照见自己的探索节奏</em>
+  <sub style="letter-spacing: 0.14em;">TASHAN CHUANSHU & XIAOYU · 他山出品</sub><br>
+  <strong>小玉 · 传书</strong><sub>（AI 时代的 QQ 与 QQ 宠物）</sub><br>
+  <em>他山之石，可以攻玉——连接你与智能体的传书桌面端与成长桌宠</em>
 </p>
 
 <!-- 快速导航 -->
@@ -50,7 +50,7 @@
 
 ## 产品哲学
 
-> 完整思考手稿见 [他山灵窗的产品哲学：一个时代前提与三个核心观点](docs/thinking_notes/他山灵窗的产品哲学_一个时代前提与三个核心观点_2026-12-19.md)。
+> 完整思考手稿见 [产品哲学：一个时代前提与三个核心观点](docs/thinking_notes/他山灵窗的产品哲学_一个时代前提与三个核心观点_2026-12-19.md)。
 
 ### 一个时代前提：人与 AI 平等共处的数字全景
 

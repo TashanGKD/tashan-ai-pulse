@@ -4,18 +4,29 @@ import Network
 import Darwin
 import AVFoundation
 import Accelerate
+import CryptoKit
 
 class PetPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
 
-class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     var window: PetPanel!
     var webView: WKWebView!
+    var mainWindow: NSWindow?
+    var mainWebView: WKWebView?
     var statusItem: NSStatusItem!
+    var petToggleMenuItem: NSMenuItem?
+    var collectToggleMenuItem: NSMenuItem?
     var refreshTimer: Timer?
+    var collectorTimer: Timer?
+    var collectorRunning = false
     var localListener: NWListener?
+    var authListener: NWListener?
+    var authStateTok: String?
+    var authVerifier: String?
+    var authBaseUrl: String?
     var lastCloudPrefsTs: String = ""
     var allowedOrigin: String?
     var busy = false
@@ -33,7 +44,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var isExpanded = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        let isBundle = resolveAppBundlePath() != nil
+        NSApp.setActivationPolicy(isBundle ? .regular : .accessory)
+        applyXiaoyuAppIcon()
 
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let origin = NSPoint(
@@ -89,23 +102,87 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         refreshTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(seconds), repeats: true) { [weak self] _ in
             self?.fetchAndPushData()
         }
+        collectorTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
+            self?.runBuiltInCollector()
+        }
+
+        let creds = discoverCredentials()
+        if creds.token == nil {
+            openMainWindow(forceWelcome: true)
+        } else {
+            if isBundle {
+                openMainWindow(forceWelcome: false)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                self?.runBuiltInCollector()
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openMainWindow(forceWelcome: discoverCredentials().token == nil)
+        return true
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if sender == mainWindow {
+            sender.orderOut(nil)
+            return false
+        }
+        return true
+    }
+
+    func applyXiaoyuAppIcon() {
+        let iconPath = resolvePetDir().appendingPathComponent("assets/sprites/pose_working.png")
+        if let img = NSImage(contentsOf: iconPath) {
+            NSApp.applicationIconImage = img
+        }
     }
 
     func setupMenuBar() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let btn = statusItem.button {
-            btn.title = "◆"
-            btn.toolTip = "小玉 · 他山出品"
+            let iconPath = resolvePetDir().appendingPathComponent("assets/sprites/pose_working.png")
+            if let img = NSImage(contentsOf: iconPath) {
+                img.size = NSSize(width: 18, height: 18)
+                img.isTemplate = false
+                btn.image = img
+                btn.title = ""
+            } else {
+                btn.title = "玉"
+            }
+            btn.toolTip = "小玉 · 传书桌面端"
         }
         let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "显示 / 隐藏桌宠", action: #selector(toggleVisible), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "归位到右下角", action: #selector(resetPosition), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "打开网页版小玉", action: #selector(openDashboard), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "打开「传书」主窗口", action: #selector(menuOpenMainWindow), keyEquivalent: "o"))
+        let petItem = NSMenuItem(title: "隐藏小玉桌宠", action: #selector(toggleVisible), keyEquivalent: "")
+        petToggleMenuItem = petItem
+        menu.addItem(petItem)
+        let colItem = NSMenuItem(title: "本机成长采集：已开启", action: #selector(toggleBuiltInCollector), keyEquivalent: "")
+        collectToggleMenuItem = colItem
+        menu.addItem(colItem)
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "立即刷新数据", action: #selector(manualRefresh), keyEquivalent: "r"))
+        menu.addItem(NSMenuItem(title: "在浏览器中登录 / 切换账号", action: #selector(menuBrowserLogin), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "立即同步成长数据", action: #selector(manualRefresh), keyEquivalent: "r"))
+        menu.addItem(NSMenuItem(title: "归位小玉到右下角", action: #selector(resetPosition), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "退出桌宠", action: #selector(quitApp), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "退出小玉", action: #selector(quitApp), keyEquivalent: "q"))
         statusItem.menu = menu
+        updateMenuLabels()
+    }
+
+    func updateMenuLabels() {
+        petToggleMenuItem?.title = window.isVisible ? "隐藏小玉桌宠" : "显示小玉桌宠"
+        let colOn = isBuiltInCollectorEnabled()
+        collectToggleMenuItem?.title = colOn ? "本机成长采集：已开启（点击暂停）" : "本机成长采集：已暂停（点击开启）"
+    }
+
+    @objc func menuOpenMainWindow() {
+        openMainWindow(forceWelcome: discoverCredentials().token == nil)
+    }
+
+    @objc func menuBrowserLogin() {
+        startBrowserLogin()
     }
 
     @objc func toggleVisible() {
@@ -116,6 +193,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             window.orderFrontRegardless()
             pushPrefsToCloud(["visible": true])
         }
+        updateMenuLabels()
+    }
+
+    @objc func toggleBuiltInCollector() {
+        let next = !isBuiltInCollectorEnabled()
+        setBuiltInCollectorEnabled(next)
+        updateMenuLabels()
+        if next { runBuiltInCollector() }
     }
 
     @objc func resetPosition() {
@@ -127,17 +212,328 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
     @objc func openDashboard() {
         let site = discoverCredentials().baseUrl
-        if PetProtocol.origin(site) != nil, let u = URL(string: site + "/#workspace") {
+        if PetProtocol.origin(site) != nil, let u = URL(string: site + "/") {
             NSWorkspace.shared.open(u)
         }
     }
 
     @objc func manualRefresh() {
+        runBuiltInCollector()
         fetchAndPushData()
     }
 
     @objc func quitApp() {
         NSApp.terminate(nil)
+    }
+
+    func ensureMainWindow() -> (NSWindow, WKWebView) {
+        if let mw = mainWindow, let wv = mainWebView {
+            return (mw, wv)
+        }
+        let wcfg = WKWebViewConfiguration()
+        wcfg.websiteDataStore = .default()
+        wcfg.userContentController.add(self, name: "xiaoyuMain")
+        let rect = NSRect(x: 0, y: 0, width: 1120, height: 740)
+        let win = NSWindow(
+            contentRect: rect,
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        win.title = "小玉 · 传书"
+        win.minSize = NSSize(width: 760, height: 520)
+        win.center()
+        win.isReleasedWhenClosed = false
+        win.delegate = self
+        let wv = WKWebView(frame: rect, configuration: wcfg)
+        wv.autoresizingMask = [.width, .height]
+        win.contentView = wv
+        mainWindow = win
+        mainWebView = wv
+        return (win, wv)
+    }
+
+    func welcomeHTML() -> String {
+        let spritePath = resolvePetDir().appendingPathComponent("assets/sprites/pose_working.png")
+        let b64 = (try? Data(contentsOf: spritePath))?.base64EncodedString() ?? ""
+        let logoTag = b64.isEmpty
+            ? "<div style='width:76px;height:76px;border-radius:20px;background:#187977;margin:0 auto 14px;'></div>"
+            : "<img src='data:image/png;base64,\(b64)' alt='小玉' style='width:84px;height:84px;object-fit:contain;margin:0 auto 14px;display:block;filter:drop-shadow(0 8px 18px rgba(24,121,119,0.22));' />"
+        return """
+        <!doctype html><html lang="zh-CN"><head><meta charset="utf-8" />
+        <style>
+          *{box-sizing:border-box;margin:0;padding:0}
+          body{min-height:100vh;display:flex;align-items:center;justify-content:center;
+            background:linear-gradient(155deg,#F3F8F8 0%,#E6F2F1 55%,#F8FAFC 100%);
+            font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;color:#0F172A;}
+          .card{width:400px;background:#fff;border-radius:24px;padding:36px 30px 28px;text-align:center;
+            border:1px solid rgba(24,121,119,0.14);box-shadow:0 22px 54px rgba(15,23,42,0.10);}
+          h1{font-size:24px;font-weight:700;letter-spacing:-0.01em;margin-bottom:6px;}
+          .sub{font-size:13.5px;color:#64748B;margin-bottom:24px;line-height:1.5;}
+          .btn{width:100%;border:none;border-radius:13px;padding:13px 18px;font-size:15px;font-weight:600;
+            background:#187977;color:#fff;cursor:pointer;transition:background .15s;}
+          .btn:hover{background:#136361;}
+          .ghost{margin-top:10px;width:100%;border:1px solid #E2E8F0;border-radius:12px;padding:10px 16px;
+            font-size:13px;font-weight:500;background:#fff;color:#475569;cursor:pointer;}
+          .ghost:hover{background:#F8FAFC;}
+          .status{min-height:20px;margin-top:12px;font-size:12.5px;color:#187977;}
+          .note{margin-top:18px;padding-top:14px;border-top:1px solid #F1F5F9;font-size:11.5px;color:#64748B;line-height:1.55;text-align:left;}
+        </style></head><body>
+          <div class="card">
+            \(logoTag)
+            <h1>欢迎使用「小玉」</h1>
+            <div class="sub">AI 时代的传书桌面端与你的桌角伴侣</div>
+            <button id="loginBtn" class="btn" type="button">在浏览器中登录</button>
+            <button id="petOnlyBtn" class="ghost" type="button">暂不登录，先看看桌宠</button>
+            <div id="st" class="status"></div>
+            <div class="note">登录后将自动连通传书主窗口、点亮桌宠小玉，并在本机统计纯数字 AI 协作量与作息以驱动小玉成长与健康；绝不读取对话正文、代码或主机名。</div>
+          </div>
+          <script>
+            document.getElementById('loginBtn').onclick = function() {
+              document.getElementById('st').textContent = '已打开浏览器，请在页面中点击「确认授权登录」…';
+              window.webkit && window.webkit.messageHandlers.xiaoyuMain.postMessage({ type: 'browserLogin' });
+            };
+            document.getElementById('petOnlyBtn').onclick = function() {
+              window.webkit && window.webkit.messageHandlers.xiaoyuMain.postMessage({ type: 'hideMainWindow' });
+            };
+          </script>
+        </body></html>
+        """
+    }
+
+    func openMainWindow(forceWelcome: Bool = false) {
+        let (win, wv) = ensureMainWindow()
+        win.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        let creds = discoverCredentials()
+        if forceWelcome || creds.token == nil {
+            wv.loadHTMLString(welcomeHTML(), baseURL: nil)
+            return
+        }
+        guard let token = creds.token,
+              let ticketUrl = URL(string: creds.baseUrl + "/api/desktop-auth/web-ticket") else {
+            if let u = URL(string: creds.baseUrl + "/") { wv.load(URLRequest(url: u)) }
+            return
+        }
+        var req = URLRequest(url: ticketUrl, timeoutInterval: 8)
+        req.httpMethod = "POST"
+        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = Data("{}".utf8)
+        session.dataTask(with: req) { data, response, _ in
+            var target = creds.baseUrl + "/"
+            if (response as? HTTPURLResponse)?.statusCode == 200,
+               let data = data,
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let ticket = obj["ticket"] as? String, !ticket.isEmpty {
+                target = creds.baseUrl + "/auth/desktop-session?ticket=" + ticket
+            }
+            DispatchQueue.main.async {
+                if let u = URL(string: target) {
+                    wv.load(URLRequest(url: u))
+                }
+            }
+        }.resume()
+    }
+
+    func randomUrlSafe(_ byteCount: Int) -> String {
+        var bytes = [UInt8](repeating: 0, count: byteCount)
+        _ = SecRandomCopyBytes(kSecRandomDefault, byteCount, &bytes)
+        return Data(bytes).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    func pkceChallenge(_ verifier: String) -> String {
+        let digest = SHA256.hash(data: Data(verifier.utf8))
+        return Data(digest).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    func startBrowserLogin() {
+        authListener?.cancel()
+        authListener = nil
+        let base = discoverCredentials().baseUrl
+        let verifier = randomUrlSafe(40)
+        let challenge = pkceChallenge(verifier)
+        let stateTok = randomUrlSafe(18)
+        authVerifier = verifier
+        authStateTok = stateTok
+        authBaseUrl = base
+
+        let params = NWParameters.tcp
+        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
+        guard let listener = try? NWListener(using: params) else { return }
+        authListener = listener
+        listener.stateUpdateHandler = { [weak self] st in
+            guard self != nil else { return }
+            if case .ready = st, let assigned = listener.port?.rawValue, assigned >= 1024 {
+                var comps = URLComponents(string: base + "/auth/desktop")
+                comps?.queryItems = [
+                    URLQueryItem(name: "port", value: String(assigned)),
+                    URLQueryItem(name: "state", value: stateTok),
+                    URLQueryItem(name: "challenge", value: challenge),
+                    URLQueryItem(name: "platform", value: "darwin"),
+                ]
+                if let url = comps?.url {
+                    DispatchQueue.main.async { NSWorkspace.shared.open(url) }
+                }
+            }
+        }
+        listener.newConnectionHandler = { [weak self] conn in
+            conn.start(queue: .main)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { conn.cancel() }
+            self?.handleAuthCallback(conn, Data())
+        }
+        listener.start(queue: .main)
+    }
+
+    func handleAuthCallback(_ conn: NWConnection, _ buffer: Data) {
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 8192 - buffer.count) { [weak self] data, _, done, err in
+            guard let self = self, let data = data, !data.isEmpty, err == nil else { conn.cancel(); return }
+            let all = buffer + data
+            guard let text = String(data: all, encoding: .utf8) else { conn.cancel(); return }
+            if !text.contains("\r\n\r\n") && all.count < 8192 && !done {
+                self.handleAuthCallback(conn, all)
+                return
+            }
+            let firstLine = text.components(separatedBy: "\r\n").first ?? ""
+            let parts = firstLine.split(separator: " ")
+            let targetPath = parts.count >= 2 ? String(parts[1]) : "/"
+            let comps = URLComponents(string: "http://127.0.0.1" + targetPath)
+            let code = comps?.queryItems?.first(where: { $0.name == "code" })?.value ?? ""
+            let gotState = comps?.queryItems?.first(where: { $0.name == "state" })?.value ?? ""
+
+            guard comps?.path == "/callback", !code.isEmpty, gotState == self.authStateTok,
+                  let verifier = self.authVerifier, let base = self.authBaseUrl else {
+                let errHtml = "<!doctype html><meta charset='utf-8'><h3>授权已失效，请回到小玉重试。</h3>"
+                let resp = "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(errHtml.utf8.count)\r\nConnection: close\r\n\r\n\(errHtml)"
+                conn.send(content: Data(resp.utf8), completion: .contentProcessed { _ in conn.cancel() })
+                return
+            }
+
+            let okHtml = """
+            <!doctype html><meta charset="utf-8"><title>小玉登录成功</title>
+            <body style="font-family:-apple-system,PingFang SC,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#F3F8F8;margin:0;color:#0F172A">
+            <div style="background:#fff;padding:30px 34px;border-radius:20px;box-shadow:0 16px 40px rgba(15,23,42,.09);text-align:center">
+              <h2 style="color:#187977;margin:0 0 8px">✓ 已成功登录「小玉」</h2>
+              <p style="color:#64748B;margin:0;font-size:14px">传书主窗口与小玉桌宠已同步点亮，你可以关闭此标签页了。</p>
+            </div></body>
+            """
+            let resp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(okHtml.utf8.count)\r\nConnection: close\r\n\r\n\(okHtml)"
+            conn.send(content: Data(resp.utf8), completion: .contentProcessed { _ in conn.cancel() })
+            self.authListener?.cancel()
+            self.authListener = nil
+            self.exchangeDesktopAuthCode(base: base, code: code, verifier: verifier)
+        }
+    }
+
+    func exchangeDesktopAuthCode(base: String, code: String, verifier: String) {
+        guard let url = URL(string: base + "/api/desktop-auth/exchange") else { return }
+        var req = URLRequest(url: url, timeoutInterval: 15)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["code": code, "code_verifier": verifier])
+        session.dataTask(with: req) { [weak self] data, response, _ in
+            guard let self = self,
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  let data = data,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let tok = obj["token"] as? String, !tok.isEmpty else { return }
+            let cfgDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".tashan-quota")
+            try? FileManager.default.createDirectory(at: cfgDir, withIntermediateDirectories: true)
+            let cfgFile = cfgDir.appendingPathComponent("pet_config.json")
+            let tmpFile = cfgDir.appendingPathComponent("pet_config.tmp")
+            let saved: [String: Any] = [
+                "base_url": base,
+                "token": tok,
+                "account_id": obj["account_id"] ?? "",
+                "display_name": obj["display_name"] ?? "",
+                "yu_number": obj["yu_number"] ?? "",
+                "device_name": obj["device_name"] ?? "我的 Mac",
+                "collect_enabled": true,
+            ]
+            if let jData = try? JSONSerialization.data(withJSONObject: saved, options: [.prettyPrinted]) {
+                try? jData.write(to: tmpFile, options: .atomic)
+                chmod(tmpFile.path, 0o600)
+                _ = try? FileManager.default.replaceItemAt(cfgFile, withItemAt: tmpFile)
+            }
+            DispatchQueue.main.async {
+                self.injectLocalPluginData()
+                self.updateMenuLabels()
+                self.window.orderFrontRegardless()
+                self.fetchAndPushData()
+                self.openMainWindow(forceWelcome: false)
+                self.runBuiltInCollector()
+            }
+        }.resume()
+    }
+
+    func isBuiltInCollectorEnabled() -> Bool {
+        let cfgPath = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".tashan-quota/pet_config.json")
+        if let data = try? Data(contentsOf: cfgPath),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let v = obj["collect_enabled"] as? Bool {
+            return v
+        }
+        return true
+    }
+
+    func setBuiltInCollectorEnabled(_ enabled: Bool) {
+        let cfgDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".tashan-quota")
+        let cfgPath = cfgDir.appendingPathComponent("pet_config.json")
+        var obj = [String: Any]()
+        if let data = try? Data(contentsOf: cfgPath),
+           let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            obj = parsed
+        }
+        obj["collect_enabled"] = enabled
+        if let jData = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted]) {
+            try? FileManager.default.createDirectory(at: cfgDir, withIntermediateDirectories: true)
+            try? jData.write(to: cfgPath, options: .atomic)
+            chmod(cfgPath.path, 0o600)
+        }
+    }
+
+    func resolveBundledAgentScript() -> String? {
+        var candidates = [URL]()
+        if let res = Bundle.main.resourceURL {
+            candidates.append(res.appendingPathComponent("agent.py"))
+        }
+        candidates.append(resolvePetDir().deletingLastPathComponent().appendingPathComponent("agent.py"))
+        candidates.append(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".tashan-quota/agent.py"))
+        for u in candidates where FileManager.default.isReadableFile(atPath: u.path) {
+            return u.path
+        }
+        return nil
+    }
+
+    func runBuiltInCollector() {
+        guard !collectorRunning, isBuiltInCollectorEnabled() else { return }
+        let creds = discoverCredentials()
+        guard let token = creds.token, !token.isEmpty,
+              let script = resolveBundledAgentScript() else { return }
+        collectorRunning = true
+        let ingestUrl = creds.baseUrl + "/api/ingest"
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            defer {
+                DispatchQueue.main.async {
+                    self?.collectorRunning = false
+                    self?.fetchAndPushData()
+                }
+            }
+            let py = FileManager.default.isExecutableFile(atPath: "/usr/bin/python3") ? "/usr/bin/python3" : "/usr/bin/env"
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: py)
+            proc.arguments = (py == "/usr/bin/env" ? ["python3"] : []) + [script, "--server", ingestUrl, "--token", token, "--fetch-quota"]
+            proc.standardOutput = FileHandle.nullDevice
+            proc.standardError = FileHandle.nullDevice
+            try? proc.run()
+            proc.waitUntilExit()
+        }
     }
 
     func loadUI() {
@@ -151,6 +547,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func resolvePetDir() -> URL {
         if let env = ProcessInfo.processInfo.environment["TASHAN_PET_DIR"], !env.isEmpty {
             return URL(fileURLWithPath: env)
+        }
+        if let res = Bundle.main.resourceURL {
+            let bundledPet = res.appendingPathComponent("pet")
+            if FileManager.default.fileExists(atPath: bundledPet.appendingPathComponent("manifest.json").path) {
+                return bundledPet
+            }
+            if FileManager.default.fileExists(atPath: res.appendingPathComponent("manifest.json").path) {
+                return res
+            }
         }
         let exeURL = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
         // If binary is in pet/mac/TashanPet, parent.parent is pet/
@@ -175,12 +580,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         let directVer = petDir.appendingPathComponent("VERSION")
         let repoVer = repoRoot.appendingPathComponent("pet/VERSION")
         let verPath = FileManager.default.fileExists(atPath: directVer.path) ? directVer : repoVer
-        let petVer = ((try? String(contentsOf: verPath, encoding: .utf8)) ?? "3.1.1")
+        let petVer = ((try? String(contentsOf: verPath, encoding: .utf8)) ?? "3.2.0")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let safeVer = petVer.isEmpty ? "3.1.1" : petVer
-        let safeBase = discoverCredentials().baseUrl.replacingOccurrences(of: "\"", with: "")
+        let safeVer = petVer.isEmpty ? "3.2.0" : petVer
+        let creds = discoverCredentials()
+        let safeBase = creds.baseUrl.replacingOccurrences(of: "\"", with: "")
+        let isLoggedInJS = creds.token != nil ? "true" : "false"
         webView.evaluateJavaScript(
-            "window.__PET_VERSION__ = \"\(safeVer)\"; window.__SERVER_BASE__ = \"\(safeBase)\";",
+            "window.__PET_VERSION__ = \"\(safeVer)\"; window.__SERVER_BASE__ = \"\(safeBase)\"; window.__IS_LOGGED_IN__ = \(isLoggedInJS);",
             completionHandler: nil
         )
         let regPath = repoRoot.appendingPathComponent("plugins/registry.json")
@@ -214,6 +621,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "xiaoyuMain" {
+            guard message.frameInfo.isMainFrame,
+                  let body = message.body as? [String: Any],
+                  let type = body["type"] as? String else { return }
+            if type == "browserLogin" { startBrowserLogin() }
+            else if type == "hideMainWindow" { mainWindow?.orderOut(nil) }
+            return
+        }
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true,
               let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
         switch type {
@@ -224,8 +639,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         case "resize":
             let expanded = (body["expanded"] as? Bool) ?? false
             resizeWindow(expanded: expanded)
+        case "openMainWindow":
+            openMainWindow(forceWelcome: discoverCredentials().token == nil)
+        case "browserLogin":
+            startBrowserLogin()
         case "openUrl":
-            openDashboard()
+            if let rawU = body["url"] as? String, rawU.hasPrefix("https://"), let u = URL(string: rawU) {
+                NSWorkspace.shared.open(u)
+            } else {
+                openMainWindow(forceWelcome: discoverCredentials().token == nil)
+            }
         case "refresh":
             fetchAndPushData()
         case "hide":
@@ -841,10 +1264,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
         }
         displayedMessageIDs = ids
+        let isLoggedInJS = discoverCredentials().token != nil ? "true" : "false"
         let payload = online ?? PetProtocol.offline()
         let text = payload.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
             .flatMap { String(data: $0, encoding: .utf8) } ?? "null"
-        webView.evaluateJavaScript("window.onPetData && window.onPetData(\(text))", completionHandler: nil)
+        webView.evaluateJavaScript("window.__IS_LOGGED_IN__ = \(isLoggedInJS); window.onPetData && window.onPetData(\(text))", completionHandler: nil)
     }
 
     func startLocalControlServer() {

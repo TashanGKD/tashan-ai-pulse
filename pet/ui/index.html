@@ -565,6 +565,12 @@
         </div>
       </div>
 
+      <div id="mpLoginCard" class="hidden" style="background:rgba(24,121,119,0.08);border:1px solid rgba(24,121,119,0.22);border-radius:12px;padding:10px 11px;display:flex;flex-direction:column;gap:7px;">
+        <div style="font-size:12px;font-weight:700;color:#0F172A;">登录传书，点亮你的小玉</div>
+        <div style="font-size:10.5px;color:#475569;line-height:1.45;">浏览器一键授权，自动同步传书消息与成长/健康节律（仅统计纯数字，不读正文）。</div>
+        <button type="button" class="mp-btn mp-btn-primary" id="btnBrowserLogin">在浏览器中一键登录</button>
+      </div>
+
       <div class="mp-grid" id="mpClassicGrid">
         <div class="mp-stat">
           <div class="mp-stat-lbl">我今日协作量</div>
@@ -590,7 +596,7 @@
 
       <div class="mp-footer">
         <button class="mp-btn mp-btn-ghost" id="btnRefresh">刷新</button>
-        <button class="mp-btn mp-btn-primary" id="btnOpenWeb">打开「他山之石」网页 ↗</button>
+        <button class="mp-btn mp-btn-primary" id="btnOpenWeb">打开「传书」</button>
       </div>
     </div>
 
@@ -618,6 +624,7 @@
       </div>
 
       <div class="mp-footer">
+        <button class="mp-btn mp-btn-ghost" id="btnSwitchAccount">切换账号</button>
         <button class="mp-btn mp-btn-ghost" id="btnHideFromSet">隐藏桌宠</button>
         <button class="mp-btn mp-btn-primary" id="btnDoneSet">完成</button>
       </div>
@@ -690,7 +697,7 @@
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
     <div class="cap-sep"></div>
-    <button class="cap-btn" id="capWeb" title="在浏览器打开「他山之石」网页">
+    <button class="cap-btn" id="capWeb" title="打开「传书」主窗口">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
       </svg>
@@ -863,9 +870,34 @@ function applyVisualState() {
     document.getElementById("mpInboxFrom").textContent = "✉ 小玉传书";
     document.getElementById("mpInboxCount").textContent = "";
   }
+  const isLoggedIn = window.__IS_LOGGED_IN__ !== false;
+  const loginCard = document.getElementById("mpLoginCard");
+  if (loginCard) loginCard.classList.toggle("hidden", isLoggedIn);
+  if (!isLoggedIn) {
+    document.getElementById("bubbleDot").className = "bubble-dot idle";
+    const mpDotEl = document.getElementById("mpDot");
+    const presLblEl = document.getElementById("presenceLabel");
+    if (mpDotEl) mpDotEl.style.background = "#94A3B8";
+    if (presLblEl) presLblEl.textContent = "未登录";
+    document.getElementById("bubbleTitle").textContent = petName + " · 未登录";
+    document.getElementById("bubbleSub").textContent = "点击在浏览器中一键登录传书";
+    document.getElementById("mpTeamOnline").textContent = "未登录";
+    document.getElementById("mpQuotaSub").textContent = "等待登录连接";
+    document.getElementById("mpTeamList").textContent = "登录后同步传书消息与成长节律";
+    if (!d) {
+      ["mpMyToday", "mpMySub", "mpTopModel", "mpSyncTime"].forEach(
+        id => document.getElementById(id).textContent = "—");
+      return;
+    }
+  }
   if (!d) {
-    document.getElementById("bubbleTitle").textContent = petName + " · 暂无当日数据";
-    document.getElementById("bubbleSub").textContent = "等待下一次同步";
+    document.getElementById("bubbleDot").className = "bubble-dot idle";
+    const mpDotEl = document.getElementById("mpDot");
+    const presLblEl = document.getElementById("presenceLabel");
+    if (mpDotEl) mpDotEl.style.background = "#94A3B8";
+    if (presLblEl) presLblEl.textContent = "连接中";
+    document.getElementById("bubbleTitle").textContent = petName + " · 等待同步";
+    document.getElementById("bubbleSub").textContent = "正在连接传书服务";
     ["mpMyToday", "mpMySub", "mpTeamOnline", "mpQuotaSub", "mpTopModel", "mpSyncTime"].forEach(
       id => document.getElementById(id).textContent = "—");
     document.getElementById("mpTeamList").textContent = "离线时仅显示本机用量";
@@ -1016,8 +1048,13 @@ function applyVisualState() {
     invisible: { label: "隐身", color: "#94A3B8" },
     offline: { label: "离线", color: "#CBD5E1" },
   };
-  const myPres = (m && m.presence && PRES_META[m.presence]) ? m.presence : "online";
-  const pm = PRES_META[myPres];
+  const isOnlineCloud = Boolean(d && d.team && window.__IS_LOGGED_IN__ !== false);
+  const myPres = !isOnlineCloud
+    ? (window.__IS_LOGGED_IN__ === false ? "offline" : "away")
+    : ((m && m.presence && PRES_META[m.presence]) ? m.presence : "online");
+  const pm = !isOnlineCloud
+    ? { label: window.__IS_LOGGED_IN__ === false ? "未登录" : "离线", color: window.__IS_LOGGED_IN__ === false ? "#94A3B8" : "#F59E0B" }
+    : PRES_META[myPres];
   const mpDotEl = document.getElementById("mpDot");
   const presLblEl = document.getElementById("presenceLabel");
   if (mpDotEl) mpDotEl.style.background = pm.color;
@@ -1631,8 +1668,10 @@ document.getElementById("capSkin").onclick = () => {
   triggerBoing();
   postNative({ type: "savePrefs", skin: currentSkin });
 };
-document.getElementById("capWeb").onclick = () => postNative({ type: "openUrl" });
-document.getElementById("btnOpenWeb").onclick = () => postNative({ type: "openUrl" });
+document.getElementById("capWeb").onclick = () => postNative({ type: "openMainWindow" });
+document.getElementById("btnOpenWeb").onclick = () => postNative({ type: "openMainWindow" });
+document.getElementById("btnBrowserLogin")?.addEventListener("click", () => postNative({ type: "browserLogin" }));
+document.getElementById("btnSwitchAccount")?.addEventListener("click", () => { closePanel(); postNative({ type: "browserLogin" }); });
 document.getElementById("btnRefresh").onclick = () => {
   document.getElementById("bubbleSub").textContent = "正在刷新...";
   postNative({ type: "refresh" });

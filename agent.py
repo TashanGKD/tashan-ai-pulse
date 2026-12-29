@@ -37,7 +37,7 @@ import urllib.request
 
 
 CST = timezone(timedelta(hours=8))
-AGENT_VERSION = "3.1.3"
+AGENT_VERSION = "3.2.0"
 DEFAULT_RELEASE_BASE = "https://preview.tashan.ac.cn/quota"
 CACHE_VERSION = 2
 MAX_FILE_BYTES = 250 * 1024 * 1024  # Skip pathological >250MB single logs to stay fast
@@ -1524,10 +1524,125 @@ def run_agent_update(server: str = DEFAULT_RELEASE_BASE, apply_update: bool = Fa
     return 0
 
 
+def run_browser_login(server: str = DEFAULT_RELEASE_BASE, device_name: str = "") -> int:
+    import base64
+    import hashlib
+    import http.server
+    import secrets
+    import urllib.parse
+    import webbrowser
+
+    base = _inbox_base_url(server) if server else DEFAULT_RELEASE_BASE
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).decode("ascii").rstrip("=")
+    state_tok = secrets.token_urlsafe(18)
+    result_box: dict[str, str] = {}
+
+    class _CallbackHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+        def do_GET(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            if parsed.path != "/callback":
+                self.send_response(404)
+                self.end_headers()
+                return
+            q = urllib.parse.parse_qs(parsed.query)
+            got_state = (q.get("state") or [""])[0]
+            got_code = (q.get("code") or [""])[0]
+            if got_state != state_tok or not got_code:
+                self.send_response(400)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write("<!doctype html><meta charset='utf-8'><h3>授权参数无效，请回到小玉重试。</h3>".encode("utf-8"))
+                return
+            result_box["code"] = got_code
+            html_ok = (
+                "<!doctype html><meta charset='utf-8'><title>小玉登录成功</title>"
+                "<body style='font-family:-apple-system,PingFang SC,sans-serif;display:flex;align-items:center;"
+                "justify-content:center;min-height:100vh;background:#F3F8F8;color:#0F172A;margin:0'>"
+                "<div style='background:#fff;padding:28px 32px;border-radius:18px;box-shadow:0 12px 32px rgba(15,23,42,.08);text-align:center'>"
+                "<h2 style='color:#187977;margin:0 0 8px'>✓ 登录成功</h2>"
+                "<p style='color:#64748B;margin:0;font-size:14px'>本机「小玉」已完成授权连接，可以关闭此页面了。</p></div></body>"
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(html_ok)))
+            self.end_headers()
+            self.wfile.write(html_ok)
+
+    httpd = http.server.HTTPServer(("127.0.0.1", 0), _CallbackHandler)
+    httpd.timeout = 180
+    port = httpd.server_address[1]
+    qs = urllib.parse.urlencode({
+        "port": port,
+        "state": state_tok,
+        "challenge": challenge,
+        "platform": sys.platform,
+        "device_name": device_name,
+    })
+    auth_url = f"{base}/auth/desktop?{qs}"
+    print(f"正在打开浏览器进行小玉一键授权登录：\n  {auth_url}")
+    try:
+        webbrowser.open(auth_url)
+    except Exception:
+        pass
+    deadline = time.time() + 180
+    while "code" not in result_box and time.time() < deadline:
+        httpd.handle_request()
+    httpd.server_close()
+    if "code" not in result_box:
+        print("登录超时，请重试。", file=sys.stderr)
+        return 1
+
+    ex_req = urllib.request.Request(
+        f"{base}/api/desktop-auth/exchange",
+        data=json.dumps({"code": result_box["code"], "code_verifier": verifier}).encode("utf-8"),
+        headers={"Content-Type": "application/json", "User-Agent": f"tashan-quota-agent/{AGENT_VERSION}"},
+        method="POST",
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(ex_req, timeout=20) as resp:
+            ex_data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        with urllib.request.urlopen(ex_req, timeout=20) as resp:
+            ex_data = json.loads(resp.read().decode("utf-8"))
+    token = str(ex_data.get("token") or "")
+    if not token:
+        print("换取设备凭证失败。", file=sys.stderr)
+        return 1
+    cfg_dir = Path.home() / ".tashan-quota"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    cfg_file = cfg_dir / "pet_config.json"
+    cfg_payload = {
+        "base_url": base,
+        "token": token,
+        "account_id": ex_data.get("account_id") or "",
+        "display_name": ex_data.get("display_name") or "",
+        "yu_number": ex_data.get("yu_number") or "",
+        "device_name": ex_data.get("device_name") or "",
+        "collect_enabled": True,
+    }
+    tmp = cfg_file.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        os.chmod(tmp, 0o600)
+    except Exception:
+        pass
+    os.replace(tmp, cfg_file)
+    print(f"✓ 小玉登录成功：{cfg_payload['display_name']} (#{cfg_payload['yu_number']}) · 设备 {cfg_payload['device_name']}")
+    print(f"✓ 凭据已安全保存至 {cfg_file}")
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description="Report local multi-AI token/quota stats (numbers only).")
     p.add_argument("--server", default="", help="Ingest endpoint URL, e.g. https://preview.tashan.ac.cn/quota/api/ingest")
     p.add_argument("--token", default="", help="Device ingest token (tq_...)")
+    p.add_argument("--login", action="store_true", help="One-click browser login (PKCE loopback) and save ~/.tashan-quota/pet_config.json")
+    p.add_argument("--device-name", default="", help="Optional friendly device alias when using --login")
     p.add_argument("--ledger", default="", help="Optional agy CLI usage_ledger.jsonl path (for headless servers)")
     p.add_argument("--cache-file", default=str(Path.home() / ".tashan-quota" / "scan_cache.json"))
     p.add_argument("--fetch-quota", action="store_true", help="Also run `agy usage` if installed")
@@ -1554,6 +1669,12 @@ def main() -> int:
     p.add_argument("--self-update", action="store_true", help="Download, compile-verify, and atomically self-update agent.py from server")
     p.add_argument("--dry-run", action="store_true")
     args = p.parse_args()
+
+    if args.login:
+        return run_browser_login(
+            server=args.server or DEFAULT_RELEASE_BASE,
+            device_name=args.device_name,
+        )
 
     if args.check_update or args.self_update:
         return run_agent_update(

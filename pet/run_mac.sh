@@ -23,7 +23,7 @@ if [[ -x "$BIN" && ! "$SRC" -nt "$BIN" && ! "$PROTOCOL" -nt "$BIN" ]]; then
   fi
 else
   echo "Building 小玉（XiaoYu · macOS native）..."
-  swiftc -parse-as-library -O -framework Cocoa -framework WebKit -framework Network -framework AVFoundation -framework Accelerate "$SRC" "$PROTOCOL" -o "$BIN"
+  swiftc -parse-as-library -O -framework Cocoa -framework WebKit -framework Network -framework AVFoundation -framework Accelerate -framework CryptoKit "$SRC" "$PROTOCOL" -o "$BIN"
 fi
 
 # Register macOS LaunchAgent so pet starts automatically after reboot/login

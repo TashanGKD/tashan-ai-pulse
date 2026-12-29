@@ -29,6 +29,7 @@ namespace TashanStone
         readonly Func<Connection> load;
         readonly Func<Snapshot> fallback;
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Config.refresh_seconds) };
+        readonly DispatcherTimer collectorTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
         readonly DispatcherTimer poke = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         readonly Dictionary<string, BitmapImage> art = new Dictionary<string, BitmapImage>();
         readonly Dictionary<string, Button> swatches = new Dictionary<string, Button>();
@@ -98,6 +99,7 @@ namespace TashanStone
             Find<Button>("PresenceBtn").Click += delegate { ShowPresenceMenu(); };
             Find<Button>("Settings").Click += delegate { Panel(!editing,true); };
             Find<Button>("Open").Click += delegate { Open(); };
+            Find<Button>("BrowserLoginBtn").Click += delegate { StartBrowserLogin(); };
             BindShop();
             BindCitizens();
             Find<Button>("CopyLetter").Click += delegate {
@@ -123,6 +125,7 @@ namespace TashanStone
                 if (e.Key == Key.Escape) Panel(false,false);
             };
             timer.Tick += delegate { Sync(null); };
+            collectorTimer.Tick += delegate { BrowserAuth.RunCollectorInBackground(connection); };
             poke.Tick += delegate { poke.Stop(); Float(); Pose(); };
             Win.Closed += delegate { if (!closing) Application.Current.Shutdown(); };
             Win.SizeChanged += delegate(object sender, SizeChangedEventArgs e) {
@@ -148,8 +151,31 @@ namespace TashanStone
                 Win.Dispatcher.BeginInvoke(new Action(delegate { Control(cmd); }));
             });
             timer.Start();
+            collectorTimer.Start();
             StartShop();
             Sync(null, connection);
+            if (connection == null || !connection.Online) {
+                Panel(true, false);
+            } else {
+                BrowserAuth.RunCollectorInBackground(connection);
+            }
+        }
+
+        async void StartBrowserLogin()
+        {
+            var btn = Find<Button>("BrowserLoginBtn");
+            btn.IsEnabled = false;
+            Text("Footer", "已打开浏览器，请在页面点「确认授权登录」…");
+            string err = await BrowserAuth.LoginAsync(connection == null ? Connection.Official : connection.Site);
+            btn.IsEnabled = true;
+            if (String.IsNullOrEmpty(err)) {
+                connection = LoadConnection();
+                BrowserAuth.RunCollectorInBackground(connection);
+                Text("Footer", "✓ 登录成功，正在同步小玉…");
+                Sync(null, connection);
+            } else {
+                Text("Footer", err);
+            }
         }
 
         internal Connection LoadConnection()
@@ -588,7 +614,7 @@ namespace TashanStone
                             initial = null;
                             if (target == null) throw new InvalidDataException();
                             if (target.Online) data = Cloud.Request(target,write,readId);
-                            else message = "请先接入小玉，再刷新桌宠";
+                            else message = "未登录 · 点击「在浏览器中一键登录」连接传书";
                         } catch (WebException ex) {
                             using (var response = ex.Response as HttpWebResponse) {
                                 message = response != null && (int)response.StatusCode == 401 ?
@@ -621,6 +647,13 @@ namespace TashanStone
                         if (data != null) message += " · 本机缓存";
                     }
                     Render(data, message);
+                    bool loggedIn = connection != null && connection.Online;
+                    Find<Border>("LoginCard").Visibility = loggedIn ? Visibility.Collapsed : Visibility.Visible;
+                    if (!loggedIn) {
+                        var pbtn = Find<Button>("PresenceBtn");
+                        pbtn.Content = "● 未登录";
+                        pbtn.Foreground = ColorOf("#94A3B8");
+                    }
                 } while ((refreshAgain || pendingRead!=null || pending!=null) && !closing);
             } finally { busy = false; }
         }
@@ -656,9 +689,10 @@ namespace TashanStone
             };
             add("小玉面板", delegate { if (!Win.IsVisible) ShowFromMenu(true); Panel(true,false); });
             add("插件商店", delegate { if (!Win.IsVisible) ShowFromMenu(true); Panel(true,false,true); });
-            add("打开小玉网页版",Open);
+            add("打开「传书」",Open);
+            add("浏览器登录 / 切换账号", delegate { if (!Win.IsVisible) ShowFromMenu(true); Panel(true,false); StartBrowserLogin(); });
             add("桌宠设置", delegate { if (!Win.IsVisible) ShowFromMenu(true); Panel(true,true); });
-            add("刷新用量", delegate { Sync(null); });
+            add("立即同步成长数据", delegate { BrowserAuth.RunCollectorInBackground(connection); Sync(null); });
             add("回到右下角",Wake);
             add("显示桌宠",delegate { ShowFromMenu(true); });
             add("隐藏桌宠",delegate { ShowFromMenu(false); });
@@ -669,6 +703,7 @@ namespace TashanStone
         {
             closing = true;
             shopTimer.Stop();
+            collectorTimer.Stop();
             timer.Stop(); poke.Stop(); bridge.Dispose();
             if (tray != null) {
                 tray.Visible = false;

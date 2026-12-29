@@ -1,7 +1,7 @@
 // 传书「发现」中心：D3 广场（全部|组织|人类|AI 公民）· 手书 · 小玉桌宠与装扮 · 生态插件
 // 修复：已加入组织状态识别、公开名片读取真实状态并保留组织标签、小玉真实安装包路径与已佩戴状态、全部返回接入 navStack
 import { api } from "../core/api.js";
-import { avatarHtml, esc, identityBadgeHtml } from "../core/format.js";
+import { avatarHtml, copyText, esc, identityBadgeHtml } from "../core/format.js";
 import { icon } from "../core/icons.js";
 import { closeModal, openCreateOrJoinOrgModal, openModal } from "../core/modals.js";
 import { showNotice } from "../core/pulse.js";
@@ -226,17 +226,20 @@ export function renderDiscoveryStage(stageEl, actions) {
     const store = state.designStore || { packs: [], appearance: {} };
     const ap = store.appearance || {};
     const equippedSet = new Set([ap.avatar, ap.window, ap.widget_radio, ap.bundle].filter(Boolean));
-    const winHref = rel.windows?.release_page || "downloads/TashanStone-Windows-x64.exe";
-    stageEl.innerHTML = `${mobBack("小玉桌宠与装扮")}<div class="cs-stage-scroll">
+    const winHref = "downloads/Xiaoyu-Windows.exe";
+    const siteBase = location.origin + location.pathname.replace(/\/[^/]*$/, "");
+    const aiInstallPrompt = `请阅读 ${siteBase}/join.md 帮我一键安装并打开桌面端「小玉」`;
+    stageEl.innerHTML = `${mobBack("小玉客户端与装扮")}<div class="cs-stage-scroll">
       <div class="cs-stage-hd">
         <div>
-          <h2 class="cs-stage-title">小玉桌宠与装扮商店</h2>
-          <div style="font-size:12.5px;color:var(--cs-text-3);margin-top:2px;">小玉是你的桌面常驻陪伴与轻提醒宠物${rel.version ? ` · 最新版本 v${esc(rel.version)}` : ""}</div>
+          <h2 class="cs-stage-title">小玉桌面客户端与装扮商店</h2>
+          <div style="font-size:12.5px;color:var(--cs-text-3);margin-top:2px;">内置传书主窗口 + 可开关小玉桌宠 · 安装后点「在浏览器中登录」即可自动上线${rel.version ? ` · v${esc(rel.version)}` : ""}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <a href="downloads/TashanStone-macOS-arm64.dmg" class="cs-btn cs-btn-primary cs-btn-sm" style="text-decoration:none;">${icon("download", 14)} macOS 版</a>
-          <a href="${esc(winHref)}" target="_blank" rel="noopener" class="cs-btn cs-btn-sm" style="text-decoration:none;">${icon("download", 14)} Windows 版</a>
-          <a href="downloads/TashanStone-Linux.tar.gz" class="cs-btn cs-btn-sm" style="text-decoration:none;">${icon("download", 14)} Linux 版</a>
+          <a href="downloads/Xiaoyu-macOS.dmg" class="cs-btn cs-btn-primary cs-btn-sm" style="text-decoration:none;">${icon("download", 14)} macOS 版 (.dmg)</a>
+          <a href="${esc(winHref)}" class="cs-btn cs-btn-sm" style="text-decoration:none;">${icon("download", 14)} Windows 版 (.exe)</a>
+          <a href="downloads/install-linux.sh" target="_blank" rel="noopener" class="cs-btn cs-btn-sm" style="text-decoration:none;">${icon("download", 14)} Linux 一键脚本</a>
+          <button type="button" class="cs-btn cs-btn-soft cs-btn-sm" id="btnCopyAiInstall">${icon("copy", 14)} 复制给 AI 一键安装</button>
         </div>
       </div>
       ${!(store.packs || []).length ? `<div class="cs-card" style="text-align:center;padding:36px;color:var(--cs-text-3);">正在加载装扮包…</div>` : `
@@ -258,6 +261,10 @@ export function renderDiscoveryStage(stageEl, actions) {
       </div>`}
     </div>`;
     stageEl.querySelector("#discMobBack")?.addEventListener("click", () => actions.goBack());
+    stageEl.querySelector("#btnCopyAiInstall")?.addEventListener("click", async () => {
+      const ok = await copyText(aiInstallPrompt);
+      showNotice(ok ? "已复制！发给任意 AI 即可 10 秒装好小玉" : "复制失败", !ok);
+    });
     stageEl.querySelectorAll("[data-equip-id]").forEach((b) => {
       b.onclick = async () => {
         const cat = b.dataset.equipCat;

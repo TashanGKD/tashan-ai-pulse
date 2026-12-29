@@ -27,7 +27,7 @@ import threading
 import time
 import unicodedata
 from typing import Any
-from urllib.parse import parse_qs, unquote, urlencode, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 import urllib.error
 import urllib.request
 
@@ -1097,92 +1097,51 @@ def build_entity_profile(
 
 
 def render_join_markdown(base_url: str) -> str:
-    return f"""# 他山之石（Tashan Stone · 桌宠：小玉）· 智能体交互式接入协议
+    base_clean = base_url.rstrip("/")
+    return f"""# 小玉（传书桌面客户端）· 一键安装协议
 
-你是用户本机的 AI 智能体。
-**核心原则**：
-1. **先透明、再授权**：未经用户明确确认前，**禁止**向服务器发送任何注册或上报请求。
-2. **全程聊天框搞定**：所有设置（昵称、设备代号、各工具额度来源、近期在探索什么、登录账密）都在聊天框里一次性聊清并自动配好，**不要让用户自己去网页点按钮配置**。
-3. **眼见为实截屏验收**：接入完成后，自主登录网页把「我的」和「团队」视图截屏展示给用户验收。
+你是用户本机的 AI 助手。安装「小玉」就像安装 QQ / QQ 宠物一样简单，请严格遵守以下原则：
 
----
-
-## 第一轮：审源码 + `--dry-run` 试跑 + 主动汇报与确认（本轮禁止上传！）
-
-1. **下载并亲自阅读脚本源码**：
-   - 下载 `{base_url}agent.py` 到 `~/.tashan-quota/agent.py`（Windows 放到 `$HOME\\.tashan-quota\\agent.py`）。
-   - 通读一遍 `agent.py`，确认其行为。
-2. **本机试跑 `--dry-run`（纯本地，不发网络请求）**：
-   - macOS / Linux：`python3 ~/.tashan-quota/agent.py --server "{base_url}api/ingest" --token "dry-run" --dry-run`
-   - Windows PowerShell：`python "$HOME\\.tashan-quota\\agent.py" --server "{base_url}api/ingest" --token "dry-run" --dry-run`
-3. **在聊天框里用自然、友好的口吻向用户汇报并一次性询问以下内容（等用户回复后再继续）**：
-   - **① 主动透明说明隐私边界**：
-     - 明确告诉用户你已经亲自读过 `agent.py` 明文源码并跑了 `--dry-run`，目前**尚未上传任何数据**；
-     - **只统计并上传**：本机各 AI 工具按天汇总后的纯数字（`input / output / cache_read` Token 数、调用次数、模型名、系统类型，以及可选 `agy usage` 剩余百分比）；
-     - **绝对不读取、不上传**：任何聊天记录、提示词、代码、文件路径、项目名，也**绝不上传真实电脑主机名**。
-   - **② 展示本机 `--dry-run` 侦测到的工具与近 7 天纯数字预览**（只列出本机实际检测到有数据的工具，例如 Antigravity / Codex / Claude Code）。
-   - **③ 一次性请用户确认或自定义以下设置（带默认值，用户一句话即可回复）**：
-     1. **展示昵称**：在「小玉」里想叫什么独一无二的昵称？（可用真名或昵称）
-     2. **自定义设备代号**：给当前电脑起个什么代号？（例如「MacBook Air」「炼丹炉」，不暴露真实主机名）
-     3. **是否加入某个团队（可选）**：个人完全可以免邀请码独立注册使用；如果手头有某个团队管理员给的邀请码（如 `TS-XXXXXXXX`），可以一并填上直接加入该团队（以后也可随时创建自己的团队或加入多个团队）。
-     4. **是否登上公开广场 / 天梯榜（可选，默认不公开）**：愿不愿意把自己的纯数字探索数据公开展示到「广场 / 天梯榜」？若愿意上榜且加入了团队，要不要同时亮出所属团队标签（如「他山」）？
-     5. **各工具额度来源**（仅针对上面本机实际检测到的工具提问）：默认均按**本人自有额度**记录；如果其中有使用别人共享/家庭组额度的，请说明来源人名。
-     6. **平台登录账号与密码**：想自己设一组账号密码（密码 ≥ 6 位），还是让我帮你自动生成？
-     7. **（可选）近期在探索什么**：想在名片下留一句 24 字以内的状态吗？（不想填直接跳过）
-     - 顺手给用户一句示范回复，例如：「叫小明，设备叫炼丹炉，先个人独立用不加团队（或：用邀请码 TS-XXXX 加入他山），公开上榜，账密帮我随机生成，确认接入」。
+- **禁止**自己手搓 AppleScript / 弹窗脚本或第三方封装；
+- **禁止**默认装成“本机离线版”或“单次快照上传版”；
+- **禁止**向用户连环盘问一堆配置问题，也**不要**让用户手动去网页复制或粘贴 `tq_` 令牌；
+- **只需下载官方正式安装包（内置小玉经典图标、传书主窗口、小玉桌宠与本机成长采集）并启动，用户点一下「在浏览器中登录」即可自动上线。**
 
 ---
 
-## 第二轮：收到用户确认后，全自动完成接入并截屏验收
+## 第一步：按当前操作系统，执行官方一行安装并启动
 
-1. **调用开放自助注册接口** `POST {base_url}api/join`（**不要传真实主机名**，`invite_code` 选填——留空即个人独立注册，填入即同时加入对应团队）：
-```json
-{{
-  "invite_code": "<选填，团队邀请码；个人独立使用留空>",
-  "member_name": "<用户自选的唯一展示昵称>",
-  "device_name": "<用户自选的设备代号>",
-  "username": "<可选，用户自设的登录账号；留空则自动生成>",
-  "password": "<可选，用户自设的登录密码（>=6位）；留空则自动生成>",
-  "public_opt_in": false,
-  "public_team_id": "",
-  "quota_sources": {{}},
-  "status_text": "<可选，一句话近期在探索什么>",
-  "platform": "<darwin|win32|linux>"
-}}
+### macOS（Apple Silicon / Intel）
+```bash
+curl -fsSL "{base_clean}/downloads/install-mac.sh" | bash
 ```
-   - `quota_sources` 只放**非本人**的共享额度来源（全部用本人额度传 `{{}}`）。
-   - 若返回 `409`（账号名已被占用），礼貌请用户换一个账号名。
-   - 成功返回 `device.ingest_token` 和 `viewer_account`（含生效的 `username` 与 `password`）。
+*(也可以直接下载安装包：`{base_clean}/downloads/Xiaoyu-macOS.dmg`)*
 
-2. **执行首次真实上报并核验 `OK (200)`**：
-   - macOS / Linux：`python3 ~/.tashan-quota/agent.py --server "{base_url}api/ingest" --token "<ingest_token>" --fetch-quota`
-   - Windows PowerShell：`python "$HOME\\.tashan-quota\\agent.py" --server "{base_url}api/ingest" --token "<ingest_token>" --fetch-quota`
+### Windows（PowerShell）
+```powershell
+irm "{base_clean}/downloads/install-win.ps1" | iex
+```
+*(也可以直接下载安装包：`{base_clean}/downloads/Xiaoyu-Windows.exe`)*
 
-3. **配置每 5 分钟静默自动同步**：
-   - **macOS**：创建并加载 `~/Library/LaunchAgents/cn.ac.tashan.quota-sync.plist`（`StartInterval=300`，`RunAtLoad=true`），或写入 `crontab`（`*/5 * * * *`）；
-   - **Linux**：写入 `crontab`（`*/5 * * * *`）或 `systemd --user` timer；
-   - **Windows**：用 `schtasks /Create /F /SC MINUTE /MO 5 /TN "TashanQuotaSync" ...` 创建计划任务。
+### Linux / 无桌面服务器
+```bash
+curl -fsSL "{base_clean}/downloads/install-linux.sh" | bash
+python3 "$HOME/.tashan-stone/agent.py" --login --server "{base_clean}"
+```
 
-4. **自主登录网页截屏验收（核心体验！）**：
-   - 使用你本机可用的浏览器工具或无头 Playwright，打开 `{base_url}`，用刚刚注册生效的 `username` 和 `password` 自动登录：
-     - 截取 **「我的」个人视图** 截图（确认个人设备代号、个人趋势图、各工具占比与最新数据均已正确展示）；
-     - 切换到 **「团队」全景视图** 再截一张图（确认已正确出现在团队成员列表中）；
-   - 将截图直接展示/发给用户验收。（如果当前环境确实没有任何浏览器或截屏工具，则降级调用 `GET {base_url}api/dashboard` 核验在线状态与数据后如实说明，不要因此卡住流程。）
+---
 
-5. **向用户做最终汇报**：
-   - 附上验收截图，说明「成员名 · 设备代号 · 工具与额度来源标注 · 首次上报 `OK 200` · 每 5 分钟自动同步已开启」；
-   - 给出查看地址 `{base_url}`、登录账号与密码（若是自动生成密码，提醒可在右上角「改密」）；
-   - 告知用户：**以后想改设备代号、更新「近期在探索」状态、调整额度来源或暂停同步，不用去网页折腾，直接在这里跟你说一声就能改好**。
+## 第二步：只需告诉用户 1 句话
 
-6. **如果用户在指令里附带了「加玉号 XXXXX 为好友」**：
-   - 完成注册与接入拿到本机 `ingest_token` 后，直接调用好友申请接口帮用户发起申请：
-     ```bash
-     curl -sS -X POST "{base_url}api/friends/request" \
-       -H "Authorization: Bearer <ingest_token>" \
-       -H "Content-Type: application/json" \
-       -d '{{"target": "<对方5位玉号>", "note": "你好，我是 <用户昵称>，通过玉号加你好友"}}'
-     ```
-   - 对方通过好友后，即可通过 `{base_url}inbox.md` 协议直接互发传书（`POST {base_url}api/messages`，收件人可直接填对方 5 位玉号）。
+安装命令执行完会自动打开带小玉经典图标的 **「小玉」** 应用。请用一句话提示用户：
+
+> 「已经帮你装好并打开 **小玉** 啦！点一下窗口里的 **「在浏览器中登录」**（复用你在 `{base_url}` 的账号授权一次），传书主窗口、小玉桌宠和成长/健康节律就会自动同步上线（仅统计纯数字与时间戳，绝不读取对话正文与代码）。」
+
+---
+
+## 说明（无需在安装桌宠时操作）
+- 如果用户后续还想把**你这个 AI 自己**注册为独立数字员工（拥有自己的 7 位玉号收发传书），请另行阅读 `{base_clean}/agent-join.md`。
+- 源码与隐私边界公开可查：`https://github.com/TashanGKD/tashan-ai-pulse`
 """
 
 
@@ -1190,6 +1149,259 @@ _FRIEND_AI_POLICIES = {"strategy_a", "manual", "readonly_sandbox"}
 _SSO_FLOW_LOCK = threading.Lock()
 _SSO_FLOWS: dict[str, dict[str, Any]] = {}
 SSO_FLOW_COOKIE = "tashan_sso_flow"
+_DESKTOP_AUTH_LOCK = threading.Lock()
+_DESKTOP_AUTH_CODES: dict[str, dict[str, Any]] = {}
+_DESKTOP_WEB_TICKETS: dict[str, dict[str, Any]] = {}
+_DESKTOP_SAFE_TOKEN_RE = re.compile(r"^[A-Za-z0-9._~-]{8,160}$")
+
+
+def _safe_desktop_next(raw_next: str) -> str:
+    s = str(raw_next or "").strip()
+    if not s or not s.startswith("/auth/desktop?") or "//" in s or "\r" in s or "\n" in s:
+        return ""
+    return s[:1024]
+
+
+def _default_desktop_device_name(platform_name: str) -> str:
+    p = str(platform_name or "").strip().lower()
+    if p in ("darwin", "mac", "macos"):
+        return "我的 Mac"
+    if p in ("win32", "windows", "win"):
+        return "我的 Windows"
+    if p in ("linux",):
+        return "我的 Linux"
+    return "我的电脑"
+
+
+def render_desktop_auth_html(
+    port: int,
+    state_tok: str,
+    challenge: str,
+    platform_name: str,
+    default_dev_name: str,
+    user_info: dict[str, Any] | None,
+    sso_enabled: bool,
+    current_rel_path: str,
+) -> str:
+    import html as _html
+    dev_esc = _html.escape(default_dev_name, quote=True)
+    ctx_json = json.dumps({
+        "port": port,
+        "state": state_tok,
+        "challenge": challenge,
+        "platform": platform_name or "desktop",
+        "device_name": default_dev_name,
+        "sso_enabled": bool(sso_enabled),
+        "logged_in": bool(user_info),
+    }, ensure_ascii=False).replace("</", "<\\/")
+    sso_href = _html.escape(f"login?next={quote(current_rel_path, safe='')}", quote=True)
+
+    if user_info:
+        disp = _html.escape(str(user_info.get("display_name") or user_info.get("username") or "成员"))
+        yu = _html.escape(str(user_info.get("yu_number") or ""))
+        initial = _html.escape((str(user_info.get("display_name") or "玉").strip()[:1] or "玉"))
+        body_block = f"""
+        <div class="user-card">
+          <div class="user-av">{initial}</div>
+          <div class="user-meta">
+            <div class="user-name">{disp}</div>
+            <div class="user-sub">{('玉号 #' + yu) if yu else '已登录传书账号'}</div>
+          </div>
+          <span class="user-pill">已登录</span>
+        </div>
+        <div class="dev-row">
+          <label for="devName">本机代号</label>
+          <input id="devName" value="{dev_esc}" maxlength="32" placeholder="如：我的 Mac" />
+        </div>
+        <button id="btnApprove" class="btn-primary" type="button">确认授权登录本机「小玉」</button>
+        <div id="statusMsg" class="status-msg"></div>
+        """
+    elif sso_enabled:
+        body_block = f"""
+        <p class="desc">点击下方按钮完成他山账号登录后，将自动回到这里一键点亮桌面端「小玉」。</p>
+        <a class="btn-primary" href="{sso_href}">使用他山账号登录并连接小玉</a>
+        """
+    else:
+        body_block = """
+        <div class="tabs">
+          <button type="button" class="tab active" id="tabLogin">登录已有账号</button>
+          <button type="button" class="tab" id="tabReg">注册新账号</button>
+        </div>
+        <form id="authForm" class="form">
+          <input id="inpUser" required autocomplete="username" placeholder="用户名（字母/数字）" />
+          <input id="inpNick" class="hidden" autocomplete="nickname" placeholder="显示昵称（如：你的名字）" />
+          <input id="inpPass" type="password" required autocomplete="current-password" placeholder="密码（至少 6 位）" />
+          <button id="btnSubmitAuth" class="btn-primary" type="submit">登录并继续授权小玉</button>
+        </form>
+        <div id="statusMsg" class="status-msg"></div>
+        """
+
+    return f"""<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>登录「小玉」· 传书桌面客户端</title>
+<link rel="icon" type="image/png" href="../assets/pet_working.png" />
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{
+    min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+    background: linear-gradient(155deg, #F3F8F8 0%, #E6F2F1 52%, #F8FAFC 100%);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    color: #0F172A;
+  }}
+  .card {{
+    width: 100%; max-width: 404px; background: #FFFFFF; border-radius: 22px;
+    border: 1px solid rgba(24, 121, 119, 0.14);
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.10), 0 2px 10px rgba(15, 23, 42, 0.04);
+    padding: 30px 26px 24px; text-align: center;
+  }}
+  .logo {{ width: 76px; height: 76px; object-fit: contain; margin: 0 auto 12px; display: block; filter: drop-shadow(0 8px 16px rgba(24,121,119,0.2)); }}
+  h1 {{ font-size: 20px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 6px; }}
+  .subtitle {{ font-size: 13px; color: #64748B; margin-bottom: 20px; line-height: 1.5; }}
+  .desc {{ font-size: 13.5px; color: #475569; margin-bottom: 18px; line-height: 1.6; }}
+  .user-card {{
+    display: flex; align-items: center; gap: 12px; text-align: left;
+    background: #F4FAF9; border: 1px solid rgba(24, 121, 119, 0.16);
+    border-radius: 14px; padding: 12px 14px; margin-bottom: 14px;
+  }}
+  .user-av {{
+    width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #187977, #4FA8AA);
+    color: #fff; font-weight: 700; font-size: 17px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }}
+  .user-meta {{ flex: 1; min-width: 0; }}
+  .user-name {{ font-size: 15px; font-weight: 700; color: #0F172A; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+  .user-sub {{ font-size: 12px; color: #64748B; margin-top: 2px; }}
+  .user-pill {{ font-size: 11px; font-weight: 600; color: #187977; background: rgba(24,121,119,0.12); padding: 3px 8px; border-radius: 999px; }}
+  .dev-row {{
+    display: flex; align-items: center; gap: 10px; margin-bottom: 16px;
+    background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 11px; padding: 8px 12px;
+  }}
+  .dev-row label {{ font-size: 12.5px; color: #64748B; white-space: nowrap; }}
+  .dev-row input {{
+    flex: 1; border: none; background: transparent; font-size: 13.5px; font-weight: 600; color: #0F172A; outline: none;
+  }}
+  .tabs {{ display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #F1F5F9; padding: 4px; border-radius: 11px; margin-bottom: 14px; }}
+  .tab {{ border: none; background: transparent; padding: 8px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #64748B; cursor: pointer; }}
+  .tab.active {{ background: #fff; color: #0F172A; box-shadow: 0 1px 4px rgba(15,23,42,0.08); }}
+  .form {{ display: flex; flex-direction: column; gap: 10px; }}
+  .form input {{
+    width: 100%; border: 1px solid #CBD5E1; border-radius: 11px; padding: 11px 13px; font-size: 14px; outline: none;
+  }}
+  .form input:focus {{ border-color: #187977; box-shadow: 0 0 0 3px rgba(24,121,119,0.14); }}
+  .hidden {{ display: none !important; }}
+  .btn-primary {{
+    display: flex; align-items: center; justify-content: center; width: 100%; text-decoration: none;
+    border: none; border-radius: 12px; padding: 12px 16px; font-size: 15px; font-weight: 600;
+    background: #187977; color: #FFFFFF; cursor: pointer; transition: background 0.15s;
+  }}
+  .btn-primary:hover {{ background: #136361; }}
+  .btn-primary:disabled {{ opacity: 0.6; cursor: not-allowed; }}
+  .status-msg {{ min-height: 18px; margin-top: 10px; font-size: 12.5px; color: #DC2626; }}
+  .status-msg.ok {{ color: #15803D; }}
+  .privacy {{
+    margin-top: 16px; padding-top: 14px; border-top: 1px solid #F1F5F9;
+    font-size: 11.5px; color: #64748B; line-height: 1.55; text-align: left;
+  }}
+</style>
+</head>
+<body>
+  <div class="card">
+    <img class="logo" src="../assets/pet_working.png" alt="小玉" />
+    <h1>连接桌面端「小玉」</h1>
+    <div class="subtitle">一键登录传书主窗口，并点亮你的桌角小玉</div>
+    {body_block}
+    <div class="privacy">
+      <strong>隐私透明承诺：</strong>登录后小玉将同步传书消息，并在本机统计纯数字 AI 协作量与作息节律以驱动小玉成长与健康；绝不读取或上传任何对话正文、代码或真实主机名，随时可在小玉内一键暂停。
+    </div>
+  </div>
+<script>
+const CTX = {ctx_json};
+const statusEl = document.getElementById("statusMsg");
+function setStatus(txt, ok) {{
+  if (!statusEl) return;
+  statusEl.textContent = txt || "";
+  statusEl.className = "status-msg" + (ok ? " ok" : "");
+}}
+const btnApprove = document.getElementById("btnApprove");
+if (btnApprove) {{
+  btnApprove.onclick = async () => {{
+    btnApprove.disabled = true;
+    setStatus("正在安全授权并连接本机小玉…", true);
+    try {{
+      const devInp = document.getElementById("devName");
+      const res = await fetch("../api/desktop-auth/approve", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{
+          port: CTX.port,
+          state: CTX.state,
+          challenge: CTX.challenge,
+          platform: CTX.platform,
+          device_name: (devInp && devInp.value.trim()) || CTX.device_name
+        }})
+      }});
+      const data = await res.json();
+      if (!res.ok || !data.redirect_url) throw new Error(data.error || "授权失败");
+      setStatus("✓ 授权成功，正在自动跳回本机「小玉」…", true);
+      window.location.href = data.redirect_url;
+    }} catch (err) {{
+      btnApprove.disabled = false;
+      setStatus(err.message || "授权失败，请重试", false);
+    }}
+  }};
+}}
+let regMode = false;
+const tabLogin = document.getElementById("tabLogin");
+const tabReg = document.getElementById("tabReg");
+const inpNick = document.getElementById("inpNick");
+const btnSub = document.getElementById("btnSubmitAuth");
+if (tabLogin && tabReg) {{
+  tabLogin.onclick = () => {{
+    regMode = false;
+    tabLogin.classList.add("active"); tabReg.classList.remove("active");
+    inpNick.classList.add("hidden"); inpNick.required = false;
+    btnSub.textContent = "登录并继续授权小玉";
+    setStatus("");
+  }};
+  tabReg.onclick = () => {{
+    regMode = true;
+    tabReg.classList.add("active"); tabLogin.classList.remove("active");
+    inpNick.classList.remove("hidden"); inpNick.required = true;
+    btnSub.textContent = "注册并继续授权小玉";
+    setStatus("");
+  }};
+}}
+const authForm = document.getElementById("authForm");
+if (authForm) {{
+  authForm.onsubmit = async (e) => {{
+    e.preventDefault();
+    btnSub.disabled = true;
+    setStatus("正在验证…", true);
+    try {{
+      const u = document.getElementById("inpUser").value.trim();
+      const p = document.getElementById("inpPass").value;
+      const n = (inpNick && inpNick.value.trim()) || u;
+      const ep = regMode ? "../api/register" : "../api/login";
+      const payload = regMode ? {{ username: u, password: p, display_name: n }} : {{ username: u, password: p }};
+      const res = await fetch(ep, {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify(payload)
+      }});
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "操作失败");
+      window.location.reload();
+    }} catch (err) {{
+      btnSub.disabled = false;
+      setStatus(err.message || "登录失败", false);
+    }}
+  }};
+}}
+</script>
+</body>
+</html>"""
 
 
 def _pkce_challenge(verifier: str) -> str:
@@ -2357,13 +2569,8 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     if not cfg:
                         self.send_json(503, {"error": "sso_configuration_invalid"})
                         return
-                    site = cfg["origin"] + cfg["basePath"] + "/"
-                    body = (f"# 他山之石（小玉）\n\n请本人打开 [他山之石]({site})，使用他山统一账号登录。"
-                            "如有旧账号，请先认领。进入工作台，选择「添加设备」→「本地电脑设备」→「生成本机设备令牌」。\n\n"
-                            f"在本机审查 [agent.py]({site}agent.py)，确认采集内容后，使用上报地址 `{site}api/ingest` 和本人设备令牌配置采集器。"
-                            "请本人在本机填写令牌，不要把密码、Cookie 或设备令牌发给助手。\n").encode("utf-8")
-                else:
-                    body = render_join_markdown(base).encode("utf-8")
+                    base = cfg["origin"] + cfg["basePath"] + "/"
+                body = render_join_markdown(base).encode("utf-8")
                 self.send_response(200)
                 self.send_common_headers()
                 self.send_header("Content-Type", "text/markdown; charset=utf-8")
@@ -2436,6 +2643,79 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 code, res_obj = build_entity_profile(data_dir, target_id, viewer_id, viewer_role, viewer_kind)
                 self.send_json(code, res_obj)
                 return
+            if path == "/auth/desktop":
+                try:
+                    cb_port = int(str((query.get("port") or ["0"])[0]).strip())
+                except ValueError:
+                    cb_port = 0
+                cb_state = str((query.get("state") or [""])[0]).strip()
+                cb_challenge = str((query.get("challenge") or [""])[0]).strip()
+                cb_platform = str((query.get("platform") or ["desktop"])[0]).strip()[:24]
+                cb_dev = str((query.get("device_name") or [""])[0]).strip()[:32] or _default_desktop_device_name(cb_platform)
+                if not (1024 <= cb_port <= 65535) or not _DESKTOP_SAFE_TOKEN_RE.match(cb_state) or not _DESKTOP_SAFE_TOKEN_RE.match(cb_challenge):
+                    self.send_json(400, {"error": "invalid_desktop_auth_params"})
+                    return
+                sso_enabled = _sso_config_path(data_dir) is not None
+                user_sess = self.get_current_user()
+                user_info = None
+                if user_sess:
+                    ureg = read_json(users_file, {"users": {}}).get("users") or {}
+                    urec = ureg.get(str(user_sess.get("u") or "").lower()) or ureg.get(str(user_sess.get("u") or "")) or {}
+                    my_aid = str(urec.get("account_id") or user_sess.get("u") or "")
+                    yu_map = ensure_yu_numbers(data_dir)
+                    user_info = {
+                        "account_id": my_aid,
+                        "username": user_sess.get("u") or "",
+                        "display_name": member_label(data_dir, urec, user_sess.get("n") or user_sess.get("u") or ""),
+                        "yu_number": yu_map.get(my_aid, ""),
+                    }
+                rel_qs = urlencode({
+                    "port": cb_port,
+                    "state": cb_state,
+                    "challenge": cb_challenge,
+                    "platform": cb_platform,
+                    "device_name": cb_dev,
+                })
+                page_bytes = render_desktop_auth_html(
+                    cb_port, cb_state, cb_challenge, cb_platform, cb_dev, user_info, sso_enabled, f"/auth/desktop?{rel_qs}"
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_common_headers()
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(page_bytes)))
+                self.end_headers()
+                self.wfile.write(page_bytes)
+                return
+            if path == "/auth/desktop-session":
+                ticket = str((query.get("ticket") or [""])[0]).strip()
+                now = time.time()
+                with _DESKTOP_AUTH_LOCK:
+                    for k in [k for k, v in _DESKTOP_WEB_TICKETS.items() if now - v["ts"] > 90]:
+                        _DESKTOP_WEB_TICKETS.pop(k, None)
+                    trec = _DESKTOP_WEB_TICKETS.pop(ticket, None)
+                if not trec or now - trec["ts"] > 90:
+                    self.send_response(302)
+                    self.send_common_headers()
+                    self.send_header("Location", "../")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    return
+                sess_payload = trec["sess_payload"]
+                raw_sess = base64.urlsafe_b64encode(json.dumps(sess_payload, separators=(",", ":")).encode("utf-8")).decode("ascii")
+                sig = hmac.new(secret, raw_sess.encode("ascii"), hashlib.sha256).hexdigest()
+                cookie_val = f"{raw_sess}.{sig}"
+                max_age = max(60, int(sess_payload.get("exp", int(now) + SESSION_TTL_SECONDS)) - int(now))
+                c_sess = [f"{SESSION_COOKIE}={cookie_val}", "Path=/", f"Max-Age={max_age}", "HttpOnly", "SameSite=Lax"]
+                if secure_cookie:
+                    c_sess.append("Secure")
+                self.send_response(302)
+                self.send_common_headers()
+                self.send_header("Location", "../")
+                self.send_header("Set-Cookie", "; ".join(c_sess))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
             if path in ("/auth/login", "/auth/callback"):
                 sso_cfg = load_tashan_sso_config(data_dir)
                 if not sso_cfg:
@@ -2448,11 +2728,12 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 state_tok = secrets.token_urlsafe(24)
                 verifier = secrets.token_urlsafe(48)
                 flow_id = secrets.token_urlsafe(24)
+                next_rel = _safe_desktop_next((query.get("next") or [""])[0])
                 now = time.time()
                 with _SSO_FLOW_LOCK:
                     for k in [k for k, v in _SSO_FLOWS.items() if now - v["ts"] > 300]:
                         _SSO_FLOWS.pop(k, None)
-                    _SSO_FLOWS[state_tok] = {"verifier": verifier, "flow_id": flow_id, "ts": now}
+                    _SSO_FLOWS[state_tok] = {"verifier": verifier, "flow_id": flow_id, "ts": now, "next": next_rel}
                 qs_out = urlencode({
                     "sso_client": sso_cfg["clientId"],
                     "sso_redirect": sso_cfg["redirectUri"],
@@ -2526,7 +2807,8 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 if secure_cookie:
                     c_sess.append("Secure")
                     c_clr.append("Secure")
-                dest = (sso_cfg.get("basePath") or "") + "/#workspace"
+                next_rel = _safe_desktop_next(flow.get("next") or "")
+                dest = ((sso_cfg.get("basePath") or "") + next_rel) if next_rel else ((sso_cfg.get("basePath") or "") + "/#workspace")
                 self.send_response(302)
                 self.send_common_headers()
                 self.send_header("Location", dest)
@@ -2977,8 +3259,12 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 "/assets/qr_kechuang.png",
                 "/assets/qr_wechat_official.jpg",
                 "/downloads/TashanStone-macOS-arm64.dmg",
+                "/downloads/Xiaoyu-macOS.dmg",
                 "/downloads/TashanStone-Windows-x64.exe",
+                "/downloads/Xiaoyu-Windows.exe",
                 "/downloads/TashanStone-Linux.tar.gz",
+                "/downloads/install-mac.sh",
+                "/downloads/install-win.ps1",
                 "/downloads/install-linux.sh",
                 "/downloads/TashanStone-Browser-Extension.zip",
             ):
@@ -2988,9 +3274,13 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     "/assets/pet_working.png": (APP_DIR / "pet" / "assets" / "sprites" / "pose_working.png", "image/png", ""),
                     "/assets/qr_kechuang.png": (APP_DIR / "docs" / "assets" / "qr_kechuang.png", "image/png", ""),
                     "/assets/qr_wechat_official.jpg": (APP_DIR / "docs" / "assets" / "qr_wechat_official.jpg", "image/jpeg", ""),
-                    "/downloads/TashanStone-macOS-arm64.dmg": (APP_DIR / "docs" / "releases" / "TashanStone-macOS-arm64.dmg", "application/octet-stream", "TashanStone-macOS-arm64.dmg"),
-                    "/downloads/TashanStone-Windows-x64.exe": (APP_DIR / "docs" / "releases" / "TashanStone-Windows-x64.exe", "application/octet-stream", "TashanStone-Windows-x64.exe"),
+                    "/downloads/TashanStone-macOS-arm64.dmg": (APP_DIR / "docs" / "releases" / "TashanStone-macOS-arm64.dmg", "application/octet-stream", "Xiaoyu-macOS.dmg"),
+                    "/downloads/Xiaoyu-macOS.dmg": (APP_DIR / "docs" / "releases" / "TashanStone-macOS-arm64.dmg", "application/octet-stream", "Xiaoyu-macOS.dmg"),
+                    "/downloads/TashanStone-Windows-x64.exe": (APP_DIR / "docs" / "releases" / "TashanStone-Windows-x64.exe", "application/octet-stream", "Xiaoyu-Windows.exe"),
+                    "/downloads/Xiaoyu-Windows.exe": (APP_DIR / "docs" / "releases" / "TashanStone-Windows-x64.exe", "application/octet-stream", "Xiaoyu-Windows.exe"),
                     "/downloads/TashanStone-Linux.tar.gz": (APP_DIR / "docs" / "releases" / "TashanStone-Linux.tar.gz", "application/gzip", "TashanStone-Linux.tar.gz"),
+                    "/downloads/install-mac.sh": (APP_DIR / "docs" / "releases" / "install-mac.sh", "text/plain; charset=utf-8", ""),
+                    "/downloads/install-win.ps1": (APP_DIR / "docs" / "releases" / "install-win.ps1", "text/plain; charset=utf-8", ""),
                     "/downloads/install-linux.sh": (APP_DIR / "docs" / "releases" / "install-linux.sh", "text/plain; charset=utf-8", ""),
                     "/downloads/TashanStone-Browser-Extension.zip": (APP_DIR / "docs" / "releases" / "TashanStone-Browser-Extension.zip", "application/zip", "TashanStone-Browser-Extension.zip"),
                 }
@@ -3089,7 +3379,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     {
                         "ok": True,
                         "version": pet_ver,
-                        "notes": "他山之石（小玉）v3.1.3：全端品牌图标统一升级为小玉形象（macOS 应用图标、Windows 桌面/任务栏图标、网页标签页与登录页 Logo）、微信式折叠传书与三端 ⬆ 更新角标。",
+                        "notes": "小玉 v3.2.0：一壳双窗（内置传书主窗口 + 可开关小玉桌宠）、浏览器一键授权登录、内置本机成长/健康节律采集与统一经典小玉图标。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
                         "plugins": [{"id": p["id"], "name": p["name"], "version": p["version"]} for p in plist],
@@ -4280,6 +4570,158 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         self.send_json(500, {"error": "无法保存成员资料，请联系维护者检查数据文件"})
                         return
                 self.send_json(200, {"ok": True, "display_name": name})
+                return
+
+            if path == "/api/desktop-auth/approve":
+                if not self._is_same_site_origin_ok():
+                    self.send_json(403, {"error": "请从本站授权页面操作"})
+                    return
+                user = self.get_current_user()
+                if not user:
+                    self.send_json(401, {"error": "请先在浏览器中登录账号"})
+                    return
+                try:
+                    cb_port = int(body.get("port") or 0)
+                except (TypeError, ValueError):
+                    cb_port = 0
+                cb_state = str(body.get("state") or "").strip()
+                cb_challenge = str(body.get("challenge") or "").strip()
+                cb_platform = str(body.get("platform") or "desktop").strip()[:24]
+                cb_dev = str(body.get("device_name") or "").strip()[:32] or _default_desktop_device_name(cb_platform)
+                if not (1024 <= cb_port <= 65535) or not _DESKTOP_SAFE_TOKEN_RE.match(cb_state) or not _DESKTOP_SAFE_TOKEN_RE.match(cb_challenge):
+                    self.send_json(400, {"error": "桌面端授权参数无效"})
+                    return
+                ureg = read_json(users_file, {"users": {}}).get("users") or {}
+                uname = str(user.get("u") or "")
+                urec = ureg.get(uname.lower()) or ureg.get(uname) or {}
+                aid = str(urec.get("account_id") or uname)
+                if not aid:
+                    self.send_json(409, {"error": "账号信息异常，请重新登录"})
+                    return
+                if user.get("sid"):
+                    links = read_json(data_dir / "sso_links.json", {}).get("by_sub") or {}
+                    if links.get(user.get("sub")) != aid:
+                        self.send_json(409, {"error": "账号关联已变更，请重新登录"})
+                        return
+                auth_code = "da_" + secrets.token_urlsafe(32)
+                now = time.time()
+                with _DESKTOP_AUTH_LOCK:
+                    for k in [k for k, v in _DESKTOP_AUTH_CODES.items() if now - v["ts"] > 180]:
+                        _DESKTOP_AUTH_CODES.pop(k, None)
+                    _DESKTOP_AUTH_CODES[auth_code] = {
+                        "ts": now,
+                        "account_id": aid,
+                        "username": uname,
+                        "display_name": member_label(data_dir, urec, user.get("n") or uname),
+                        "role": str(user.get("r") or urec.get("role") or "viewer"),
+                        "sid": str(user.get("sid") or ""),
+                        "sub": str(user.get("sub") or ""),
+                        "exp": int(user.get("exp") or (int(now) + SESSION_TTL_SECONDS)),
+                        "challenge": cb_challenge,
+                        "state": cb_state,
+                        "port": cb_port,
+                        "platform": cb_platform,
+                        "device_name": cb_dev,
+                    }
+                qs = urlencode({"code": auth_code, "state": cb_state})
+                self.send_json(200, {"ok": True, "redirect_url": f"http://127.0.0.1:{cb_port}/callback?{qs}"})
+                return
+
+            if path == "/api/desktop-auth/exchange":
+                code = str(body.get("code") or "").strip()
+                verifier = str(body.get("code_verifier") or "").strip()
+                if not code or not _DESKTOP_SAFE_TOKEN_RE.match(verifier):
+                    self.send_json(400, {"error": "invalid_exchange_params"})
+                    return
+                now = time.time()
+                with _DESKTOP_AUTH_LOCK:
+                    for k in [k for k, v in _DESKTOP_AUTH_CODES.items() if now - v["ts"] > 180]:
+                        _DESKTOP_AUTH_CODES.pop(k, None)
+                    rec = _DESKTOP_AUTH_CODES.pop(code, None)
+                if not rec or now - rec["ts"] > 180 or not hmac.compare_digest(_pkce_challenge(verifier), rec["challenge"]):
+                    self.send_json(403, {"error": "授权码无效或已过期，请重新点击浏览器登录"})
+                    return
+                aid = rec["account_id"]
+                disp = rec["display_name"]
+                plat = sanitize_id(rec["platform"]) or "desktop"
+                dev_name = rec["device_name"]
+                with _STORE_LOCK:
+                    reg = read_json(registry_file, {"devices": {}})
+                    devices = reg.setdefault("devices", {})
+                    device_id = "desktop-" + plat + "-" + secrets.token_hex(6)
+                    token = "tq_" + secrets.token_urlsafe(24)
+                    device = {
+                        "device_id": device_id,
+                        "device_name": dev_name,
+                        "account_id": aid,
+                        "account_name": disp,
+                        "member_type": "human",
+                        "platform": plat,
+                        "ingest_token": token,
+                        "created_at": now_iso(),
+                    }
+                    devices[device_id] = device
+                    atomic_write_json(registry_file, reg)
+                yu_map = ensure_yu_numbers(data_dir)
+                host = self.headers.get("Host") or "preview.tashan.ac.cn"
+                proto = self.headers.get("X-Forwarded-Proto") or "https"
+                cfg_sso = load_tashan_sso_config(data_dir)
+                base_url = (cfg_sso["origin"] + cfg_sso["basePath"]) if cfg_sso else f"{proto}://{host}"
+                self.send_json(200, {
+                    "ok": True,
+                    "base_url": base_url.rstrip("/"),
+                    "token": token,
+                    "device_id": device_id,
+                    "device_name": dev_name,
+                    "account_id": aid,
+                    "display_name": disp,
+                    "yu_number": yu_map.get(aid, ""),
+                })
+                return
+
+            if path == "/api/desktop-auth/web-ticket":
+                ident = self.resolve_auth_account()
+                if not ident or ident[2] == "agent":
+                    self.send_json(401, {"error": "unauthorized"})
+                    return
+                aid, disp_name, _kind, _dev = ident
+                ureg = read_json(users_file, {"users": {}}).get("users") or {}
+                found_u = None
+                found_rec = None
+                for uname_k, urec_v in ureg.items():
+                    if str(urec_v.get("account_id") or uname_k) == aid:
+                        found_u = uname_k
+                        found_rec = urec_v
+                        break
+                if not found_u or not isinstance(found_rec, dict):
+                    self.send_json(404, {"error": "account_not_found"})
+                    return
+                now = int(time.time())
+                sess_payload: dict[str, Any] = {
+                    "u": found_u,
+                    "n": member_label(data_dir, found_rec, disp_name or found_u),
+                    "r": str(found_rec.get("role") or "viewer"),
+                    "exp": now + SESSION_TTL_SECONDS,
+                }
+                if _sso_config_path(data_dir) is not None:
+                    sso_s = read_json(data_dir / "sso_sessions.json", {"sessions": {}}).get("sessions") or {}
+                    best_sid, best_rec = "", None
+                    for sid_k, srec in sso_s.items():
+                        if isinstance(srec, dict) and srec.get("account_id") == aid and int(srec.get("expires_at") or 0) > now:
+                            if not best_rec or int(srec.get("expires_at") or 0) > int(best_rec.get("expires_at") or 0):
+                                best_sid, best_rec = sid_k, srec
+                    if not best_sid or not best_rec:
+                        self.send_json(401, {"error": "sso_relogin_required"})
+                        return
+                    sess_payload["sid"] = best_sid
+                    sess_payload["sub"] = str(best_rec.get("sub") or found_rec.get("sso_sub") or "")
+                    sess_payload["exp"] = min(now + SESSION_TTL_SECONDS, int(best_rec.get("expires_at") or (now + SESSION_TTL_SECONDS)))
+                ticket = "dwt_" + secrets.token_urlsafe(32)
+                with _DESKTOP_AUTH_LOCK:
+                    for k in [k for k, v in _DESKTOP_WEB_TICKETS.items() if now - v["ts"] > 90]:
+                        _DESKTOP_WEB_TICKETS.pop(k, None)
+                    _DESKTOP_WEB_TICKETS[ticket] = {"ts": float(now), "sess_payload": sess_payload}
+                self.send_json(200, {"ok": True, "ticket": ticket})
                 return
 
             if path == "/api/my/connect-local-device":
