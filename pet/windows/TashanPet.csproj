@@ -11,12 +11,13 @@
     <Entry Condition="'$(Tests)'=='true'">TashanStone.Tests</Entry>
   </PropertyGroup>
   <ItemGroup>
-    <Source Include="Manifest.cs;Program.cs;Pet.cs;Cloud.cs;Connection.cs;Bridge.cs;BrowserAuth.cs;Catalog.cs;Shop.cs;Update.cs;CitizenMailbox.cs"/>
+    <Source Include="Manifest.cs;Program.cs;WebView2Bootstrap.cs;MainWindow.cs;Pet.cs;Cloud.cs;Connection.cs;Bridge.cs;BrowserAuth.cs;Catalog.cs;Shop.cs;Update.cs;CitizenMailbox.cs"/>
     <Source Include="Tests.cs" Condition="'$(Tests)'=='true'"/>
     <Reference Include="$(Fx)\System.dll;$(Fx)\System.Core.dll;$(Fx)\System.Security.dll;$(Fx)\System.Xml.dll;$(Fx)\Microsoft.CSharp.dll"/>
     <Reference Include="$(Fx)\System.Runtime.Serialization.dll;$(Fx)\System.Drawing.dll;$(Fx)\System.Windows.Forms.dll;$(Fx)\System.Xaml.dll"/>
     <Reference Include="$(Fx)\WPF\WindowsBase.dll;$(Fx)\WPF\PresentationCore.dll;$(Fx)\WPF\PresentationFramework.dll"/>
-    <Asset Include="Pet.xaml;..\manifest.json;..\..\plugins\registry.json;..\assets\sprites\*.png;..\..\LICENSE">
+    <Reference Include=".wv2_cache\Microsoft.Web.WebView2.Core.dll;.wv2_cache\Microsoft.Web.WebView2.Wpf.dll"/>
+    <Asset Include="Pet.xaml;..\manifest.json;..\..\plugins\registry.json;..\assets\sprites\*.png;..\..\LICENSE;.wv2_cache\res\*.gz">
       <LogicalName>%(Filename)%(Extension)</LogicalName>
     </Asset>
   </ItemGroup>

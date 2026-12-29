@@ -38,7 +38,9 @@ namespace TashanStone
         readonly Random random = new Random();
         readonly Image stone;
         Forms.NotifyIcon tray;
+        Forms.ToolStripMenuItem trayPetToggle;
         Drawing.Icon icon;
+        MainWindow mainWindow;
         Connection connection;
         Snapshot snapshot;
         Preferences prefs = new Preferences { name = Config.default_name, skin = "auto", visible = true };
@@ -136,7 +138,7 @@ namespace TashanStone
             };
         }
 
-        internal void Start()
+        internal void Start(bool autostart = false)
         {
             Win.Left = SystemParameters.WorkArea.Right - Win.Width - 26;
             Win.Top = SystemParameters.WorkArea.Bottom - 190;
@@ -154,27 +156,69 @@ namespace TashanStone
             collectorTimer.Start();
             StartShop();
             Sync(null, connection);
-            if (connection == null || !connection.Online) {
-                Panel(true, false);
-            } else {
+            if (connection != null && connection.Online) {
                 BrowserAuth.RunCollectorInBackground(connection);
+            }
+            if (!autostart) {
+                ShowMainWindow(false);
             }
         }
 
-        async void StartBrowserLogin()
+        internal Connection CurrentConnection() { return connection; }
+        internal string OfficialSiteUrl() { return connection == null ? Connection.Official : connection.Site; }
+        internal bool IsPetVisible() { return Win.IsVisible; }
+        internal bool IsCollectEnabled() { return BrowserAuth.IsCollectEnabled(); }
+
+        internal void ShowMainWindow(bool forceReload)
+        {
+            if (closing) return;
+            if (mainWindow == null) mainWindow = new MainWindow(this);
+            mainWindow.ShowWindow(forceReload);
+        }
+
+        internal void SetPetVisibleFromMainWindow(bool show)
+        {
+            ShowFromMenu(show);
+        }
+
+        internal void ToggleCollectorFromMainWindow()
+        {
+            bool next = !BrowserAuth.IsCollectEnabled();
+            BrowserAuth.SetCollectEnabled(next);
+            if (next && connection != null && connection.Online) {
+                BrowserAuth.RunCollectorInBackground(connection);
+            }
+            if (mainWindow != null) mainWindow.PushPetState();
+        }
+
+        internal void LogoutFromMainWindow()
+        {
+            BrowserAuth.ClearSavedConfig();
+            connection = LoadConnection();
+            if (mainWindow != null) mainWindow.OnAuthChanged(false);
+            Sync(null, connection);
+        }
+
+        internal async void StartBrowserLogin()
         {
             var btn = Find<Button>("BrowserLoginBtn");
             btn.IsEnabled = false;
             Text("Footer", "已打开浏览器，请在页面点「确认授权登录」…");
+            if (mainWindow != null) mainWindow.SetLoginBusy(true, "已打开浏览器，请完成登录后点「确认授权登录」…");
             string err = await BrowserAuth.LoginAsync(connection == null ? Connection.Official : connection.Site);
             btn.IsEnabled = true;
             if (String.IsNullOrEmpty(err)) {
                 connection = LoadConnection();
                 BrowserAuth.RunCollectorInBackground(connection);
                 Text("Footer", "✓ 登录成功，正在同步小玉…");
+                if (mainWindow != null) {
+                    mainWindow.OnAuthChanged(true);
+                    mainWindow.ShowWindow(true);
+                }
                 Sync(null, connection);
             } else {
                 Text("Footer", err);
+                if (mainWindow != null) mainWindow.SetLoginBusy(false, err);
             }
         }
 
@@ -547,10 +591,15 @@ namespace TashanStone
 
         void Visible(bool show)
         {
-            if (Win.IsVisible == show) return;
-            if (show) { Win.Show(); Clamp(); }
-            else { Panel(false,false); Win.Hide(); }
-            Float();
+            if (Win.IsVisible != show) {
+                if (show) { Win.Show(); Clamp(); }
+                else { Panel(false,false); Win.Hide(); }
+                Float();
+            }
+            if (trayPetToggle != null) {
+                trayPetToggle.Text = show ? "隐藏小玉桌宠" : "显示小玉桌宠";
+            }
+            if (mainWindow != null) mainWindow.PushPetState();
         }
         void ShowFromMenu(bool show)
         {
@@ -559,8 +608,7 @@ namespace TashanStone
         }
         internal void Wake()
         {
-            if (!Win.IsVisible) ShowFromMenu(true);
-            ResetPosition();
+            ShowMainWindow(false);
         }
         internal void Control(string cmd)
         {
@@ -660,8 +708,13 @@ namespace TashanStone
 
         void Open()
         {
+            ShowMainWindow(false);
+        }
+
+        void OpenInBrowser()
+        {
             try {
-                Process.Start(new ProcessStartInfo(connection == null ? Connection.Official : connection.Site)
+                Process.Start(new ProcessStartInfo(MainWindow.ResolveAppUrl(connection == null ? Connection.Official : connection.Site))
                     { UseShellExecute = true });
             } catch { Text("Footer","请用默认浏览器打开小玉。"); }
         }
@@ -679,7 +732,10 @@ namespace TashanStone
             }
             var menu = new ContextMenu();
             var trayMenu = new Forms.ContextMenuStrip();
-            tray = new Forms.NotifyIcon { Icon = icon, Text = Config.product + " · 双击唤回", ContextMenuStrip = trayMenu, Visible = true };
+            tray = new Forms.NotifyIcon { Icon = icon, Text = Config.product + " · 点击打开传书", ContextMenuStrip = trayMenu, Visible = true };
+            tray.MouseClick += delegate(object s, Forms.MouseEventArgs e) {
+                if (e.Button == Forms.MouseButtons.Left) Wake();
+            };
             tray.DoubleClick += delegate { Wake(); };
             Action<string,Action> add = delegate(string label, Action run) {
                 var item = new MenuItem { Header = label };
@@ -687,16 +743,32 @@ namespace TashanStone
                 menu.Items.Add(item);
                 trayMenu.Items.Add(label,null,delegate { run(); });
             };
+            var openMainTray = new Forms.ToolStripMenuItem("打开「小玉 · 传书」", null, delegate { Open(); });
+            openMainTray.Font = new Drawing.Font(openMainTray.Font, Drawing.FontStyle.Bold);
+            trayMenu.Items.Add(openMainTray);
+            var openMainPet = new MenuItem { Header = "打开「小玉 · 传书」" };
+            openMainPet.Click += delegate { Open(); };
+            menu.Items.Add(openMainPet);
+
+            trayPetToggle = new Forms.ToolStripMenuItem(Win.IsVisible ? "隐藏小玉桌宠" : "显示小玉桌宠", null, delegate { ShowFromMenu(!Win.IsVisible); });
+            trayMenu.Items.Add(trayPetToggle);
+            var petToggleCtx = new MenuItem { Header = "隐藏小玉桌宠" };
+            petToggleCtx.Click += delegate { ShowFromMenu(false); };
+            menu.Items.Add(petToggleCtx);
+
+            trayMenu.Items.Add(new Forms.ToolStripSeparator());
             add("小玉面板", delegate { if (!Win.IsVisible) ShowFromMenu(true); Panel(true,false); });
             add("插件商店", delegate { if (!Win.IsVisible) ShowFromMenu(true); Panel(true,false,true); });
-            add("打开「传书」",Open);
-            add("浏览器登录 / 切换账号", delegate { if (!Win.IsVisible) ShowFromMenu(true); Panel(true,false); StartBrowserLogin(); });
             add("桌宠设置", delegate { if (!Win.IsVisible) ShowFromMenu(true); Panel(true,true); });
+            add("在浏览器中打开传书", OpenInBrowser);
+            add("浏览器登录 / 切换账号", delegate { ShowMainWindow(false); StartBrowserLogin(); });
             add("立即同步成长数据", delegate { BrowserAuth.RunCollectorInBackground(connection); Sync(null); });
-            add("回到右下角",Wake);
-            add("显示桌宠",delegate { ShowFromMenu(true); });
-            add("隐藏桌宠",delegate { ShowFromMenu(false); });
-            add("彻底退出",delegate { Application.Current.Shutdown(); });
+            add("小玉回到右下角", delegate { if (!Win.IsVisible) ShowFromMenu(true); ResetPosition(); });
+            trayMenu.Items.Add(new Forms.ToolStripSeparator());
+            add("彻底退出", delegate {
+                if (mainWindow != null) mainWindow.CloseForShutdown();
+                Application.Current.Shutdown();
+            });
             Win.ContextMenu = menu;
         }
         public void Dispose()
@@ -705,6 +777,10 @@ namespace TashanStone
             shopTimer.Stop();
             collectorTimer.Stop();
             timer.Stop(); poke.Stop(); bridge.Dispose();
+            if (mainWindow != null) {
+                mainWindow.Dispose();
+                mainWindow = null;
+            }
             if (tray != null) {
                 tray.Visible = false;
                 tray.ContextMenuStrip.Dispose();

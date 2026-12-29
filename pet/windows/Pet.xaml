@@ -83,9 +83,9 @@
             </Grid>
           </StackPanel>
         </ScrollViewer>
-        <ScrollViewer x:Name="MonitorScroll" MaxHeight="365" HorizontalScrollBarVisibility="Disabled"
+        <ScrollViewer x:Name="MonitorScroll" MaxHeight="380" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto" Focusable="False">
-        <StackPanel x:Name="Stats">
+        <StackPanel x:Name="Stats" Margin="0,0,0,4">
           <Border x:Name="LoginCard" Visibility="Collapsed" CornerRadius="12" Background="#EDF7F5"
                   BorderBrush="#C4E1D9" BorderThickness="1" Padding="11,10" Margin="0,0,0,9">
             <StackPanel>

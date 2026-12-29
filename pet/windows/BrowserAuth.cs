@@ -40,6 +40,12 @@ namespace TashanStone
         [DataMember(Name = "collect_enabled")] internal bool CollectEnabled;
     }
 
+    [DataContract] internal sealed class WebTicketResponse
+    {
+        [DataMember(Name = "ok")] internal bool Ok;
+        [DataMember(Name = "ticket")] internal string Ticket;
+    }
+
     internal static class BrowserAuth
     {
         static string RandomUrlSafe(int byteCount)
@@ -171,10 +177,76 @@ namespace TashanStone
             });
         }
 
+        internal static string FetchWebTicket(Connection conn)
+        {
+            if (conn == null || !conn.Online || String.IsNullOrEmpty(conn.Token)) return null;
+            try {
+                string url = conn.Site.TrimEnd('/') + "/api/desktop-auth/web-ticket";
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "POST";
+                req.ContentType = "application/json";
+                req.Headers[HttpRequestHeader.Authorization] = "Bearer " + conn.Token;
+                req.Timeout = 8000;
+                req.ReadWriteTimeout = 8000;
+                byte[] empty = Encoding.UTF8.GetBytes("{}");
+                using (var s = req.GetRequestStream()) s.Write(empty, 0, empty.Length);
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var rs = resp.GetResponseStream()) {
+                    var parsed = (WebTicketResponse)new DataContractJsonSerializer(typeof(WebTicketResponse)).ReadObject(rs);
+                    if (parsed != null && !String.IsNullOrEmpty(parsed.Ticket)) return parsed.Ticket;
+                }
+            } catch { }
+            return null;
+        }
+
+        internal static bool IsCollectEnabled()
+        {
+            try {
+                string cfgFile = Path.Combine(Cloud.Home, "pet_config.json");
+                if (!File.Exists(cfgFile)) return true;
+                using (var fs = File.OpenRead(cfgFile)) {
+                    var saved = (SavedPetConfig)new DataContractJsonSerializer(typeof(SavedPetConfig)).ReadObject(fs);
+                    if (saved != null) return saved.CollectEnabled;
+                }
+            } catch { }
+            return true;
+        }
+
+        internal static bool SetCollectEnabled(bool enabled)
+        {
+            try {
+                string cfgFile = Path.Combine(Cloud.Home, "pet_config.json");
+                if (!File.Exists(cfgFile)) return enabled;
+                SavedPetConfig saved;
+                using (var fs = File.OpenRead(cfgFile)) {
+                    saved = (SavedPetConfig)new DataContractJsonSerializer(typeof(SavedPetConfig)).ReadObject(fs);
+                }
+                if (saved == null) return enabled;
+                saved.CollectEnabled = enabled;
+                string tmp = cfgFile + ".tmp";
+                using (var fs = File.Create(tmp)) {
+                    new DataContractJsonSerializer(typeof(SavedPetConfig)).WriteObject(fs, saved);
+                }
+                if (File.Exists(cfgFile)) File.Delete(cfgFile);
+                File.Move(tmp, cfgFile);
+                return enabled;
+            } catch {
+                return enabled;
+            }
+        }
+
+        internal static void ClearSavedConfig()
+        {
+            try {
+                string cfgFile = Path.Combine(Cloud.Home, "pet_config.json");
+                if (File.Exists(cfgFile)) File.Delete(cfgFile);
+            } catch { }
+        }
+
         static int collectorBusy;
         internal static void RunCollectorInBackground(Connection conn)
         {
-            if (conn == null || !conn.Online) return;
+            if (conn == null || !conn.Online || !IsCollectEnabled()) return;
             if (Interlocked.CompareExchange(ref collectorBusy, 1, 0) != 0) return;
             ThreadPool.QueueUserWorkItem(delegate {
                 try {

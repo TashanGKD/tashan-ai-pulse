@@ -72,8 +72,9 @@ namespace TashanStone
             button.Visibility=vis;
             badge.Visibility=vis;
             if (offered!=null) {
-                button.Content="v"+offered+"    Restart to Update →";
+                button.Content="发现新版 v"+offered+"  ·  立即更新并重启 →";
                 badge.ToolTip="发现小玉 v"+offered+"，点击更新";
+                if (mainWindow!=null) mainWindow.NotifyUpdateAvailable(offered);
             }
         }
 
@@ -185,6 +186,28 @@ namespace TashanStone
             }
         }
 
+        internal async void TriggerUpdateFromMainWindow()
+        {
+            if (closing || installing) return;
+            if (offered==null) {
+                string site=ShopSite;
+                Version latest=null;
+                await Task.Run(delegate {
+                    try {
+                        var info=Catalog.Fetch<ReleaseInfo>(site,"api/pet-release");
+                        if (info!=null && info.ok) latest=Catalog.VersionOf(info.version);
+                    } catch (Exception) { }
+                });
+                if (closing) return;
+                if (latest!=null) SetOffer(latest);
+            }
+            if (offered!=null) {
+                InstallUpdate();
+            } else {
+                MessageBox.Show("当前已是最新版本（v"+Catalog.Current+"）。","小玉更新",MessageBoxButton.OK,MessageBoxImage.Information);
+            }
+        }
+
         async void InstallUpdate()
         {
             if (offered==null || installing || fetching || closing) return;
@@ -196,6 +219,7 @@ namespace TashanStone
             try {
                 var bytes=await Task.Run(()=>Update.Download(requested));
                 if (closing || offered!=requested) return;
+                if (mainWindow!=null) mainWindow.CloseForShutdown();
                 Update.Install(bytes,requested);
                 Application.Current.Shutdown();
             } catch (Exception) {

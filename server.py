@@ -3445,7 +3445,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         "ok": True,
                         "version": pet_ver,
                         "web_build": web_build,
-                        "notes": "左侧栏焕新升级，对话、通讯录、发现与小玉桌宠一目了然；设备、外观与账号统一归入左下角「设置」；新增版本更新自动提醒，点一下即可轻松升级。",
+                        "notes": "Windows 客户端全面升级，支持「小玉 · 传书」独立主窗口与小玉桌宠双窗协同，和 macOS 一样开箱即用；主窗口与桌宠显隐实时同步，全端版本更新自动提醒，点一下即可轻松升级。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
                         "plugins": [{"id": p["id"], "name": p["name"], "version": p["version"]} for p in plist],

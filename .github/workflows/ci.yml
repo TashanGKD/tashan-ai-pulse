@@ -44,6 +44,8 @@ jobs:
       - name: Build TashanPet.exe and run PetTests.exe
         shell: pwsh
         run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File pet\windows\ensure_webview2.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $builder = "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\MSBuild.exe"
           & $builder pet\windows\TashanPet.csproj
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

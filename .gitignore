@@ -16,6 +16,7 @@ promo/scoring/**/*.wav
 promo/scoring/**/*.sf2
 pet/windows/bin/
 pet/windows/obj/
+pet/windows/.wv2_cache/
 pet/windows/PetTests.exe
 pet_config.json
 *.dpapi

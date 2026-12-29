@@ -32,7 +32,9 @@ namespace TashanStone
         static void Main(string[] args)
         {
             try {
+                WebView2Bootstrap.Install();
                 bool first;
+                bool autostart = Array.IndexOf(args, "--autostart") >= 0;
                 using (var single = new Mutex(true, @"Local\TashanAI.Pet.Windows", out first))
                 using (var wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\TashanAI.Pet.Wake")){
                     // An updated copy waits until the previous window and bridge have closed.
@@ -41,7 +43,7 @@ namespace TashanStone
                         catch (AbandonedMutexException) { first = true; }
                     }
                     if (!first) {
-                        if (Array.IndexOf(args,"--autostart") < 0) wake.Set();
+                        if (!autostart) wake.Set();
                         return;
                     }
                     var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -50,7 +52,7 @@ namespace TashanStone
                             app.Dispatcher.BeginInvoke(new Action(pet.Wake));
                         }, null, Timeout.Infinite, false);
                         try {
-                            pet.Start();
+                            pet.Start(autostart);
                             app.Run();
                         } finally { wait.Unregister(null); }
                     }

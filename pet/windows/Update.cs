@@ -22,11 +22,15 @@ namespace TashanStone
         internal const string Releases="https://github.com/TashanGKD/tashan-ai-pulse/releases";
         const string Pet="TashanPet.exe";
         const string Stone="TashanStone-Windows-x64.exe";
+        const string XiaoyuEn="Xiaoyu-Windows.exe";
+        const string XiaoyuZh="\u5c0f\u7389.exe";
 
         static string PackageName(string name)
         {
             if (String.Equals(name,Pet,StringComparison.OrdinalIgnoreCase)) return Pet;
             if (String.Equals(name,Stone,StringComparison.OrdinalIgnoreCase)) return Stone;
+            if (String.Equals(name,XiaoyuEn,StringComparison.OrdinalIgnoreCase)) return Pet;
+            if (String.Equals(name,XiaoyuZh,StringComparison.OrdinalIgnoreCase)) return Pet;
             throw new InvalidOperationException("Unsupported Windows pet filename.");
         }
 

@@ -112,6 +112,8 @@ namespace TashanStone
             const string hash="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
             string sum=hash+"  "+pet, alt=hash.ToUpperInvariant()+" *"+stone, wrong=new string('0',64);
             CheckDownload(pet,sum,pet,true);
+            CheckDownload("Xiaoyu-Windows.exe",sum,pet,true);
+            CheckDownload("\u5c0f\u7389.exe",sum,pet,true);
             CheckDownload(stone.ToLowerInvariant(),"\uFEFF"+alt+"\r\n",stone,true);
             CheckDownload(stone,sum,pet,true);
             CheckDownload(pet,alt,stone,true);
@@ -176,11 +178,68 @@ namespace TashanStone
             Check(pet.Find<ScrollViewer>("MonitorScroll").Visibility==Visibility.Visible,"return from shop");
             pet.SetOffer(null);
         }
+        static void PreviewMainWindow(Pet pet, string name)
+        {
+            using (var mw = new MainWindow(pet)) {
+                var content = (FrameworkElement)mw.Win.Content;
+                content.Measure(new Size(960, 620));
+                content.Arrange(new Rect(0, 0, 960, 620));
+                content.UpdateLayout();
+                var bmp = new RenderTargetBitmap(960, 620, 96, 96, PixelFormats.Pbgra32);
+                bmp.Render(content);
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(bmp));
+                using (var f = File.Create(name + ".png")) enc.Save(f);
+            }
+        }
+
+        static void CheckMainWindowHelpers()
+        {
+            Check(MainWindow.ResolveAppUrl("https://preview.tashan.ac.cn/quota/") == "https://preview.tashan.ac.cn/quota/app", "app url");
+            Check(MainWindow.ResolveTicketUrl("https://preview.tashan.ac.cn/quota/", "tk_abc") ==
+                "https://preview.tashan.ac.cn/quota/auth/desktop-session?ticket=tk_abc", "ticket url");
+            Check(MainWindow.ResolveTicketUrl("https://preview.tashan.ac.cn/quota/", "") == "https://preview.tashan.ac.cn/quota/app", "empty ticket fallback");
+            Check(MainWindow.IsSafeExternalUrl("https://preview.tashan.ac.cn/quota/") &&
+                !MainWindow.IsSafeExternalUrl("javascript:alert(1)") &&
+                !MainWindow.IsSafeExternalUrl("file:///C:/Windows/win.ini"), "safe external url check");
+            var m = MainWindow.ParseBridgeMessage("{\"type\":\"setPetVisible\",\"visible\":false}");
+            Check(m != null && m.Type == "setPetVisible" && m.Visible.HasValue && !m.Visible.Value, "bridge json parse");
+        }
+
         [STAThread]
         static int Main(string[] args)
         {
             try {
+                WebView2Bootstrap.Install();
+                CheckMainWindowHelpers();
                 var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+                if (args.Length!=0 && args[0]=="--verify-wv2") {
+                    string outPng = args.Length > 1 ? args[1] : "wv2_live.png";
+                    System.Threading.SynchronizationContext.SetSynchronizationContext(
+                        new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                    string probeOut = "";
+                    Exception err = null;
+                    using (var pet = new Pet(delegate { return null; }, delegate { return null; }))
+                    using (var mw = new MainWindow(pet)) {
+                        var frame = new DispatcherFrame();
+                        Dispatcher.CurrentDispatcher.BeginInvoke(new Action(async delegate {
+                            try {
+                                probeOut = await mw.VerifyLiveWebViewAsync("https://preview.tashan.ac.cn/quota/app", outPng);
+                            } catch (Exception ex) {
+                                err = ex;
+                            } finally {
+                                frame.Continue = false;
+                            }
+                        }));
+                        Dispatcher.PushFrame(frame);
+                    }
+                    if (err != null) {
+                        Console.Error.WriteLine(err.ToString());
+                        return 1;
+                    }
+                    Console.WriteLine("WV2_PROBE=" + probeOut);
+                    return 0;
+                }
                 if (args.Length!=0 && args[0]=="--catalog") {
                     var rel=Catalog.Fetch<ReleaseInfo>(Connection.Official,"api/pet-release");
                     var registry=Catalog.Fetch<Catalog>(Connection.Official,"plugins/registry.json");
@@ -309,6 +368,7 @@ namespace TashanStone
                     Check(pet.Find<StackPanel>("Members").Children.Count==3,"team rows");
                     Check(pet.Find<TextBlock>("Total").Text=="3.36M","total excludes cache");
                     Preview(pet,"collapsed");
+                    PreviewMainWindow(pet,"main_window");
                     pet.Panel(true,false); Preview(pet,"usage");
                     pet.Find<Button>("Settings").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Check(pet.Find<ScrollViewer>("MonitorScroll").Visibility==Visibility.Collapsed &&
