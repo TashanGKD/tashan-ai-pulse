@@ -39,17 +39,19 @@ function getUnifiedSessions() {
   const vac = state.messagesData.viewing_as_citizen;
   const rows = [];
 
-  if (filter === "all" || filter === "me" || vac) {
-    for (const c of (state.messagesData.contacts || [])) {
-      if (q) {
-        const hit = String(c.name || "").toLowerCase().includes(q)
-          || String(c.yu_number || "").toLowerCase().includes(q)
-          || String(c.last_message_preview || "").toLowerCase().includes(q)
-          || String(c.last_message_sender_label || "").toLowerCase().includes(q);
-        if (!hit) continue;
-      }
-      rows.push({ entryType: "direct", data: c });
+  for (const c of (state.messagesData.contacts || [])) {
+    if (!vac) {
+      if (filter === "my_ai" && c.relation !== "my_ai") continue;
+      if (filter === "org_ai" && c.relation !== "team_ai" && c.account_id !== "tashan-support") continue;
     }
+    if (q) {
+      const hit = String(c.name || "").toLowerCase().includes(q)
+        || String(c.yu_number || "").toLowerCase().includes(q)
+        || String(c.last_message_preview || "").toLowerCase().includes(q)
+        || String(c.last_message_sender_label || "").toLowerCase().includes(q);
+      if (!hit) continue;
+    }
+    rows.push({ entryType: "direct", data: c });
   }
 
   if (!vac && filter !== "me") {
@@ -57,10 +59,10 @@ function getUnifiedSessions() {
       if (filter === "my_ai" && t.actor_owner_type !== "human") continue;
       if (filter === "org_ai" && t.actor_owner_type !== "team") continue;
       if (q) {
-        const hit = String(t.actor_name || "").toLowerCase().includes(q)
-          || String(t.peer_name || "").toLowerCase().includes(q)
-          || String(t.actor_yu_number || "").includes(q)
+        const hit = String(t.peer_name || "").toLowerCase().includes(q)
+          || String(t.actor_name || "").toLowerCase().includes(q)
           || String(t.peer_yu_number || "").includes(q)
+          || String(t.actor_yu_number || "").includes(q)
           || String(t.last_message_preview || "").toLowerCase().includes(q);
         if (!hit) continue;
       }
@@ -78,8 +80,8 @@ function getUnifiedSessions() {
     const ta = String(a.data.last_message_at || "");
     const tb = String(b.data.last_message_at || "");
     if (ta !== tb) return tb.localeCompare(ta);
-    const na = a.entryType === "direct" ? a.data.name : `${a.data.actor_name} ${a.data.peer_name}`;
-    const nb = b.entryType === "direct" ? b.data.name : `${b.data.actor_name} ${b.data.peer_name}`;
+    const na = a.entryType === "direct" ? a.data.name : `${a.data.peer_name} ${a.data.actor_name}`;
+    const nb = b.entryType === "direct" ? b.data.name : `${b.data.peer_name} ${b.data.actor_name}`;
     return String(na || "").localeCompare(String(nb || ""));
   });
 }
@@ -159,23 +161,27 @@ function renderSessionRows(listEl, actions) {
     if (item.entryType === "managed_ai") {
       const t = item.data;
       const isActive = state.activeAiThread?.thread_key === t.thread_key && (!isMobile() || state.mobileSub === "chat");
-      const actorBadge = t.actor_owner_type === "team" ? "组织 AI" : "我的 AI";
-      const sLbl = t.last_message_sender_label || t.actor_name;
+      const actorKindTxt = t.actor_owner_type === "team" ? "组织 AI" : "我的 AI";
+      const sLbl = String(t.last_message_sender_label || t.actor_name || "");
+      const prevHtml = sLbl && sLbl !== t.peer_name
+        ? `<span class="cs-prev-actor">${esc(sLbl)}:</span> ${esc(t.last_message_preview || "")}`
+        : esc(t.last_message_preview || "");
       return `
-        <div class="cs-session ai-monitor ${isActive ? "active" : ""}" role="button" tabindex="0" data-ai-thread="${esc(t.thread_key)}">
-          ${avatarHtml({ name: t.actor_name, kind: "agent", ownerType: t.actor_owner_type, size: 44 })}
+        <div class="cs-session ai-monitor ${isActive ? "active" : ""}" role="button" tabindex="0" data-ai-thread="${esc(t.thread_key)}"
+          title="对话对象：${esc(t.peer_name)} · 由${actorKindTxt}「${esc(t.actor_name)}」联络">
+          ${avatarHtml({ name: t.peer_name, kind: t.peer_kind || "human", ownerType: t.peer_owner_type, size: 44 })}
           <div class="cs-session-body">
             <div class="cs-session-top">
               <span class="cs-session-name">
-                <span>${esc(t.actor_name)} ↔ ${esc(t.peer_name)}</span>
-                <span class="cs-badge cs-badge-ai">${actorBadge}</span>
+                <span>${esc(t.peer_name)}</span>
+                <span class="cs-badge cs-badge-via" title="由${actorKindTxt}「${esc(t.actor_name)}」联络">由 ${esc(t.actor_name)}</span>
               </span>
               <span class="cs-session-time mono">${esc(fmtTime(t.last_message_at))}</span>
             </div>
             <div class="cs-session-bot">
-              <span class="cs-session-prev"><span class="cs-prev-actor">${esc(sLbl)}:</span> ${esc(t.last_message_preview || "")}</span>
+              <span class="cs-session-prev">${prevHtml}</span>
               <span class="cs-session-flags">
-                ${t.unread_count > 0 ? `<span class="cs-ai-dot" title="受管 AI 新动态">${t.unread_count > 99 ? "99+" : t.unread_count}</span>` : ""}
+                ${t.unread_count > 0 ? `<span class="cs-ai-dot" title="新动态">${t.unread_count > 99 ? "99+" : t.unread_count}</span>` : ""}
               </span>
             </div>
           </div>
@@ -270,12 +276,12 @@ export function renderMessagesMidColumn(container, actions) {
         <span><span class="cs-mid-status-dot"></span>${esc(deviceHeartbeatSummary())}</span>
         ${icon("chevron-right", 15)}
       </div>` : ""}
-      ${aiThreads.length ? `
+      ${(aiThreads.length || (state.messagesData.contacts || []).some((c) => c.relation === "my_ai" || c.relation === "team_ai")) ? `
         <div class="cs-scope-bar" id="csScopeBar">
           <button type="button" data-mf="all" class="${curF === "all" ? "active" : ""}">全部</button>
-          <button type="button" data-mf="me" class="${curF === "me" ? "active" : ""}">仅我本人</button>
-          ${hasMyAi ? `<button type="button" data-mf="my_ai" class="${curF === "my_ai" ? "active" : ""}">我的 AI</button>` : ""}
-          ${hasOrgAi ? `<button type="button" data-mf="org_ai" class="${curF === "org_ai" ? "active" : ""}">组织 AI</button>` : ""}
+          <button type="button" data-mf="me" class="${curF === "me" ? "active" : ""}">我的对话</button>
+          ${(hasMyAi || (state.messagesData.contacts || []).some((c) => c.relation === "my_ai")) ? `<button type="button" data-mf="my_ai" class="${curF === "my_ai" ? "active" : ""}">我的 AI</button>` : ""}
+          ${(hasOrgAi || (state.messagesData.contacts || []).some((c) => c.relation === "team_ai")) ? `<button type="button" data-mf="org_ai" class="${curF === "org_ai" ? "active" : ""}">组织 AI</button>` : ""}
         </div>
       ` : ""}
     `}
@@ -566,10 +572,10 @@ function renderManagedAiChatStage(stageEl, detailEl, t, actions, { fromPulse = f
         </button>
         <div class="cs-chat-hd-info" id="csAiThreadHd">
           <div class="cs-chat-hd-name">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.actor_name)} ↔ ${esc(t.peer_name)}</span>
-            <span class="cs-badge cs-badge-ai">${actorBadge}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.peer_name)}</span>
+            <span class="cs-badge cs-badge-via">由 ${esc(t.actor_name)} 联络</span>
           </div>
-          <div class="cs-chat-hd-sub">${esc(t.actor_name)} (#${esc(t.actor_yu_number)}) 的对外对话 · 透明监看（非本人发言）</div>
+          <div class="cs-chat-hd-sub">${t.peer_yu_number ? `#${esc(t.peer_yu_number)} · ` : ""}由${actorBadge}「${esc(t.actor_name)} #${esc(t.actor_yu_number)}」对外联络</div>
         </div>
       </div>
       <div class="cs-chat-hd-r">
@@ -581,9 +587,9 @@ function renderManagedAiChatStage(stageEl, detailEl, t, actions, { fromPulse = f
     </div>
     <div class="cs-bubbles" id="csBubbles" data-peer-id="${esc(t.thread_key)}" data-sig="${esc(msgSig)}">${buildManagedAiBubblesHtml(t, msgs)}</div>
     <div class="cs-monitor-bar">
-      <div class="cs-monitor-hint">${icon("eye", 15)} 正在监看 <strong>${esc(t.actor_name)}</strong> 与 <strong>${esc(t.peer_name)}</strong> 的对话，不可冒充 AI 直接发言</div>
+      <div class="cs-monitor-hint">${icon("eye", 15)} 对话对象：<strong>${esc(t.peer_name)}</strong>（由 <strong>${esc(t.actor_name)}</strong> 经手联络）</div>
       <div class="cs-monitor-acts">
-        <button type="button" class="cs-btn cs-btn-sm" id="csMonDmPeer">${icon("message-square", 14)} 以我本人私信 ${esc(t.peer_name)}</button>
+        <button type="button" class="cs-btn cs-btn-sm" id="csMonDmPeer">${icon("message-square", 14)} 亲自私信 ${esc(t.peer_name)}</button>
         <button type="button" class="cs-btn cs-btn-ai cs-btn-sm" id="csMonInstructAi">${icon("bot", 14)} 指示 ${esc(t.actor_name)} 处理</button>
       </div>
     </div>
@@ -596,10 +602,10 @@ function renderManagedAiChatStage(stageEl, detailEl, t, actions, { fromPulse = f
     bindBubbleEvents(bubs, msgs, actions);
   }
   stageEl.querySelector("#csMobBack")?.addEventListener("click", () => actions.goBack());
-  stageEl.querySelector("#csAiThreadHd")?.addEventListener("click", () => actions.openProfile(t.actor_id));
+  stageEl.querySelector("#csAiThreadHd")?.addEventListener("click", () => actions.openProfile(t.peer_id));
   stageEl.querySelector("#csToggleRightBtn")?.addEventListener("click", () => setPref("rightPanelOpen", "cs_right_open", !state.rightPanelOpen));
   stageEl.querySelector("#csAiSearchHist")?.addEventListener("click", () => {
-    openSearchHistoryModal(`${t.actor_name} ↔ ${t.peer_name}`, msgs, (mid) => {
+    openSearchHistoryModal(`${t.peer_name}（由 ${t.actor_name} 联络）`, msgs, (mid) => {
       const target = document.getElementById(`msg_${mid}`);
       if (target) {
         target.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -625,24 +631,24 @@ function renderManagedAiChatStage(stageEl, detailEl, t, actions, { fromPulse = f
       const allMedia = msgs.flatMap((m) => m.attachments || []);
       const media = allMedia.slice(-6).reverse();
       detailEl.innerHTML = `
-        <div style="font-size:12px;font-weight:500;color:var(--cs-text-3);">对话双主体（只读监看）</div>
+        <div style="font-size:12px;font-weight:500;color:var(--cs-text-3);">对话对象与经手 AI</div>
         <div class="cs-subcard" style="margin-top:0;">
-          <div class="cs-subcard-row" style="cursor:pointer;" id="csAiDetActor">
-            <div style="display:flex;align-items:center;gap:9px;min-width:0;">
-              ${avatarHtml({ name: t.actor_name, kind: "agent", ownerType: t.actor_owner_type, size: 36 })}
-              <div style="min-width:0;">
-                <div style="font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.actor_name)}</div>
-                <div class="mono" style="font-size:11.5px;color:var(--cs-text-3);">#${esc(t.actor_yu_number)} · ${actorBadge}</div>
-              </div>
-            </div>
-            ${icon("chevron-right", 14)}
-          </div>
           <div class="cs-subcard-row" style="cursor:pointer;" id="csAiDetPeer">
             <div style="display:flex;align-items:center;gap:9px;min-width:0;">
               ${avatarHtml({ name: t.peer_name, kind: t.peer_kind, ownerType: t.peer_owner_type, size: 36 })}
               <div style="min-width:0;">
                 <div style="font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.peer_name)}</div>
-                <div class="mono" style="font-size:11.5px;color:var(--cs-text-3);">${t.peer_yu_number ? "#" + esc(t.peer_yu_number) : "对话对象"}</div>
+                <div class="mono" style="font-size:11.5px;color:var(--cs-text-3);">${t.peer_yu_number ? "#" + esc(t.peer_yu_number) + " · 对话对象" : "对话对象"}</div>
+              </div>
+            </div>
+            ${icon("chevron-right", 14)}
+          </div>
+          <div class="cs-subcard-row" style="cursor:pointer;" id="csAiDetActor">
+            <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+              ${avatarHtml({ name: t.actor_name, kind: "agent", ownerType: t.actor_owner_type, size: 36 })}
+              <div style="min-width:0;">
+                <div style="font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.actor_name)}</div>
+                <div class="mono" style="font-size:11.5px;color:var(--cs-text-3);">#${esc(t.actor_yu_number)} · ${actorBadge}（经手方）</div>
               </div>
             </div>
             ${icon("chevron-right", 14)}

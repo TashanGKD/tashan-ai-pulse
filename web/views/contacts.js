@@ -92,7 +92,7 @@ function renderDirRows(listEl, actions) {
     ` : ""}
 
     ${personalAis.length ? `
-      <div class="cs-sec-hd"><span>我的个人 AI</span><span class="mono">${personalAis.length}</span></div>
+      <div class="cs-sec-hd"><span>我控制的个人 AI（非外部联系人）</span><span class="mono">${personalAis.length}</span></div>
       ${personalAis.map((ai) => `
         <div class="cs-dir-entry ${state.contactsStage === "profile" && state.activeProfileKey === ai.citizen_id ? "active" : ""}" role="button" tabindex="0" data-prof-key="${esc(ai.citizen_id)}">
           ${avatarHtml({ name: ai.name, kind: "agent", ownerType: "human", size: 38 })}
@@ -106,7 +106,7 @@ function renderDirRows(listEl, actions) {
       `).join("")}
     ` : ""}
 
-    <div class="cs-sec-hd"><span>好友与同组织成员</span><span class="mono">${friends.length}</span></div>
+    <div class="cs-sec-hd"><span>外部联系人（好友与同组织成员）</span><span class="mono">${friends.length}</span></div>
     ${!friends.length
       ? `<div style="padding:18px 12px;font-size:12.5px;color:var(--cs-text-3);text-align:center;">${q ? "未找到匹配的联系人" : "暂无好友，点右上角按玉号添加"}</div>`
       : friends.map((f) => `
@@ -286,7 +286,7 @@ export function renderContactsStage(stageEl, actions) {
 
         ${personalAis.length ? `
           <div>
-            <div class="cs-sec-hd" style="padding:0 0 8px;"><span>我的个人 AI (#${esc(state.user?.yu_number || "")}xx)</span><span class="mono">${personalAis.length}</span></div>
+            <div class="cs-sec-hd" style="padding:0 0 8px;"><span>我控制的个人 AI（#${esc(state.user?.yu_number || "")}xx · 可代我发信或接受指令）</span><span class="mono">${personalAis.length}</span></div>
             <div class="cs-dir-cards">
               ${personalAis.map((a) => `
                 <div class="cs-card" style="cursor:pointer;flex-direction:row;align-items:center;gap:11px;" data-ov-prof="${esc(a.citizen_id)}">
@@ -305,7 +305,7 @@ export function renderContactsStage(stageEl, actions) {
         ` : ""}
 
         <div>
-          <div class="cs-sec-hd" style="padding:0 0 8px;"><span>人类好友</span><span class="mono">${friends.length}</span></div>
+          <div class="cs-sec-hd" style="padding:0 0 8px;"><span>外部联系人（好友与同组织成员）</span><span class="mono">${friends.length}</span></div>
           ${!friends.length ? `<div class="cs-card" style="text-align:center;padding:28px;color:var(--cs-text-3);font-size:13px;">暂无好友，点击上方「添加好友」通过玉号互加。</div>` : `
             <div class="cs-dir-cards">
               ${friends.map((f) => `
