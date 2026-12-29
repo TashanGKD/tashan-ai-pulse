@@ -19,6 +19,7 @@ let lastRenderWasPulse = false;
 let profileReqSeq = 0;
 let dashReqSeq = 0;
 let threadReqSeq = 0;
+let petTogglePending = false;
 let lastKnownMobile = isMobile();
 
 function captureDeepLinkBeforeAuth() {
@@ -136,6 +137,11 @@ const actions = {
       const d = await api.dashboard(teamId);
       if (seq !== dashReqSeq || !state.user) return;
       state.dashboardData = d;
+      // 网页首次加载沿用本人的偏好。晚到的看板响应不能覆盖刚保存的开关或原生窗口状态。
+      if (!window.webkit?.messageHandlers?.xiaoyuMain && window.__XIAOYU_PET_VISIBLE__ === undefined) {
+        const visible = d.accounts?.find(a => a.account_id === state.user.account_id)?.pet_prefs?.visible;
+        if (typeof visible === "boolean") window.__XIAOYU_PET_VISIBLE__ = visible;
+      }
       notify();
     } catch {}
   },
@@ -387,13 +393,20 @@ const actions = {
       showNotice(nextVis ? "已唤出小玉桌宠" : "已隐藏小玉桌宠");
       return;
     }
+    if (petTogglePending || !state.user) return;
+    const user = state.user;
     const nextVis = window.__XIAOYU_PET_VISIBLE__ === false;
-    window.__XIAOYU_PET_VISIBLE__ = nextVis;
+    petTogglePending = true;
     try {
-      await api.updatePetPrefs({ visible: nextVis });
+      const saved = await api.setPetPrefs({ visible: nextVis });
+      if (user !== state.user) return;
+      if (!saved.ok || saved.pet_prefs?.visible !== nextVis) throw new Error("未确认桌宠显示设置");
+      window.__XIAOYU_PET_VISIBLE__ = nextVis;
       showNotice(nextVis ? "已开启小玉桌宠（桌面端将自动同步显示）" : "已隐藏小玉桌宠（桌面端将自动同步隐藏）");
     } catch {
-      showNotice("请先安装并打开桌面端「小玉」", true);
+      if (user === state.user) showNotice("小玉显示设置未同步，请检查网络或登录后重试", true);
+    } finally {
+      petTogglePending = false;
     }
     notify();
   },
@@ -737,6 +750,7 @@ async function bootstrapUser() {
     return;
   }
   state.user = me.data;
+  if (!window.webkit?.messageHandlers?.xiaoyuMain) delete window.__XIAOYU_PET_VISIBLE__;
   state.nav = "messages";
   state.mobileSub = null;
   state.navStack = [];
