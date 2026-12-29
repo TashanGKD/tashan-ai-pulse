@@ -631,6 +631,10 @@ function renderShell() {
           <span class="cs-fp-ico">${icon("shield-check", 15)}</span>
           <span style="flex:1;">管理后台</span>
         </button>` : ""}
+        <button type="button" class="cs-foot-pop-item" data-fp="website">
+          <span class="cs-fp-ico">${icon("compass", 15)}</span>
+          <span style="flex:1;">访问官网与广场</span>
+        </button>
         <button type="button" class="cs-foot-pop-item" data-fp="update">
           <span class="cs-fp-ico">${icon("download", 15)}</span>
           <span style="flex:1;">${updCur.hasUpdate ? (updCur.isWebRefresh ? "发现界面更新 · 立即更新" : `更新至 v${esc(updCur.remoteVersion)}`) : "关于与检查更新"}</span>
@@ -657,6 +661,7 @@ function renderShell() {
         else if (act === "devices") actions.openSettings("devices");
         else if (act === "account") actions.openSettings("account");
         else if (act === "admin") actions.openSettings("admin");
+        else if (act === "website") window.open("./", "_blank", "noopener");
         else if (act === "update") {
           if (updCur.hasUpdate) openUpdateModal(actions);
           else actions.openSettings("about");

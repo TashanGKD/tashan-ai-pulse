@@ -103,7 +103,13 @@ class TestChuanshuPhase1(unittest.TestCase):
 
     def test_01_static_web_shell_and_legacy_fallback(self):
         c = self._client()
-        st, hdrs, body = self._req_raw(c, "/")
+        st_home, _, body_home = self._req_raw(c, "/")
+        self.assertEqual(st_home, 200)
+        home_text = body_home.decode("utf-8")
+        self.assertIn("他山之石", home_text)
+        self.assertIn("pubPageNav", home_text)
+
+        st, hdrs, body = self._req_raw(c, "/app")
         self.assertEqual(st, 200)
         text = body.decode("utf-8")
         self.assertIn("<title>传书", text)
@@ -640,19 +646,20 @@ class TestChuanshuPhase1(unittest.TestCase):
         # Replay consumed code -> 403
         self.assertEqual(self._req_json(anon, "/api/desktop-auth/exchange", {"code": code2, "code_verifier": verifier})[0], 403)
 
-        # 4. Desktop embedded WebView auto-login via web-ticket -> sets session cookie cleanly
+        # 4. Desktop embedded WebView auto-login via web-ticket -> redirects to /app and sets session cookie cleanly
         st_wt, wt = self._req_json(anon, "/api/desktop-auth/web-ticket", {}, headers={"Authorization": f"Bearer {ex['token']}"})
         self.assertEqual(st_wt, 200, wt)
         wv_client = self._client()
-        st_sess, _, _ = self._req_raw(wv_client, f"/auth/desktop-session?ticket={wt['ticket']}")
+        st_sess, _, sess_html = self._req_raw(wv_client, f"/auth/desktop-session?ticket={wt['ticket']}")
         self.assertEqual(st_sess, 200)
+        self.assertIn("web/main.js", sess_html.decode("utf-8"))
         st_wme, wme = self._req_json(wv_client, "/api/me")
         self.assertEqual(st_wme, 200, wme)
         self.assertEqual(wme["account_id"], me["account_id"])
 
-        # 5. Unified web_build + app_version auto-update signals across /, /api/pet-release, and /api/messages/pulse
-        st_root, _, root_html = self._req_raw(wv_client, "/")
-        self.assertEqual(st_root, 200)
+        # 5. Unified web_build + app_version auto-update signals across /app, /api/pet-release, and /api/messages/pulse
+        st_app, _, app_html = self._req_raw(wv_client, "/app")
+        self.assertEqual(st_app, 200)
         st_rel, rel_json = self._req_json(wv_client, "/api/pet-release")
         self.assertEqual(st_rel, 200)
         st_pul, pul_json = self._req_json(wv_client, "/api/messages/pulse")
@@ -661,7 +668,7 @@ class TestChuanshuPhase1(unittest.TestCase):
         self.assertTrue(len(wb) >= 8, rel_json)
         self.assertEqual(pul_json.get("web_build"), wb)
         self.assertEqual(pul_json.get("app_version"), rel_json.get("version"))
-        self.assertIn(f'name="xiaoyu-web-build" content="{wb}"', root_html.decode("utf-8"))
+        self.assertIn(f'name="xiaoyu-web-build" content="{wb}"', app_html.decode("utf-8"))
 
 
 if __name__ == "__main__":

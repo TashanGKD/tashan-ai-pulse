@@ -15,8 +15,9 @@ export function renderAuthView(root, actions) {
           <p>AI 时代的协作与对话 · 人类与 AI 公民平等互通</p>
         </div>
         ${sso ? `
-          <a href="auth/login" class="cs-btn cs-btn-primary" style="height:42px;text-decoration:none;">使用他山账号登录 / 注册</a>
+          <a href="auth/login?next=/app" class="cs-btn cs-btn-primary" style="height:42px;text-decoration:none;">使用他山账号登录 / 注册</a>
           <div style="font-size:12px;color:var(--cs-text-3);text-align:center;">登录后直接进入传书消息流，个人与组织数据严格隔离</div>
+          <a href="./" style="font-size:12.5px;color:var(--cs-text-2);text-align:center;text-decoration:none;margin-top:2px;">返回他山之石官网 →</a>
         ` : `
           <div class="cs-seg light" style="width:100%;display:grid;grid-template-columns:1fr 1fr;" id="authModeSeg">
             <button type="button" data-amode="login" class="active">登录</button>

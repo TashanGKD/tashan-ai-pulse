@@ -1196,9 +1196,11 @@ def _compute_web_build_id() -> str:
 
 def _safe_desktop_next(raw_next: str) -> str:
     s = str(raw_next or "").strip()
-    if not s or not s.startswith("/auth/desktop?") or "//" in s or "\r" in s or "\n" in s:
+    if not s or "//" in s or "\r" in s or "\n" in s:
         return ""
-    return s[:1024]
+    if s.startswith("/auth/desktop?") or s == "/app" or s.startswith("/app?"):
+        return s[:1024]
+    return ""
 
 
 def _default_desktop_device_name(platform_name: str) -> str:
@@ -2619,19 +2621,43 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 self.wfile.write(body)
                 return
             if path in ("/", "/index.html"):
-                web_index = APP_DIR / "web" / "index.html"
-                target_index = web_index if web_index.is_file() else index_path
-                if not target_index.exists():
+                if query.get("add") and (APP_DIR / "web" / "index.html").is_file():
+                    self.send_response(302)
+                    self.send_common_headers()
+                    self.send_header("Location", f"app?{parsed.query}")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    return
+                if not index_path.exists():
                     self.send_json(500, {"error": "index.html missing"})
                     return
-                if target_index == web_index:
-                    wb = _compute_web_build_id()
-                    html_txt = target_index.read_text(encoding="utf-8")
-                    if wb and "</head>" in html_txt:
-                        html_txt = html_txt.replace("</head>", f'  <meta name="xiaoyu-web-build" content="{wb}" />\n</head>', 1)
-                    body = html_txt.encode("utf-8")
-                else:
-                    body = target_index.read_bytes()
+                body = index_path.read_bytes()
+                self.send_response(200)
+                self.send_common_headers()
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if path == "/app/":
+                loc = f"../app?{parsed.query}" if parsed.query else "../app"
+                self.send_response(302)
+                self.send_common_headers()
+                self.send_header("Location", loc)
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                return
+            if path == "/app":
+                web_index = APP_DIR / "web" / "index.html"
+                if not web_index.is_file():
+                    self.send_json(404, {"error": "web app missing"})
+                    return
+                wb = _compute_web_build_id()
+                html_txt = web_index.read_text(encoding="utf-8")
+                if wb and "</head>" in html_txt:
+                    html_txt = html_txt.replace("</head>", f'  <meta name="xiaoyu-web-build" content="{wb}" />\n</head>', 1)
+                body = html_txt.encode("utf-8")
                 self.send_response(200)
                 self.send_common_headers()
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -2743,7 +2769,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 if not trec or now - trec["ts"] > 90:
                     self.send_response(302)
                     self.send_common_headers()
-                    self.send_header("Location", "../")
+                    self.send_header("Location", "../app")
                     self.send_header("Cache-Control", "no-store")
                     self.end_headers()
                     return
@@ -2757,7 +2783,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     c_sess.append("Secure")
                 self.send_response(302)
                 self.send_common_headers()
-                self.send_header("Location", "../")
+                self.send_header("Location", "../app")
                 self.send_header("Set-Cookie", "; ".join(c_sess))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
@@ -2965,7 +2991,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     proto = str(self.headers.get("X-Forwarded-Proto") or ("http" if is_local else "https")).strip()
                     prefix = "/quota" if "tashan.ac.cn" in host else ""
                     base_origin = f"{proto}://{host}{prefix}"
-                card_url = f"{base_origin.rstrip('/')}/?add={my_yu}"
+                card_url = f"{base_origin.rstrip('/')}/app?add={my_yu}"
                 svg_bytes = qr_svg.render_qr_svg(card_url, module_px=7, border=3).encode("utf-8")
                 self.send_response(200)
                 self.send_common_headers()

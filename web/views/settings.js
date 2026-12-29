@@ -29,8 +29,7 @@ export function compareSemver(a, b) {
 export function triggerAppUpdateAction(actions) {
   if (state.updateInfo?.isWebRefresh) {
     showNotice("正在更新至最新界面…");
-    const cleanPath = location.pathname || "/";
-    location.replace(`${cleanPath}?_u=${Date.now()}`);
+    location.replace(`app?_u=${Date.now()}`);
     return;
   }
   const nativeBridge = window.webkit?.messageHandlers?.xiaoyuMain;
