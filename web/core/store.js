@@ -64,6 +64,15 @@ function freshAccountFields() {
     devicesScope: "today",
     dashboardData: null,
 
+    settingsSub: "account", // "account" | "devices" | "pet" | "about" | "admin"
+    updateInfo: {
+      hasUpdate: false,
+      localVersion: "",
+      remoteVersion: "",
+      notes: "",
+      isWebRefresh: false,
+    },
+
     pulse: {
       initialized: false,
       unreadCount: 0,
@@ -118,6 +127,7 @@ export function snapshotRoute() {
     activeProfile: state.activeProfile,
     discoverySub: state.discoverySub,
     devicesSpace: state.devicesSpace,
+    settingsSub: state.settingsSub,
     activePeerId: state.activePeerId,
     activeAiThread: state.activeAiThread,
     inspectCitizenId: state.inspectCitizenId,

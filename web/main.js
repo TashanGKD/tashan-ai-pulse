@@ -2,7 +2,7 @@
 import { api } from "./core/api.js";
 import { avatarHtml, esc } from "./core/format.js";
 import { icon } from "./core/icons.js";
-import { closeModal, closePopover, openAddFriendModal, openCreateOrJoinOrgModal, openMyCardModal, openSettingsModal } from "./core/modals.js";
+import { closeModal, closePopover, openAddFriendModal, openCreateOrJoinOrgModal, openMyCardModal, openNewCitizenModal, openPopover, openSettingsModal } from "./core/modals.js";
 import { bindPulseCallbacks, pollPulseOnce, resetPulseState, showNotice, startPulse, stopPulse, syncUnreadTitle } from "./core/pulse.js";
 import { applyRouteSnapshot, isMobile, normalizeViewportState, notify, pushRoute, resetAccountState, state, subscribe } from "./core/store.js";
 import { renderAuthView } from "./views/auth.js";
@@ -10,6 +10,9 @@ import { renderContactsMidColumn, renderContactsStage } from "./views/contacts.j
 import { renderAdminStage, renderDevicesMidColumn, renderDevicesStage, renderMobileMeColumn } from "./views/devices.js";
 import { renderDiscoveryMidColumn, renderDiscoveryStage } from "./views/discovery.js";
 import { patchMessagesFromPulse, renderChatStage, renderMessagesMidColumn } from "./views/messages.js";
+import { compareSemver, openUpdateModal, renderSettingsMidColumn, renderSettingsStage } from "./views/settings.js";
+
+const WEB_APP_VERSION = "3.3.0";
 
 const appEl = document.getElementById("app");
 let lastRenderWasPulse = false;
@@ -355,10 +358,69 @@ const actions = {
       state.nav = "me";
       state.mobileSub = "devices";
     } else {
-      state.nav = "devices";
+      state.nav = "settings";
+      state.settingsSub = "devices";
     }
     notify();
     actions.refreshDashboard(space === "personal" ? "" : space);
+  },
+  openSettings(sub = "account") {
+    if (isMobile()) {
+      openSettingsModal(actions);
+      return;
+    }
+    state.nav = "settings";
+    state.settingsSub = sub || "account";
+    state.mobileSub = null;
+    notify();
+    if (sub === "devices" || sub === "admin") {
+      actions.refreshDashboard(sub === "admin" || state.devicesSpace === "personal" ? "" : state.devicesSpace);
+    } else if (sub === "about") {
+      actions.checkForUpdates(false);
+    }
+  },
+  async toggleDesktopPet() {
+    const nativeBridge = window.webkit?.messageHandlers?.xiaoyuMain;
+    if (nativeBridge) {
+      const nextVis = window.__XIAOYU_PET_VISIBLE__ === false;
+      nativeBridge.postMessage({ type: "togglePet" });
+      showNotice(nextVis ? "已唤出小玉桌宠" : "已隐藏小玉桌宠");
+      return;
+    }
+    const nextVis = window.__XIAOYU_PET_VISIBLE__ === false;
+    window.__XIAOYU_PET_VISIBLE__ = nextVis;
+    try {
+      await api.updatePetPrefs({ visible: nextVis });
+      showNotice(nextVis ? "已开启小玉桌宠（桌面端将自动同步显示）" : "已隐藏小玉桌宠（桌面端将自动同步隐藏）");
+    } catch {
+      showNotice("请先安装并打开桌面端「小玉」", true);
+    }
+    notify();
+  },
+  async checkForUpdates(manual = false) {
+    try {
+      const rel = await api.petRelease();
+      if (!rel || !rel.version) return;
+      state.petRelease = rel;
+      const isDesk = Boolean(window.__XIAOYU_DESKTOP__ || window.webkit?.messageHandlers?.xiaoyuMain);
+      const localVer = String(window.__XIAOYU_APP_VERSION__ || (isDesk ? "3.2.1" : WEB_APP_VERSION));
+      const remoteVer = String(rel.version || "");
+      const hasUpd = compareSemver(remoteVer, localVer) > 0;
+      state.updateInfo = {
+        hasUpdate: hasUpd,
+        localVersion: localVer,
+        remoteVersion: remoteVer,
+        notes: String(rel.notes || ""),
+        isWebRefresh: !isDesk && hasUpd,
+      };
+      notify();
+      if (manual) {
+        if (hasUpd) openUpdateModal(actions);
+        else showNotice(`当前已是最新版本 v${localVer}`);
+      }
+    } catch {
+      if (manual) showNotice("暂时无法检查更新，请稍后再试", true);
+    }
   },
   switchDevicesSpace(space) {
     state.devicesSpace = space;
@@ -376,7 +438,8 @@ const actions = {
       state.nav = "me";
       state.mobileSub = "admin";
     } else {
-      state.nav = "admin";
+      state.nav = "settings";
+      state.settingsSub = "admin";
     }
     notify();
     actions.refreshDashboard("");
@@ -479,60 +542,71 @@ function renderShell() {
   const mob = isMobile();
   const hasMobSub = mob && Boolean(state.mobileSub);
   const unreadLbl = unread > 99 ? "99+" : String(unread);
-  const myAcct = (state.dashboardData?.accounts || []).find((a) => a.account_id === u.account_id);
-  const hasOnlineDev = Boolean(myAcct && Number(myAcct.online_devices || 0) > 0);
-  const hideMidDesktop = !mob && state.nav === "admin";
+  const petVis = window.__XIAOYU_PET_VISIBLE__ !== false;
+  const upd = state.updateInfo || {};
 
   appEl.innerHTML = `
     <div class="cs-shell ${hasMobSub ? "mobile-has-sub" : ""}">
-      <aside class="cs-rail" aria-label="主导航">
-        <div class="cs-rail-top">
-          <button type="button" class="cs-rail-av-btn" id="railMeBtn" aria-label="我的玉号名片" title="${esc(u.display_name || u.username)} (#${esc(u.yu_number || "")})">
-            ${avatarHtml({ name: u.display_name || u.username, kind: "human", size: 36, online: true })}
-          </button>
-          <button type="button" class="cs-rail-btn ${state.nav === "messages" ? "active" : ""}" data-nav="messages" aria-label="消息" title="消息">
-            ${icon("message-square", 20)}
-            ${unread > 0 ? `<span class="cs-red-dot cs-rail-badge" aria-hidden="true">${unreadLbl}</span>` : ""}
-          </button>
-          <button type="button" class="cs-rail-btn ${state.nav === "contacts" ? "active" : ""}" data-nav="contacts" aria-label="通讯录" title="通讯录">
-            ${icon("book-user", 20)}
-            ${incReqs > 0 ? `<span class="cs-red-dot cs-rail-badge" aria-hidden="true">${incReqs}</span>` : ""}
-          </button>
-          <button type="button" class="cs-rail-btn ${state.nav === "discovery" ? "active" : ""}" data-nav="discovery" aria-label="发现" title="发现">
-            ${icon("compass", 20)}
-          </button>
+      <aside class="cs-sidebar" aria-label="主侧栏">
+        <div class="cs-sb-head">
+          <div class="cs-sb-brand">
+            <img src="assets/sprites/skin_jade.png" alt="小玉" />
+            <span>小玉</span>
+          </div>
+          <button type="button" class="cs-btn-icon soft-fill" id="sbQuickAdd" style="width:28px;height:28px;" title="新建与添加" aria-label="新建与添加">${icon("plus", 15)}</button>
         </div>
-        <div class="cs-rail-bot">
-          <button type="button" class="cs-rail-pet-btn ${window.__XIAOYU_PET_VISIBLE__ === false ? "is-off" : "is-on"}" id="railPetToggleBtn"
-            aria-label="${window.__XIAOYU_PET_VISIBLE__ === false ? "显示小玉桌宠" : "隐藏小玉桌宠"}"
-            title="${window.__XIAOYU_PET_VISIBLE__ === false ? "小玉桌宠：已隐藏（点击唤出）" : "小玉桌宠：显示中（点击隐藏）"}">
-            <span class="cs-rail-pet-wrap">
-              <img src="assets/sprites/skin_jade.png" alt="小玉桌宠" />
-              <span class="cs-rail-pet-led" aria-hidden="true"></span>
-            </span>
-            <span class="cs-rail-pet-lbl">桌宠</span>
+
+        <nav class="cs-sb-nav" aria-label="核心导航">
+          <button type="button" class="cs-sb-item ${state.nav === "messages" ? "active" : ""}" data-nav="messages">
+            <span class="cs-sb-ico">${icon("message-square", 16)}</span>
+            <span class="cs-sb-lbl">对话</span>
+            ${unread > 0 ? `<span class="cs-red-dot">${unreadLbl}</span>` : ""}
           </button>
-          <button type="button" class="cs-rail-btn ${state.nav === "devices" ? "active" : ""}" data-nav="devices" aria-label="我的设备与算力" title="我的设备与算力">
-            ${icon("cpu", 20)}
-            ${hasOnlineDev ? `<span class="cs-rail-dot" aria-hidden="true"></span>` : ""}
+          <button type="button" class="cs-sb-item ${state.nav === "contacts" ? "active" : ""}" data-nav="contacts">
+            <span class="cs-sb-ico">${icon("book-user", 16)}</span>
+            <span class="cs-sb-lbl">通讯录</span>
+            ${incReqs > 0 ? `<span class="cs-red-dot">${incReqs}</span>` : ""}
           </button>
-          ${u.role === "admin" ? `
-            <button type="button" class="cs-rail-btn ${state.nav === "admin" ? "active" : ""}" data-nav="admin" aria-label="管理员控制台" title="管理员控制台">
-              ${icon("shield-check", 20)}
+          <button type="button" class="cs-sb-item ${state.nav === "discovery" ? "active" : ""}" data-nav="discovery">
+            <span class="cs-sb-ico">${icon("compass", 16)}</span>
+            <span class="cs-sb-lbl">发现</span>
+          </button>
+          <button type="button" class="cs-sb-item cs-sb-pet-row ${petVis ? "pet-on" : "pet-off"}" id="sbPetToggle"
+            aria-pressed="${petVis ? "true" : "false"}"
+            title="${petVis ? "小玉桌宠显示中，点击隐藏" : "小玉桌宠已隐藏，点击唤出"}">
+            <span class="cs-sb-ico"><img src="assets/sprites/skin_jade.png" alt="" style="width:17px;height:17px;object-fit:contain;${petVis ? "" : "filter:grayscale(0.8);opacity:0.65;"}" /></span>
+            <span class="cs-sb-lbl">小玉桌宠</span>
+            <span class="cs-sb-pet-pill ${petVis ? "on" : ""}">${petVis ? "开" : "关"}</span>
+          </button>
+        </nav>
+
+        <div class="cs-sb-sep"></div>
+        <section class="cs-mid" id="csMid"></section>
+
+        <div class="cs-sb-foot">
+          <button type="button" class="cs-sb-user" id="sbMeBtn" title="${esc(u.display_name || u.username)} (#${esc(u.yu_number || "")}) · 查看玉号名片">
+            ${avatarHtml({ name: u.display_name || u.username, kind: "human", size: 28, online: true })}
+            <span class="cs-sb-uname">${esc(u.display_name || u.username)}</span>
+          </button>
+          <div class="cs-sb-foot-acts">
+            ${upd.hasUpdate ? `
+              <button type="button" class="cs-sb-upd-btn" id="sbUpdateBtn" title="发现新版 v${esc(upd.remoteVersion)} · 点击一键更新" aria-label="发现新版，点击更新">
+                ${icon("download", 14)}
+              </button>
+            ` : ""}
+            <button type="button" class="cs-sb-set-btn ${state.nav === "settings" ? "active" : ""}" id="sbSettingsBtn" title="设置（账号、设备与算力、外观、关于与更新）" aria-label="设置">
+              ${icon("settings", 16)}
+              <span>设置</span>
             </button>
-          ` : ""}
-          <button type="button" class="cs-rail-btn" id="railSettingsBtn" aria-label="设置与退出" title="设置与退出">
-            ${icon("settings", 20)}
-          </button>
+          </div>
         </div>
       </aside>
-      <section class="cs-mid ${hideMidDesktop ? "hidden" : ""}" id="csMid"></section>
       <main class="cs-stage" id="csStage"></main>
       <aside class="cs-detail hidden" id="csDetail"></aside>
     </div>
     <nav class="cs-mobile-tabs" aria-label="底部导航">
-      <button type="button" class="cs-m-tab ${state.nav === "messages" ? "active" : ""}" data-mnav="messages" aria-label="消息">
-        ${icon("message-square", 21)}<span>消息</span>
+      <button type="button" class="cs-m-tab ${state.nav === "messages" ? "active" : ""}" data-mnav="messages" aria-label="对话">
+        ${icon("message-square", 21)}<span>对话</span>
         ${unread > 0 ? `<span class="cs-red-dot" aria-hidden="true">${unreadLbl}</span>` : ""}
       </button>
       <button type="button" class="cs-m-tab ${state.nav === "contacts" ? "active" : ""}" data-mnav="contacts" aria-label="通讯录">
@@ -548,27 +622,19 @@ function renderShell() {
     </nav>
   `;
 
-  appEl.querySelector("#railMeBtn")?.addEventListener("click", () => openMyCardModal());
-  appEl.querySelector("#railSettingsBtn")?.addEventListener("click", () => openSettingsModal(actions));
-  appEl.querySelector("#railPetToggleBtn")?.addEventListener("click", async () => {
-    const nativeBridge = window.webkit?.messageHandlers?.xiaoyuMain;
-    if (nativeBridge) {
-      const nextVis = window.__XIAOYU_PET_VISIBLE__ === false;
-      nativeBridge.postMessage({ type: "togglePet" });
-      showNotice(nextVis ? "已唤出小玉桌宠" : "已隐藏小玉桌宠");
-      return;
-    }
-    const nextVis = window.__XIAOYU_PET_VISIBLE__ === false;
-    window.__XIAOYU_PET_VISIBLE__ = nextVis;
-    try {
-      await fetch(`http://127.0.0.1:18799/${nextVis ? "show" : "hide"}`, { mode: "cors" }).catch(() => null);
-      await api.updatePetPrefs({ visible: nextVis }).catch(() => null);
-      showNotice(nextVis ? "已发送指令：显示小玉桌宠" : "已发送指令：隐藏小玉桌宠");
-    } catch {
-      showNotice("请先安装并打开桌面端「小玉」", true);
-    }
-    notify();
-  });
+  appEl.querySelector("#sbMeBtn")?.addEventListener("click", () => openMyCardModal());
+  appEl.querySelector("#sbSettingsBtn")?.addEventListener("click", () => actions.openSettings(state.settingsSub || "account"));
+  appEl.querySelector("#sbUpdateBtn")?.addEventListener("click", () => openUpdateModal(actions));
+  appEl.querySelector("#sbPetToggle")?.addEventListener("click", () => actions.toggleDesktopPet());
+  const sbAdd = appEl.querySelector("#sbQuickAdd");
+  if (sbAdd) {
+    sbAdd.onclick = () => openPopover(sbAdd, [
+      { icon: "user-plus", label: "添加好友", onClick: () => openAddFriendModal(actions) },
+      { icon: "bot", label: "点亮 AI 员工", onClick: () => openNewCitizenModal(actions) },
+      { icon: "building", label: "创建 / 加入组织", onClick: () => openCreateOrJoinOrgModal(actions) },
+      { icon: "qr-code", label: "我的玉号名片", onClick: () => openMyCardModal() },
+    ]);
+  }
   appEl.querySelectorAll("[data-nav]").forEach((btn) => {
     btn.onclick = () => {
       const next = btn.dataset.nav;
@@ -578,7 +644,6 @@ function renderShell() {
       notify();
       if (next === "messages" && state.dirtyMessages) actions.refreshMessages();
       if (next === "discovery") actions.refreshDiscovery(state.discoverySub);
-      if (next === "devices" || next === "admin") actions.refreshDashboard(next === "admin" || state.devicesSpace === "personal" ? "" : state.devicesSpace);
       if (next === "contacts") {
         actions.refreshAll();
         if (!state.activeProfile && state.contactsStage === "profile") {
@@ -623,6 +688,9 @@ function renderShell() {
   } else if (state.nav === "discovery") {
     renderDiscoveryMidColumn(midEl, actions);
     renderDiscoveryStage(stageEl, actions);
+  } else if (state.nav === "settings") {
+    renderSettingsMidColumn(midEl, actions);
+    renderSettingsStage(stageEl, actions);
   } else if (state.nav === "devices") {
     renderDevicesMidColumn(midEl, actions);
     renderDevicesStage(stageEl, actions);
@@ -677,9 +745,14 @@ async function bootstrapUser() {
 
   await actions.refreshAll();
   actions.refreshDashboard("");
+  actions.checkForUpdates(false);
   startPulse();
   consumePendingDeepLinks();
 }
+
+setInterval(() => {
+  if (state.user && !document.hidden) actions.checkForUpdates(false);
+}, 10 * 60 * 1000);
 
 bindPulseCallbacks({
   onOpenPeer: (pid) => actions.openChat(pid),
@@ -689,7 +762,10 @@ bindPulseCallbacks({
 subscribe(renderShell);
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && state.user) pollPulseOnce();
+  if (!document.hidden && state.user) {
+    pollPulseOnce();
+    actions.checkForUpdates(false);
+  }
 });
 
 let resizeTimer = null;
@@ -724,15 +800,24 @@ document.addEventListener("keydown", (e) => {
 });
 
 window.addEventListener("xiaoyu-pet-state", (e) => {
-  const vis = Boolean(e?.detail?.visible);
-  window.__XIAOYU_PET_VISIBLE__ = vis;
-  const btn = document.getElementById("railPetToggleBtn");
-  if (btn) {
-    btn.classList.toggle("is-on", vis);
-    btn.classList.toggle("is-off", !vis);
-    btn.setAttribute("aria-label", vis ? "隐藏小玉桌宠" : "显示小玉桌宠");
-    btn.title = vis ? "小玉桌宠：显示中（点击隐藏）" : "小玉桌宠：已隐藏（点击唤出）";
-  }
+  const d = e?.detail || {};
+  if (typeof d.visible === "boolean") window.__XIAOYU_PET_VISIBLE__ = d.visible;
+  if (typeof d.collectEnabled === "boolean") window.__XIAOYU_COLLECT_ENABLED__ = d.collectEnabled;
+  if (typeof d.appVersion === "string" && d.appVersion) window.__XIAOYU_APP_VERSION__ = d.appVersion;
+  notify();
+});
+
+window.addEventListener("xiaoyu-update-available", (e) => {
+  const d = e?.detail || {};
+  if (!d.remoteVersion) return;
+  state.updateInfo = {
+    hasUpdate: true,
+    localVersion: String(d.localVersion || window.__XIAOYU_APP_VERSION__ || WEB_APP_VERSION),
+    remoteVersion: String(d.remoteVersion),
+    notes: String(d.notes || ""),
+    isWebRefresh: false,
+  };
+  notify();
 });
 
 if (window.webkit?.messageHandlers?.xiaoyuMain) {

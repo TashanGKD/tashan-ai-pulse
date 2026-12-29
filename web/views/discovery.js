@@ -16,14 +16,14 @@ const DISCOVERY_ITEMS = [
 
 export function renderDiscoveryMidColumn(container, actions) {
   container.innerHTML = `
-    <div class="cs-mid-hd"><span class="cs-mid-title">发现</span></div>
-    <div class="cs-mid-scroll">
+    ${isMobile() ? `<div class="cs-mid-hd"><span class="cs-mid-title">发现</span></div>` : `<div class="cs-sb-sec-title">发现</div>`}
+    <div class="cs-mid-scroll" style="${isMobile() ? "" : "padding:2px 8px 10px;"}">
       ${DISCOVERY_ITEMS.map((it) => `
-        <div class="cs-dir-entry ${!isMobile() && state.discoverySub === it.id ? "active" : ""}" role="button" tabindex="0" style="padding:13px 14px;" data-disc="${it.id}">
-          <span class="cs-dir-ico teal" style="width:38px;height:38px;">${icon(it.icon, 19)}</span>
+        <div class="cs-dir-entry ${!isMobile() && state.discoverySub === it.id ? "active" : ""}" role="button" tabindex="0" style="padding:${isMobile() ? "13px 14px" : "9px 10px"};" data-disc="${it.id}">
+          <span class="cs-dir-ico teal" style="width:${isMobile() ? "38px" : "30px"};height:${isMobile() ? "38px" : "30px"};">${icon(it.icon, isMobile() ? 19 : 16)}</span>
           <div style="flex:1;min-width:0;">
-            <div style="font-weight:500;font-size:14.5px;">${it.title}</div>
-            <div style="font-size:12px;color:var(--cs-text-3);margin-top:2px;">${it.sub}</div>
+            <div style="font-weight:500;font-size:${isMobile() ? "14.5px" : "13.5px"};">${it.title}</div>
+            <div style="font-size:11.5px;color:var(--cs-text-3);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.sub}</div>
           </div>
           ${isMobile() ? icon("chevron-right", 16) : ""}
         </div>

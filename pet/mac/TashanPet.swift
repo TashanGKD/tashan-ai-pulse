@@ -20,8 +20,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
     var statusItem: NSStatusItem!
     var petToggleMenuItem: NSMenuItem?
     var collectToggleMenuItem: NSMenuItem?
+    var updateMenuItem: NSMenuItem?
+    var availableUpdateVersion: String?
+    var availableUpdateNotes: String?
     var refreshTimer: Timer?
     var collectorTimer: Timer?
+    var updateCheckTimer: Timer?
     var collectorRunning = false
     var localListener: NWListener?
     var authListener: NWListener?
@@ -106,6 +110,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         collectorTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
             self?.runBuiltInCollector()
         }
+        updateCheckTimer = Timer.scheduledTimer(withTimeInterval: 900, repeats: true) { [weak self] _ in
+            self?.checkAppUpdate()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+            self?.checkAppUpdate()
+        }
 
         let creds = discoverCredentials()
         if creds.token == nil {
@@ -127,6 +137,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
+        if let uver = availableUpdateVersion {
+            menu.addItem(NSMenuItem(title: "⬆ 更新小玉至 v\(uver)", action: #selector(menuTriggerUpdate), keyEquivalent: ""))
+            menu.addItem(NSMenuItem.separator())
+        }
         let petItem = NSMenuItem(
             title: window.isVisible ? "隐藏小玉桌宠" : "显示小玉桌宠",
             action: #selector(toggleVisible),
@@ -202,6 +216,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
             btn.toolTip = "小玉 · 传书桌面端"
         }
         let menu = NSMenu()
+        let updItem = NSMenuItem(title: "发现新版小玉 · 点击更新", action: #selector(menuTriggerUpdate), keyEquivalent: "")
+        updItem.isHidden = true
+        updateMenuItem = updItem
+        menu.addItem(updItem)
         menu.addItem(NSMenuItem(title: "打开「传书」主窗口", action: #selector(menuOpenMainWindow), keyEquivalent: "o"))
         let petItem = NSMenuItem(title: "隐藏小玉桌宠", action: #selector(toggleVisible), keyEquivalent: "")
         petToggleMenuItem = petItem
@@ -225,10 +243,78 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         collectToggleMenuItem?.title = colOn ? "本机成长采集：已开启（点击暂停）" : "本机成长采集：已暂停（点击开启）"
     }
 
+    func currentAppVersion() -> String {
+        let petDir = resolvePetDir()
+        let directVer = petDir.appendingPathComponent("VERSION")
+        let repoVer = petDir.deletingLastPathComponent().appendingPathComponent("pet/VERSION")
+        let verPath = FileManager.default.fileExists(atPath: directVer.path) ? directVer : repoVer
+        let v = ((try? String(contentsOf: verPath, encoding: .utf8)) ?? "3.3.0")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return v.isEmpty ? "3.3.0" : v
+    }
+
+    func compareSemver(_ a: String, _ b: String) -> Int {
+        let pa = a.replacingOccurrences(of: "v", with: "").split(separator: ".").map { Int($0) ?? 0 }
+        let pb = b.replacingOccurrences(of: "v", with: "").split(separator: ".").map { Int($0) ?? 0 }
+        let n = max(pa.count, pb.count, 3)
+        for i in 0..<n {
+            let da = i < pa.count ? pa[i] : 0
+            let db = i < pb.count ? pb[i] : 0
+            if da != db { return da > db ? 1 : -1 }
+        }
+        return 0
+    }
+
+    func checkAppUpdate() {
+        let base = discoverCredentials().baseUrl
+        guard let url = URL(string: base + "/api/pet-release") else { return }
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        session.dataTask(with: req) { [weak self] data, response, _ in
+            guard let self = self,
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  let data = data,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let remoteVer = obj["version"] as? String, !remoteVer.isEmpty else { return }
+            let localVer = self.currentAppVersion()
+            let notes = (obj["notes"] as? String) ?? ""
+            DispatchQueue.main.async {
+                if self.compareSemver(remoteVer, localVer) > 0 {
+                    self.availableUpdateVersion = remoteVer
+                    self.availableUpdateNotes = notes
+                    self.updateMenuItem?.title = "⬆ 更新小玉至 v\(remoteVer)"
+                    self.updateMenuItem?.isHidden = false
+                    self.pushUpdateAvailableToMainWindow()
+                } else {
+                    self.availableUpdateVersion = nil
+                    self.updateMenuItem?.isHidden = true
+                }
+            }
+        }.resume()
+    }
+
+    func pushUpdateAvailableToMainWindow() {
+        guard let rver = availableUpdateVersion else { return }
+        let lver = currentAppVersion()
+        let notesEsc = (availableUpdateNotes ?? "")
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+        let js = "window.dispatchEvent(new CustomEvent('xiaoyu-update-available', { detail: { localVersion: \"\(lver)\", remoteVersion: \"\(rver)\", notes: \"\(notesEsc)\" } }));"
+        mainWebView?.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    @objc func menuTriggerUpdate() {
+        triggerSelfUpdateAndRestart()
+    }
+
     func syncPetStateToMainWindow() {
         let vis = window.isVisible ? "true" : "false"
-        let js = "window.__XIAOYU_DESKTOP__ = true; window.__XIAOYU_PET_VISIBLE__ = \(vis); window.dispatchEvent(new CustomEvent('xiaoyu-pet-state', { detail: { visible: \(vis) } }));"
+        let col = isBuiltInCollectorEnabled() ? "true" : "false"
+        let ver = currentAppVersion().replacingOccurrences(of: "\"", with: "")
+        let js = "window.__XIAOYU_DESKTOP__ = true; window.__XIAOYU_APP_VERSION__ = \"\(ver)\"; window.__XIAOYU_PET_VISIBLE__ = \(vis); window.__XIAOYU_COLLECT_ENABLED__ = \(col); window.dispatchEvent(new CustomEvent('xiaoyu-pet-state', { detail: { visible: \(vis), collectEnabled: \(col), appVersion: \"\(ver)\" } }));"
         mainWebView?.evaluateJavaScript(js, completionHandler: nil)
+        pushUpdateAvailableToMainWindow()
     }
 
     @objc func menuOpenMainWindow() {
@@ -255,6 +341,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         let next = !isBuiltInCollectorEnabled()
         setBuiltInCollectorEnabled(next)
         updateMenuLabels()
+        syncPetStateToMainWindow()
         if next { runBuiltInCollector() }
     }
 
@@ -699,6 +786,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
             if type == "browserLogin" { startBrowserLogin() }
             else if type == "hideMainWindow" { mainWindow?.orderOut(nil) }
             else if type == "togglePet" { toggleVisible() }
+            else if type == "toggleCollector" { toggleBuiltInCollector() }
+            else if type == "restartToUpdate" { triggerSelfUpdateAndRestart() }
             else if type == "setPetVisible", let vis = body["visible"] as? Bool {
                 if vis { window.orderFrontRegardless() } else { window.orderOut(nil) }
                 pushPrefsToCloud(["visible": vis])

@@ -248,26 +248,28 @@ export function renderMessagesMidColumn(container, actions) {
   const curF = state.msgScopeFilter || "all";
 
   container.innerHTML = `
+    ${isMobile() ? `
     <div class="cs-mid-hd">
-      ${isMobile()
-        ? `<span class="cs-mid-title">${esc(mobileTitle)}</span>`
-        : `<div class="cs-search">${icon("search", 15)}<input id="csMsgSearch" value="${esc(state.msgSearch)}" placeholder="搜索联系人、AI 或玉号" autocomplete="off" /></div>`}
+      <span class="cs-mid-title">${esc(mobileTitle)}</span>
       <button type="button" class="cs-btn-icon soft-fill" id="csQuickAdd" title="新建与添加" aria-label="新建与添加">${icon("plus", 17)}</button>
     </div>
-    ${isMobile() ? `
     <div style="padding:4px 12px 8px;background:#fff;">
       <div class="cs-search">${icon("search", 15)}<input id="csMsgSearch" value="${esc(state.msgSearch)}" placeholder="搜索联系人、AI 或玉号" autocomplete="off" /></div>
-    </div>` : ""}
+    </div>` : `
+    <div class="cs-sb-search-wrap">
+      <div class="cs-search">${icon("search", 14)}<input id="csMsgSearch" value="${esc(state.msgSearch)}" placeholder="搜索对话、联系人或玉号" autocomplete="off" /></div>
+    </div>`}
     ${vac ? `
       <div class="cs-inspect-bar">
         <span style="display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${icon("eye", 14)} 巡检：${esc(vac.name)} #${esc(vac.yu_number)}</span>
         <button type="button" class="cs-btn cs-btn-sm cs-btn-ai" id="csExitInspect">退出</button>
       </div>
     ` : `
+      ${isMobile() ? `
       <div class="cs-mid-status" id="csDeviceStrip" role="button" tabindex="0" title="进入设备与算力工作台">
         <span><span class="cs-mid-status-dot"></span>${esc(deviceHeartbeatSummary())}</span>
         ${icon("chevron-right", 15)}
-      </div>
+      </div>` : ""}
       ${aiThreads.length ? `
         <div class="cs-scope-bar" id="csScopeBar">
           <button type="button" data-mf="all" class="${curF === "all" ? "active" : ""}">全部</button>

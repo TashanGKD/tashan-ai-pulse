@@ -135,16 +135,18 @@ function renderDirRows(listEl, actions) {
 
 export function renderContactsMidColumn(container, actions) {
   container.innerHTML = `
+    ${isMobile() ? `
     <div class="cs-mid-hd">
-      ${isMobile()
-        ? `<span class="cs-mid-title">通讯录</span>`
-        : `<div class="cs-search">${icon("search", 15)}<input id="csDirSearch" value="${esc(state.contactSearch)}" placeholder="搜索组织、好友、AI 或玉号" autocomplete="off" /></div>`}
+      <span class="cs-mid-title">通讯录</span>
       <button type="button" class="cs-btn-icon soft-fill" id="csDirAdd" aria-label="添加好友" title="添加好友">${icon("user-plus", 16)}</button>
     </div>
-    ${isMobile() ? `
     <div style="padding:6px 12px 8px;background:#fff;">
       <div class="cs-search">${icon("search", 15)}<input id="csDirSearch" value="${esc(state.contactSearch)}" placeholder="搜索好友、组织、AI 或玉号" autocomplete="off" /></div>
-    </div>` : ""}
+    </div>` : `
+    <div class="cs-sb-search-wrap" style="display:flex;gap:6px;align-items:center;">
+      <div class="cs-search" style="flex:1;">${icon("search", 14)}<input id="csDirSearch" value="${esc(state.contactSearch)}" placeholder="搜索组织、好友或 AI" autocomplete="off" /></div>
+      <button type="button" class="cs-btn-icon soft-fill" id="csDirAdd" style="width:32px;height:32px;flex-shrink:0;" aria-label="添加好友" title="添加好友">${icon("user-plus", 15)}</button>
+    </div>`}
     <div class="cs-mid-scroll" id="csDirList"></div>
   `;
 
