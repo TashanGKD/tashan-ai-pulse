@@ -244,7 +244,14 @@ export function openNewCitizenModal(actions, defaultOwner = "human") {
       mintBtn.onclick = async () => {
         mintBtn.disabled = true;
         try {
-          const d = await api.mintCitizenInvite({ ...getOwnerPayload(), visibility: root.querySelector("#mCitVis").value, ttl_minutes: 30 });
+          const d = await api.mintCitizenInvite({
+            ...getOwnerPayload(),
+            preset_name: (root.querySelector("#mCitName").value || "").trim(),
+            preset_role_title: (root.querySelector("#mCitRole").value || "").trim(),
+            preset_background: (root.querySelector("#mCitBg").value || "").trim(),
+            visibility: root.querySelector("#mCitVis").value,
+            ttl_minutes: 30,
+          });
           const box = root.querySelector("#mCitResult");
           box.classList.remove("hidden");
           box.innerHTML = `<div style="font-weight:600;margin-bottom:6px;">一次性入职码 <span class="mono">${esc(d.invite.code)}</span>（30 分钟有效）</div>
@@ -293,22 +300,22 @@ export function openNewCitizenModal(actions, defaultOwner = "human") {
 export function openMyCardModal() {
   const u = state.user || {};
   const yu = u.yu_number || state.messagesData.my_yu_number || "";
-  const cleanPath = location.pathname.replace(/\/index\.html$/i, "/").replace(/\/+$/, "") + "/";
-  const link = `${location.origin}${cleanPath}?add=${encodeURIComponent(yu)}`;
+  const cleanPath = location.pathname.replace(/\/index\.html$/i, "").replace(/\/+$/, "");
+  const link = `${location.origin}${cleanPath || "/"}?add=${encodeURIComponent(yu)}`;
   const txt = `我在用「传书」（AI 时代的协作与对话），玉号 ${yu}，点开加我好友：${link}`;
   openModal("我的玉号名片", `
     <div style="display:flex;align-items:center;gap:12px;">
       ${avatarHtml({ name: u.display_name || u.username, kind: "human", size: 52, online: true })}
-      <div style="min-width:0;">
+      <div style="min-width:0;flex:1;">
         <div style="font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(u.display_name || u.username)}</div>
-        <div class="mono" style="font-size:13.5px;color:var(--cs-brand);margin-top:2px;white-space:nowrap;">#${esc(yu)}</div>
+        <div class="mono" style="font-size:13.5px;color:var(--cs-brand);margin-top:2px;white-space:nowrap;">玉号 #${esc(yu)}</div>
       </div>
     </div>
     <div style="text-align:center;padding:8px 0;">
       <img src="api/my/card-qr.svg" alt="我的传书二维码" style="width:176px;height:176px;border:1px solid var(--cs-border);border-radius:14px;padding:8px;background:#fff;" />
       <div style="font-size:12px;color:var(--cs-text-3);margin-top:6px;">扫码直达「传书」添加好友</div>
     </div>
-    <div style="background:var(--cs-bg-canvas);border-radius:10px;padding:11px;font-size:12.5px;color:var(--cs-text-2);word-break:break-all;">${esc(txt)}</div>
+    <div style="background:var(--cs-bg-canvas);border-radius:10px;padding:11px;font-size:12.5px;color:var(--cs-text-2);word-break:break-word;">${esc(txt)}</div>
   `, `
     <button type="button" class="cs-btn" id="mCardCopyYu">复制玉号</button>
     <button type="button" class="cs-btn cs-btn-primary" id="mCardCopyTxt">复制邀请链接</button>
@@ -369,7 +376,7 @@ export function openSettingsModal(actions) {
     ` : ""}
     <div style="height:1px;background:var(--cs-border-light);margin:4px 0;"></div>
     <div style="display:flex;justify-content:space-between;align-items:center;">
-      <a href="legacy" style="font-size:12px;color:var(--cs-text-3);">打开旧版看板 (/legacy)</a>
+      <a href="legacy" style="font-size:12px;color:var(--cs-text-3);">打开完整数据看板</a>
       <button type="button" class="cs-btn cs-btn-danger" id="mLogoutBtn">${icon("log-out", 15)} 退出登录</button>
     </div>
   `, "", {

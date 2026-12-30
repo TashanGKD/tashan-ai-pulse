@@ -78,6 +78,9 @@ export function avatarHtml({ name = "?", kind = "human", ownerType = "", size = 
   const clean = String(name || "?").trim();
   const ch = Array.from(clean)[0] || "?";
   const onlineDot = online ? `<span class="cs-online-dot"></span>` : "";
+  if (kind === "system") {
+    return `<span class="cs-av cs-av-sys" style="width:${size}px;height:${size}px;">${icon("bell", Math.round(size * 0.5))}${onlineDot}</span>`;
+  }
   if (kind === "organization") {
     return `<span class="cs-av cs-av-org" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.44)}px;">${esc(ch)}${onlineDot}</span>`;
   }
@@ -91,10 +94,11 @@ export function avatarHtml({ name = "?", kind = "human", ownerType = "", size = 
 }
 
 export function identityBadgeHtml(kind, ownerType = "") {
+  if (kind === "system") return `<span class="cs-badge cs-badge-neutral">系统通知</span>`;
   if (kind === "organization") return `<span class="cs-badge cs-badge-org">组织</span>`;
   if (kind === "agent") {
     return ownerType === "team"
-      ? `<span class="cs-badge cs-badge-ai">数字员工</span>`
+      ? `<span class="cs-badge cs-badge-ai">组织 AI</span>`
       : `<span class="cs-badge cs-badge-ai">AI</span>`;
   }
   return "";
@@ -103,7 +107,7 @@ export function identityBadgeHtml(kind, ownerType = "") {
 export function extBadge(filename, kind) {
   const parts = String(filename || "").split(".");
   if (parts.length > 1 && parts[parts.length - 1].length <= 5) return parts[parts.length - 1].toUpperCase();
-  return kind === "video" ? "VID" : kind === "image" ? "IMG" : "FILE";
+  return kind === "video" ? "视频" : kind === "image" ? "图片" : "文件";
 }
 
 export async function copyText(txt) {

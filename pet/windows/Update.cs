@@ -14,6 +14,7 @@ namespace TashanStone
     {
         [DataMember] public bool ok;
         [DataMember] public string version;
+        [DataMember] public string notes;
     }
 
     internal static class Update

@@ -884,6 +884,77 @@ class TestChuanshuPhase1(unittest.TestCase):
         after_msgs = after_obj["messages"] if isinstance(after_obj, dict) else after_obj
         self.assertGreaterEqual(len(after_msgs), 2061, f"_emit_system_message truncated history to {len(after_msgs)}!")
 
+    def test_07_sprint1_filters_system_identity_and_before_pagination(self):
+        adm = self._client()
+        mem = self._client()
+        self._register(adm, "s1_adm", "Pass123456!", "S1管理员")
+        self._register(mem, "s1_mem", "Pass123456!", "S1普通成员")
+        _, adm_me = self._req_json(adm, "/api/me")
+        _, mem_me = self._req_json(mem, "/api/me")
+
+        # Create org + public org AI + join mem (triggers system notification to adm)
+        _, ct = self._req_json(adm, "/api/teams/create", {"name": "S1协作组织", "description": "Sprint 1 测试"})
+        org_id, inv_code = ct["team"]["id"], ct["invite_code"]
+        _, jn = self._req_json(mem, "/api/teams/join", {"invite_code": inv_code, "real_name": "普通小王"})
+        self._req_json(adm, "/api/teams/requests/review", {"team_id": org_id, "request_id": jn["request"]["id"], "action": "approve"})
+
+        st_oai, oai = self._req_json(
+            adm,
+            "/api/citizens/create",
+            {"owner_type": "team", "owner_team_id": org_id, "name": "S1组织小助手", "role_title": "值班", "visibility": "public"},
+        )
+        self.assertIn(st_oai, (200, 201), oai)
+        oai_id = oai["citizen"]["citizen_id"]
+
+        # 1. tashan-support has kind="system", relation="system" & /api/profile/tashan-support returns 200
+        _, adm_msgs = self._req_json(adm, "/api/messages?box=all&limit=50")
+        sys_row = next((c for c in adm_msgs["contacts"] if c["account_id"] == "tashan-support"), None)
+        self.assertIsNotNone(sys_row)
+        self.assertEqual(sys_row["kind"], "system")
+        self.assertEqual(sys_row["relation"], "system")
+        st_sp, sp_prof = self._req_json(adm, "/api/profile/tashan-support")
+        self.assertEqual(st_sp, 200, sp_prof)
+        self.assertEqual(sp_prof["entity_type"], "system")
+
+        # 2. Org AI contact exposes can_manage=True for admin and can_manage=False for ordinary member
+        adm_oai = next((c for c in adm_msgs["contacts"] if c["account_id"] == oai_id), None)
+        self.assertIsNotNone(adm_oai)
+        self.assertEqual(adm_oai["relation"], "team_ai")
+        self.assertTrue(adm_oai["can_manage"])
+
+        _, mem_msgs = self._req_json(mem, "/api/messages?box=all&limit=50")
+        mem_oai = next((c for c in mem_msgs["contacts"] if c["account_id"] == oai_id), None)
+        self.assertIsNotNone(mem_oai)
+        self.assertEqual(mem_oai["relation"], "team_ai")
+        self.assertFalse(mem_oai["can_manage"])
+
+        # 3. ?before=<msg_id> pagination & has_more flag
+        for i in range(8):
+            st_s, _ = self._req_json(
+                adm,
+                "/api/messages",
+                {"to_account_id": mem_me["account_id"], "body": f"分页消息 #{i}", "via": "human", "approved_by_human": True},
+            )
+            self.assertIn(st_s, (200, 201))
+        st_p1, p1 = self._req_json(adm, f"/api/messages?box=all&peer={mem_me['account_id']}&limit=3")
+        self.assertEqual(st_p1, 200)
+        self.assertEqual(len(p1["messages"]), 3)
+        self.assertTrue(p1["has_more"])
+        oldest_p1_id = p1["messages"][-1]["id"]
+
+        st_p2, p2 = self._req_json(adm, f"/api/messages?box=all&peer={mem_me['account_id']}&limit=3&before={oldest_p1_id}")
+        self.assertEqual(st_p2, 200)
+        self.assertEqual(len(p2["messages"]), 3)
+        self.assertTrue(p2["has_more"])
+        p1_ids = {m["id"] for m in p1["messages"]}
+        p2_ids = {m["id"] for m in p2["messages"]}
+        self.assertTrue(p1_ids.isdisjoint(p2_ids))
+
+        st_p3, p3 = self._req_json(adm, f"/api/messages?box=all&peer={mem_me['account_id']}&limit=10&before={p2['messages'][-1]['id']}")
+        self.assertEqual(st_p3, 200)
+        self.assertEqual(len(p3["messages"]), 2)
+        self.assertFalse(p3["has_more"])
+
 
 if __name__ == "__main__":
     unittest.main()

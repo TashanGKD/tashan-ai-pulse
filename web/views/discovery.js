@@ -259,12 +259,14 @@ export function renderDiscoveryStage(stageEl, actions) {
       <div class="cs-grid-cards">
         ${store.packs.map((pk) => {
           const isEq = equippedSet.has(pk.id);
+          const catMap = { window: "窗口皮肤", avatar: "形象", bundle: "套装", widget_radio: "小组件", widget: "小组件" };
+          const catLbl = catMap[pk.category] || "装扮";
           return `
           <div class="cs-card" style="${isEq ? "border-color:var(--cs-brand);" : ""}">
             ${pk.preview_url ? `<div style="height:110px;border-radius:10px;background:var(--cs-bg-canvas);display:flex;align-items:center;justify-content:center;overflow:hidden;"><img src="${esc(pk.preview_url)}" alt="${esc(pk.name)}" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>` : ""}
             <div style="font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:6px;">
               <span>${esc(pk.name)}</span>
-              <span class="cs-badge ${isEq ? "cs-badge-org" : "cs-badge-neutral"}">${isEq ? "已佩戴" : esc(pk.category || "装扮")}</span>
+              <span class="cs-badge ${isEq ? "cs-badge-org" : "cs-badge-neutral"}">${isEq ? "已佩戴" : esc(catLbl)}</span>
             </div>
             <div style="font-size:12px;color:var(--cs-text-2);">${esc(pk.tagline || pk.description || "")}</div>
             <button type="button" class="cs-btn ${isEq ? "cs-btn-primary" : "cs-btn-soft"} cs-btn-sm" data-equip-cat="${esc(pk.category)}" data-equip-id="${esc(pk.id)}">${isEq ? `${icon("check", 14)} 当前使用中` : `${icon("sparkles", 14)} 佩戴此装扮`}</button>
@@ -277,7 +279,7 @@ export function renderDiscoveryStage(stageEl, actions) {
     bindTabs();
     stageEl.querySelector("#btnCopyAiInstall")?.addEventListener("click", async () => {
       const ok = await copyText(aiInstallPrompt);
-      showNotice(ok ? "已复制！发给任意 AI 即可 10 秒装好小玉" : "复制失败", !ok);
+      showNotice(ok ? "已复制！发给任意 AI 即可自动安装并打开小玉" : "复制失败", !ok);
     });
     stageEl.querySelectorAll("[data-equip-id]").forEach((b) => {
       b.onclick = async () => {

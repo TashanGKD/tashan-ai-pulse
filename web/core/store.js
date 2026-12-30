@@ -27,7 +27,8 @@ function freshAccountFields() {
       members: [],
       managed_ai_threads: [],
     },
-    peerMessagesCache: {}, // { [peerId]: Message[] } 按会话独立加载最多 100 条
+    peerMessagesCache: {}, // { [peerId]: Message[] } 按会话独立加载
+    peerHasMore: {}, // { [peerId]: boolean } 是否有更早的历史消息
     aiThreadMessagesCache: {}, // { [thread_key]: Message[] } 受管 AI 对外会话缓存
     activeAiThread: null, // 当前正在监看的 AI 对外会话对象（如 吾愿 ↔ Susie）
     msgScopeFilter: "all", // "all" | "me" | "my_ai" | "org_ai"

@@ -2791,6 +2791,20 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 user_sess = self.get_current_user()
                 viewer_role = str((user_sess or {}).get("r") or "member")
                 target_id = unquote(path[len("/api/profile/"):]).strip("/")
+                if target_id == "tashan-support":
+                    self.send_json(200, {
+                        "ok": True,
+                        "entity_type": "system",
+                        "profile": {
+                            "account_id": "tashan-support",
+                            "name": "传书系统通知",
+                            "yu_number": "",
+                            "bio": "用于推送组织入团申请、审批进度与系统重要通知（只读频道）。",
+                            "can_message": False,
+                            "is_me": False,
+                        },
+                    })
+                    return
                 code, res_obj = build_entity_profile(data_dir, target_id, viewer_id, viewer_role, viewer_kind)
                 self.send_json(code, res_obj)
                 return
@@ -3617,7 +3631,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         "ok": True,
                         "version": pet_ver,
                         "web_build": web_build,
-                        "notes": "Windows 客户端全面升级，支持「小玉 · 传书」独立主窗口与小玉桌宠双窗协同，和 macOS 一样开箱即用；主窗口与桌宠显隐实时同步，全端版本更新自动提醒，点一下即可轻松升级。",
+                        "notes": "小玉与传书全面优化：支持更清晰的对话分类筛选（我的对话 / 我的 AI / 组织 AI）、AI 员工与本机设备直接管理、隐私协议透明确认、聊天记录向上翻页，以及更稳定的 Mac 与 Windows 双端同步和自更新校验。",
                         "plugins_hash": plugins_hash,
                         "plugins_count": len(plist),
                         "plugins": [{"id": p["id"], "name": p["name"], "version": p["version"]} for p in plist],
@@ -3808,6 +3822,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     }
                 box = (query.get("box", ["inbox"])[0] or "inbox").strip().lower()
                 peer_filter = (query.get("peer", [""])[0] or "").strip()
+                before_id = (query.get("before", [""])[0] or "").strip()
                 unread_only = (query.get("unread", ["0"])[0] or "0").strip().lower() in ("1", "true", "yes")
                 try:
                     limit = max(1, min(100, int(query.get("limit", ["30"])[0])))
@@ -3850,7 +3865,9 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     fkind = str(msg_obj.get("from_member_type") or ("agent" if fid in citizens else "human"))
                     via_s = str(msg_obj.get("via") or "human").strip().lower()
                     fagent = str(msg_obj.get("from_agent") or "").strip()
-                    if fkind == "agent" or fid in citizens or fid == "tashan-support":
+                    if fid == "tashan-support":
+                        return "传书系统通知", False, "system"
+                    if fkind == "agent" or fid in citizens:
                         cit_m = citizens.get(fid)
                         return str((cit_m or {}).get("name") or fname or fid), False, "agent"
                     if via_s != "human" or (fagent and fagent.lower() not in ("web", "human", "browser", "desktop", "pet")):
@@ -3923,17 +3940,27 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 muted_peers_list = [str(x) for x in (my_prof_msg.get("muted_peers") or []) if str(x)]
                 pinned_peers_set = set(pinned_peers_list)
                 muted_peers_set = set(muted_peers_list)
+                # Pre-compute managed AIs so contacts expose accurate can_manage flags (needed for exact Org AI supervision filter)
+                managed_ai_map: dict[str, dict[str, Any]] = {}
+                if not as_citizen_id and caller_kind != "agent":
+                    managed_ai_map = {
+                        aid: cit for aid, cit in citizens.items()
+                        if cit.get("status") == "active" and is_citizen_owner_or_admin(data_dir, caller_acct_id, caller_role, cit)
+                    }
+
                 contacts = []
                 for cid in contact_ids:
                     cm = mem_by_id.get(cid)
                     if not cm:
                         if cid == "tashan-support":
-                            cm = {"account_id": "tashan-support", "name": "传书系统通知", "kind": "agent", "yu_number": "", "role_title": "系统与组织入团通知", "owner_type": "team", "owner_name": "传书"}
+                            cm = {"account_id": "tashan-support", "name": "传书系统通知", "kind": "system", "yu_number": "", "role_title": "系统与组织通知", "owner_type": "system", "owner_name": "传书"}
                         else:
                             continue
                     is_f = cid in my_edges
                     is_t = cid in teammate_ids
-                    if cid in my_ai_ids:
+                    if cid == "tashan-support":
+                        rel = "system"
+                    elif cid in my_ai_ids:
                         rel = "my_ai"
                     elif cid in team_ai_ids:
                         rel = "team_ai"
@@ -3956,6 +3983,12 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         c_last_sender_label, c_last_from_me, c_last_sender_kind = _resolve_msg_sender(last_m)
                     else:
                         c_last_sender_label, c_last_from_me, c_last_sender_kind = "", False, "human"
+                    has_human_sent = any(
+                        m.get("from_account_id") == my_acct_id
+                        and str(m.get("via") or "human").strip().lower() == "human"
+                        for _, m in peer_msgs
+                    )
+                    has_peer_sent = any(m.get("from_account_id") == cid for _, m in peer_msgs)
                     contacts.append({
                         "account_id": cid,
                         "name": cm["name"],
@@ -3969,6 +4002,9 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         "owner_yu_number": cm.get("owner_yu_number", ""),
                         "team_ids": member_shared_teams.get(cid, []),
                         "relation": rel,
+                        "can_manage": cid in managed_ai_map,
+                        "has_human_sent": has_human_sent,
+                        "has_peer_sent": has_peer_sent,
                         "ai_policy": str((my_edges.get(cid) or {}).get("ai_policy") or "strategy_a"),
                         "pinned": cid in pinned_peers_set,
                         "muted": cid in muted_peers_set,
@@ -3984,12 +4020,8 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
 
                 # Build managed AI external threads (AI <-> external peer, excluding caller <-> AI already in contacts)
                 managed_ai_threads: list[dict[str, Any]] = []
-                if not as_citizen_id and caller_kind != "agent":
-                    managed_ai_map = {
-                        aid: cit for aid, cit in citizens.items()
-                        if cit.get("status") == "active" and is_citizen_owner_or_admin(data_dir, caller_acct_id, caller_role, cit)
-                    }
-                    if managed_ai_map:
+                if managed_ai_map:
+                    if True:
                         thread_buckets: dict[tuple[str, str], list[tuple[int, dict[str, Any]]]] = defaultdict(list)
                         for idx_m, m in enumerate(all_msgs):
                             fa = str(m.get("from_account_id") or "")
@@ -4010,7 +4042,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                             pm = mem_by_id.get(ext_peer_id)
                             if not pm:
                                 if ext_peer_id == "tashan-support":
-                                    pm = {"account_id": "tashan-support", "name": "传书系统通知", "kind": "agent", "yu_number": "", "owner_type": "team", "owner_name": "传书"}
+                                    pm = {"account_id": "tashan-support", "name": "传书系统通知", "kind": "system", "yu_number": "", "owner_type": "system", "owner_name": "传书"}
                                 else:
                                     pm = {"account_id": ext_peer_id, "name": ext_peer_id, "kind": "human", "yu_number": "", "owner_type": "", "owner_name": ""}
                             pairs.sort(key=lambda pair: (str(pair[1].get("created_at") or ""), pair[0]))
@@ -4049,6 +4081,13 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         and can_see_citizen_card(data_dir, fstore, my_acct_id, citizens[m["account_id"]], caller_role)
                     )
                 ]
+                if before_id:
+                    b_idx = next((i for i, m in enumerate(filtered) if str(m.get("id") or "") == before_id), -1)
+                    page_pool = filtered[b_idx + 1:] if b_idx >= 0 else []
+                else:
+                    page_pool = filtered
+                page_msgs = page_pool[:limit]
+                has_more = len(page_pool) > limit
                 self.send_json(200, {
                     "ok": True,
                     "my_account_id": my_acct_id,
@@ -4059,7 +4098,8 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     "pinned_peers": pinned_peers_list,
                     "muted_peers": muted_peers_list,
                     "unread_count": unread_count,
-                    "messages": filtered[:limit],
+                    "messages": page_msgs,
+                    "has_more": has_more,
                     "members": visible_members,
                     "contacts": contacts,
                     "managed_ai_threads": managed_ai_threads,

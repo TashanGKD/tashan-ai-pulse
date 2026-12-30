@@ -14,6 +14,15 @@ let onOpenPeerCallback = null;
 let onRefreshMessagesCallback = null;
 let onVersionSignalCallback = null;
 const alertedMsgIds = new Set();
+let syncChan = null;
+try {
+  if (typeof BroadcastChannel !== "undefined") {
+    syncChan = new BroadcastChannel("xiaoyu_chuanshu_sync");
+    syncChan.onmessage = (ev) => {
+      if (ev?.data?.type === "alerted" && ev.data.id) alertedMsgIds.add(ev.data.id);
+    };
+  }
+} catch {}
 
 export function bindPulseCallbacks({ onOpenPeer, onRefreshMessages, onVersionSignal }) {
   onOpenPeerCallback = onOpenPeer;
@@ -185,6 +194,7 @@ export async function pollPulseOnce() {
 
     if (isFresh) {
       alertedMsgIds.add(lu.id);
+      try { syncChan?.postMessage({ type: "alerted", id: lu.id }); } catch {}
       if (alertedMsgIds.size > 200) {
         const first = alertedMsgIds.values().next().value;
         alertedMsgIds.delete(first);
@@ -209,15 +219,16 @@ export async function pollPulseOnce() {
     }
 
     const hasChange = isFresh || state.pulse.latestMsgId !== prevLatest;
-    if (hasChange || unmutedCount !== prevUnmuted) {
+    const unreadChanged = unmutedCount !== prevUnmuted;
+    if (hasChange || unreadChanged) {
       syncUnreadTitle(unmutedCount, lu && !lu.muted ? lu.from_name : "");
     }
 
-    if (hasChange) {
+    if (hasChange || unreadChanged) {
       if (state.nav === "messages") {
         if (onRefreshMessagesCallback) onRefreshMessagesCallback({ fromPulse: true });
       } else {
-        // 其他 Tab 收到新消息时打脏标，切回消息页时立即补拉最新正文
+        // 其他 Tab 收到新消息或他端已读时打脏标，切回消息页时立即同步
         state.dirtyMessages = true;
       }
     }

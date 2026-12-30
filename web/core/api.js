@@ -43,10 +43,11 @@ export const api = {
 
   // Messages & Preferences
   messagesPulse: () => reqJson("api/messages/pulse"),
-  messages: ({ box = "all", limit = 100, asCitizen = "", peer = "" } = {}) => {
+  messages: ({ box = "all", limit = 100, asCitizen = "", peer = "", before = "" } = {}) => {
     const q = new URLSearchParams({ box, limit: String(Math.min(100, limit)) });
     if (asCitizen) q.set("as_citizen", asCitizen);
     if (peer) q.set("peer", peer);
+    if (before) q.set("before", before);
     return reqJson(`api/messages?${q.toString()}`);
   },
   sendMessage: (body) => reqJson("api/messages", { method: "POST", body }),

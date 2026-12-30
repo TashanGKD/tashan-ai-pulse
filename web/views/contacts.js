@@ -3,7 +3,7 @@
 import { api } from "../core/api.js";
 import { avatarHtml, copyText, esc, identityBadgeHtml } from "../core/format.js";
 import { icon } from "../core/icons.js";
-import { openAddFriendModal, openConfirmModal, openCreateOrJoinOrgModal, openModal, openNewCitizenModal } from "../core/modals.js";
+import { closeModal, openAddFriendModal, openConfirmModal, openCreateOrJoinOrgModal, openModal, openNewCitizenModal } from "../core/modals.js";
 import { showNotice } from "../core/pulse.js";
 import { isMobile, notify, state } from "../core/store.js";
 
@@ -55,11 +55,6 @@ function renderDirRows(listEl, actions) {
       <span style="flex:1;font-weight:500;">我的组织</span>
       <span style="font-size:12px;color:var(--cs-text-3);">${allTeams.length ? `${allTeams.length} 个` : "创建/加入"} ${icon("chevron-right", 14)}</span>
     </div>
-    <div class="cs-dir-entry ${state.contactsStage === "groups_p2" ? "active" : ""}" role="button" tabindex="0" data-dir-act="groups_p2">
-      <span class="cs-dir-ico gray">${icon("users", 17)}</span>
-      <span style="flex:1;font-weight:500;">群聊</span>
-      <span class="cs-badge cs-badge-p2">Phase 2</span>
-    </div>
 
     ${matchedTeams.length ? `
       <div class="cs-sec-hd"><span>我的组织 (#8xxxx)</span><span class="mono">${matchedTeams.length}</span></div>
@@ -92,7 +87,7 @@ function renderDirRows(listEl, actions) {
     ` : ""}
 
     ${personalAis.length ? `
-      <div class="cs-sec-hd"><span>我控制的个人 AI（非外部联系人）</span><span class="mono">${personalAis.length}</span></div>
+      <div class="cs-sec-hd"><span>我的个人 AI</span><span class="mono">${personalAis.length}</span></div>
       ${personalAis.map((ai) => `
         <div class="cs-dir-entry ${state.contactsStage === "profile" && state.activeProfileKey === ai.citizen_id ? "active" : ""}" role="button" tabindex="0" data-prof-key="${esc(ai.citizen_id)}">
           ${avatarHtml({ name: ai.name, kind: "agent", ownerType: "human", size: 38 })}
@@ -165,11 +160,13 @@ export function renderContactsMidColumn(container, actions) {
 
 function desktopBackStrip() {
   if (isMobile()) return "";
+  if (state.navStack.length) {
+    return `<div style="max-width:740px;margin:0 auto 10px;"><button type="button" class="cs-btn cs-btn-sm" id="csDeskBack">${icon("chevron-left", 15)} 返回上一页</button></div>`;
+  }
   if (state.contactsStage === "profile") {
     return `<div style="max-width:740px;margin:0 auto 10px;"><button type="button" class="cs-btn cs-btn-sm" id="csDeskBack">${icon("chevron-left", 15)} 返回通讯录</button></div>`;
   }
-  if (!state.navStack.length) return "";
-  return `<div style="max-width:740px;margin:0 auto 10px;"><button type="button" class="cs-btn cs-btn-sm" id="csDeskBack">${icon("chevron-left", 15)} 返回上一页</button></div>`;
+  return "";
 }
 
 function desktopContactsTabsHtml(activeMode) {
@@ -290,7 +287,7 @@ export function renderContactsStage(stageEl, actions) {
 
         ${personalAis.length ? `
           <div>
-            <div class="cs-sec-hd" style="padding:0 0 8px;"><span>我控制的个人 AI（#${esc(state.user?.yu_number || "")}xx · 可代我发信或接受指令）</span><span class="mono">${personalAis.length}</span></div>
+            <div class="cs-sec-hd" style="padding:0 0 8px;"><span>我的个人 AI（#${esc(state.user?.yu_number || "")}xx）</span><span class="mono">${personalAis.length}</span></div>
             <div class="cs-dir-cards">
               ${personalAis.map((a) => `
                 <div class="cs-card" style="cursor:pointer;flex-direction:row;align-items:center;gap:11px;" data-ov-prof="${esc(a.citizen_id)}">
@@ -441,7 +438,7 @@ export function renderContactsStage(stageEl, actions) {
             </div>
             <div style="display:flex;gap:6px;">
               <button type="button" class="cs-btn cs-btn-soft cs-btn-sm" data-chat-p="${esc(c.citizen_id)}">发消息</button>
-              <button type="button" class="cs-btn cs-btn-ai cs-btn-sm" data-insp-p="${esc(c.citizen_id)}">${icon("eye", 13)} 巡检</button>
+              <button type="button" class="cs-btn cs-btn-ai cs-btn-sm" data-insp-p="${esc(c.citizen_id)}">${icon("eye", 13)} 查看消息</button>
               ${c.bind_cmd ? `<button type="button" class="cs-btn cs-btn-sm" data-bind-p="${esc(c.citizen_id)}">复制绑定</button>` : ""}
             </div>
           </div>
@@ -549,6 +546,13 @@ export function renderContactsStage(stageEl, actions) {
     renderOrgProfile(stageEl, profObj.profile, actions);
   } else if (profObj.entity_type === "ai") {
     renderAiProfile(stageEl, profObj.profile, actions);
+  } else if (profObj.entity_type === "system") {
+    stageEl.innerHTML = `<div class="cs-stage-scroll">${desktopBackStrip()}<div class="cs-profile-card" style="padding:28px;text-align:center;">
+      <div style="display:flex;justify-content:center;margin-bottom:12px;">${avatarHtml({ name: profObj.profile.name, kind: "system", size: 58 })}</div>
+      <div style="font-size:18px;font-weight:600;">${esc(profObj.profile.name)}</div>
+      <p style="font-size:13.5px;color:var(--cs-text-2);margin:8px auto 0;max-width:380px;">${esc(profObj.profile.bio || "系统通知频道")}</p>
+    </div></div>`;
+    stageEl.querySelector("#csDeskBack")?.addEventListener("click", () => actions.goBack());
   } else {
     renderIndividualProfile(stageEl, profObj.profile, actions);
   }
@@ -615,7 +619,7 @@ function renderOrgProfile(stageEl, p, actions) {
                   </div>
                 </div>
                 <div style="display:flex;gap:6px;flex-shrink:0;">
-                  ${ai.can_manage ? `<button type="button" class="cs-btn cs-btn-ai cs-btn-sm" data-org-insp="${esc(ai.citizen_id)}">巡检</button>` : ""}
+                  ${ai.can_manage ? `<button type="button" class="cs-btn cs-btn-ai cs-btn-sm" data-org-insp="${esc(ai.citizen_id)}">查看消息</button>` : ""}
                   ${ai.can_message ? `<button type="button" class="cs-btn cs-btn-soft cs-btn-sm" data-org-chat="${esc(ai.citizen_id)}">发消息</button>` : ""}
                 </div>
               </div>
@@ -626,13 +630,16 @@ function renderOrgProfile(stageEl, p, actions) {
           <div class="cs-subcard">
             <div class="cs-subcard-hd"><span>组织成员 (${p.human_members.length})</span></div>
             <div style="padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px;">
-              ${p.human_members.map((m) => `
+              ${p.human_members.map((m) => {
+                const label = m.real_name && m.real_name !== m.name ? `${m.real_name}（${m.name}）` : (m.real_name || m.name);
+                return `
                 <button type="button" class="cs-btn cs-btn-sm" data-jump-prof="${esc(m.account_id)}" style="height:32px;border-radius:999px;padding:0 11px;">
-                  <span>${esc(m.real_name || m.name)}</span>
+                  <span>${esc(label)}</span>
                   ${m.role === "owner" || m.role === "admin" ? `<span class="cs-badge cs-badge-org" style="font-size:10px;">管理员</span>` : ""}
                   <span class="mono" style="font-size:11.5px;color:var(--cs-text-3);">#${esc(m.yu_number)}</span>
                 </button>
-              `).join("")}
+              `;
+              }).join("")}
             </div>
           </div>` : ""}
 
@@ -904,7 +911,8 @@ function renderAiProfile(stageEl, p, actions) {
 
           <div class="cs-profile-actions">
             ${p.can_message ? `<button type="button" class="cs-btn cs-btn-primary" id="aiMsgBtn">${icon("message-square", 15)} 发消息</button>` : ""}
-            ${p.can_manage ? `<button type="button" class="cs-btn cs-btn-ai" id="aiInspBtn">${icon("eye", 15)} 巡检收件箱（只读）</button>` : ""}
+            ${p.can_manage ? `<button type="button" class="cs-btn cs-btn-ai" id="aiInspBtn">${icon("eye", 15)} 查看它的消息（仅阅读）</button>` : ""}
+            ${p.can_manage ? `<button type="button" class="cs-btn" id="aiEditBtn">${icon("settings", 15)} 编辑信息</button>` : ""}
           </div>
         </div>
       </div>
@@ -922,4 +930,43 @@ function renderAiProfile(stageEl, p, actions) {
     actions.openChat(p.citizen_id, { name: p.name, kind: "agent", owner_type: p.owner_type, owner_name: p.owner_name, yu_number: p.yu_number, role_title: p.role_title });
   });
   stageEl.querySelector("#aiInspBtn")?.addEventListener("click", () => actions.inspectCitizen(p.citizen_id));
+  stageEl.querySelector("#aiEditBtn")?.addEventListener("click", () => {
+    openModal(`管理 AI 员工 · ${p.name}`, `
+      <label style="font-size:12px;color:var(--cs-text-2);">名称</label>
+      <input class="cs-input" id="edAiName" value="${esc(p.name || "")}" maxlength="40" />
+      <label style="font-size:12px;color:var(--cs-text-2);">岗位职责</label>
+      <input class="cs-input" id="edAiRole" value="${esc(p.role_title || "")}" maxlength="120" />
+      <label style="font-size:12px;color:var(--cs-text-2);">简介说明</label>
+      <input class="cs-input" id="edAiBg" value="${esc(p.background || "")}" maxlength="80" />
+      <label style="font-size:12px;color:var(--cs-text-2);">可见范围</label>
+      <select class="cs-select" id="edAiVis">
+        <option value="public" ${p.visibility === "public" ? "selected" : ""}>广场公开</option>
+        <option value="team" ${p.visibility === "team" ? "selected" : ""}>同组织与好友可见</option>
+        <option value="friends" ${p.visibility === "friends" ? "selected" : ""}>仅好友与同组织可见</option>
+        <option value="private" ${p.visibility === "private" ? "selected" : ""}>仅维护者可见</option>
+      </select>
+    `, `<button type="button" class="cs-btn cs-btn-primary" id="edAiSave">保存修改</button>`, {
+      onMount: (r, mid) => {
+        r.querySelector("#edAiSave").onclick = async (ev) => {
+          const btn = ev.currentTarget;
+          const nm = (r.querySelector("#edAiName").value || "").trim();
+          if (!nm) { showNotice("请输入 AI 名称", true); return; }
+          btn.disabled = true;
+          try {
+            await api.updateCitizen({
+              citizen_id: p.citizen_id,
+              name: nm,
+              role_title: (r.querySelector("#edAiRole").value || "").trim(),
+              background: (r.querySelector("#edAiBg").value || "").trim(),
+              visibility: r.querySelector("#edAiVis").value,
+            });
+            showNotice("AI 员工资料已更新");
+            closeModal(mid);
+            actions.refreshAll();
+            actions.reloadActiveProfile();
+          } catch (e) { showNotice(e.message || "保存失败", true); btn.disabled = false; }
+        };
+      },
+    });
+  });
 }

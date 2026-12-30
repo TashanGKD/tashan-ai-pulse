@@ -4,7 +4,7 @@ import { avatarHtml, esc } from "./core/format.js";
 import { icon } from "./core/icons.js";
 import { closeModal, closePopover, openAddFriendModal, openCreateOrJoinOrgModal, openMyCardModal, openNewCitizenModal, openPopover, openSettingsModal, registerPopoverCleanup } from "./core/modals.js";
 import { bindPulseCallbacks, pollPulseOnce, resetPulseState, showNotice, startPulse, stopPulse, syncUnreadTitle } from "./core/pulse.js";
-import { applyRouteSnapshot, isMobile, normalizeViewportState, notify, pushRoute, resetAccountState, state, subscribe } from "./core/store.js";
+import { applyRouteSnapshot, isMobile, normalizeViewportState, notify, pushRoute, resetAccountState, setPref, state, subscribe } from "./core/store.js";
 import { renderAuthView } from "./views/auth.js";
 import { renderContactsMidColumn, renderContactsStage } from "./views/contacts.js";
 import { renderAdminStage, renderDevicesMidColumn, renderDevicesStage, renderMobileMeColumn } from "./views/devices.js";
@@ -12,7 +12,7 @@ import { renderDiscoveryMidColumn, renderDiscoveryStage } from "./views/discover
 import { patchMessagesFromPulse, renderChatStage, renderMessagesMidColumn } from "./views/messages.js";
 import { compareSemver, openUpdateModal, renderSettingsMidColumn, renderSettingsStage } from "./views/settings.js";
 
-const WEB_APP_VERSION = "3.4.1";
+const WEB_APP_VERSION = "3.4.2";
 const BOOT_WEB_BUILD = document.querySelector('meta[name="xiaoyu-web-build"]')?.getAttribute("content") || "";
 
 const appEl = document.getElementById("app");
@@ -80,6 +80,7 @@ const actions = {
       const d = await api.messages({ box: "all", limit: 100, peer: peerId, asCitizen: state.inspectCitizenId });
       if (ep !== state.sessionEpoch || seq !== threadReqSeq || !state.user) return;
       state.peerMessagesCache[peerId] = d.messages || [];
+      state.peerHasMore[peerId] = Boolean(d.has_more);
       if (markReadIfUnread && !state.inspectCitizenId) {
         const peer = (state.messagesData.contacts || []).find((c) => c.account_id === peerId);
         if (peer && peer.unread_count > 0) {
@@ -91,6 +92,25 @@ const actions = {
       }
       notify();
     } catch {}
+  },
+  async loadMorePeerMessages(peerId) {
+    if (!peerId) return;
+    const ep = state.sessionEpoch;
+    const existing = state.peerMessagesCache[peerId] || [];
+    if (!existing.length) return;
+    const oldest = existing.reduce((a, b) => (String(a.created_at || "") <= String(b.created_at || "") ? a : b));
+    if (!oldest?.id) return;
+    try {
+      const d = await api.messages({ box: "all", limit: 50, peer: peerId, before: oldest.id, asCitizen: state.inspectCitizenId });
+      if (ep !== state.sessionEpoch || !state.user) return;
+      const older = d.messages || [];
+      const seen = new Set(existing.map((m) => m.id));
+      state.peerMessagesCache[peerId] = [...existing, ...older.filter((m) => !seen.has(m.id))];
+      state.peerHasMore[peerId] = Boolean(d.has_more);
+      notify();
+    } catch {
+      showNotice("加载更早消息失败，请稍后重试", true);
+    }
   },
   async refreshMessages({ fromPulse = false, skipThreadReload = false } = {}) {
     const ep = state.sessionEpoch;
@@ -115,7 +135,11 @@ const actions = {
         const peerData = await api.messages({ box: "all", limit: 100, peer: curPeer, asCitizen: inspectAtStart }).catch(() => null);
         if (ep !== state.sessionEpoch || !state.user || state.inspectCitizenId !== inspectAtStart) return;
         if (peerData && peerData.ok) {
-          state.peerMessagesCache[curPeer] = peerData.messages || [];
+          const prevList = state.peerMessagesCache[curPeer] || [];
+          const freshList = peerData.messages || [];
+          const freshIds = new Set(freshList.map((m) => m.id));
+          state.peerMessagesCache[curPeer] = [...freshList, ...prevList.filter((m) => !freshIds.has(m.id))];
+          if (state.peerHasMore[curPeer] === undefined) state.peerHasMore[curPeer] = Boolean(peerData.has_more);
         }
       }
 
@@ -160,6 +184,25 @@ const actions = {
       }
       notify();
     } catch {}
+  },
+  async loadMorePeerMessages(peerId) {
+    if (!peerId) return;
+    const ep = state.sessionEpoch;
+    const existing = state.peerMessagesCache[peerId] || [];
+    if (!existing.length) return;
+    const oldest = existing.reduce((a, b) => (String(a.created_at || "") <= String(b.created_at || "") ? a : b));
+    if (!oldest?.id) return;
+    try {
+      const d = await api.messages({ box: "all", limit: 50, peer: peerId, before: oldest.id, asCitizen: state.inspectCitizenId });
+      if (ep !== state.sessionEpoch || !state.user) return;
+      const older = d.messages || [];
+      const seen = new Set(existing.map((m) => m.id));
+      state.peerMessagesCache[peerId] = [...existing, ...older.filter((m) => !seen.has(m.id))];
+      state.peerHasMore[peerId] = Boolean(d.has_more);
+      notify();
+    } catch {
+      showNotice("加载更早消息失败，请稍后重试", true);
+    }
   },
   async refreshDiscovery(sub = state.discoverySub) {
     const ep = state.sessionEpoch;
@@ -517,7 +560,7 @@ const actions = {
     actions.refreshDashboard("");
   },
   async togglePin(peerId, pinned) {
-    if (state.inspectCitizenId) { showNotice("只读巡检视角不可修改置顶", true); return; }
+    if (state.inspectCitizenId) { showNotice("仅阅读模式不可修改置顶", true); return; }
     try {
       const res = await api.setMessagePrefs({ peer_id: peerId, pinned });
       showNotice(res.pinned ? "已置顶会话" : "已取消置顶");
@@ -525,7 +568,7 @@ const actions = {
     } catch (e) { showNotice(e.message, true); }
   },
   async toggleMute(peerId, muted) {
-    if (state.inspectCitizenId) { showNotice("只读巡检视角不可修改免打扰", true); return; }
+    if (state.inspectCitizenId) { showNotice("仅阅读模式不可修改免打扰", true); return; }
     try {
       const res = await api.setMessagePrefs({ peer_id: peerId, muted });
       showNotice(res.muted ? "已开启免打扰" : "已取消免打扰");
@@ -533,16 +576,15 @@ const actions = {
     } catch (e) { showNotice(e.message, true); }
   },
   async setFriendPolicy(peerId, ai_policy) {
-    if (state.inspectCitizenId) { showNotice("只读巡检视角不可修改好友策略", true); return; }
+    if (state.inspectCitizenId) { showNotice("仅阅读模式不可修改好友设置", true); return; }
     try {
       await api.friendPolicy({ friend_account_id: peerId, ai_policy });
-      showNotice(ai_policy === "block" ? "已暂停往来" : "已更新 AI 协作档位");
+      showNotice(ai_policy === "block" ? "已暂停往来" : "已更新 AI 协作设置");
       await actions.refreshAll();
     } catch (e) { showNotice(e.message, true); }
   },
   async inspectCitizen(citizenId) {
     try {
-      // 先验证后端巡检权限，失败绝不污染前端状态
       const d = await api.messages({ box: "all", limit: 100, asCitizen: citizenId });
       pushRoute(true);
       state.inspectCitizenId = citizenId;
@@ -552,9 +594,9 @@ const actions = {
       state.activePeerId = (!isMobile() && (d.contacts || []).length) ? d.contacts[0].account_id : "";
       state.mobileSub = null;
       notify();
-      showNotice("已切换至只读透明巡检视角");
+      showNotice("已切换到该 AI 的消息记录（仅阅读）");
     } catch (e) {
-      showNotice(e.message || "无法进入该 AI 的只读巡检视角", true);
+      showNotice(e.message || "无法查看该 AI 的消息记录", true);
     }
   },
   async exitInspectCitizen() {
@@ -776,6 +818,7 @@ function renderShell() {
         </div>
       </aside>
       <main class="cs-stage" id="csStage"></main>
+      <div class="cs-detail-backdrop hidden" id="csDetailBackdrop"></div>
       <aside class="cs-detail hidden" id="csDetail"></aside>
     </div>
     <nav class="cs-mobile-tabs" aria-label="底部导航">
@@ -843,6 +886,7 @@ function renderShell() {
   const midEl = appEl.querySelector("#csMid");
   const stageEl = appEl.querySelector("#csStage");
   const detailEl = appEl.querySelector("#csDetail");
+  const backdropEl = appEl.querySelector("#csDetailBackdrop");
   const pulseFlag = lastRenderWasPulse;
   lastRenderWasPulse = false;
 
@@ -864,6 +908,11 @@ function renderShell() {
     } else if (state.nav === "admin") {
       state.settingsSub = "admin";
       renderSettingsStage(stageEl, actions);
+    }
+    if (backdropEl) {
+      const showBd = !detailEl.classList.contains("hidden");
+      backdropEl.classList.toggle("hidden", !showBd);
+      backdropEl.onclick = () => setPref("rightPanelOpen", "cs_right_open", false);
     }
   } else {
     if (state.mobileSub === "devices") {
@@ -982,7 +1031,10 @@ document.addEventListener("keydown", (e) => {
   const ph = document.getElementById("popoverHost");
   if (ph && !ph.classList.contains("hidden")) { closePopover(); return; }
   const mh = document.getElementById("modalHost");
-  if (mh && !mh.classList.contains("hidden")) { closeModal(); }
+  if (mh && !mh.classList.contains("hidden")) { closeModal(); return; }
+  if (!isMobile() && window.innerWidth <= 880 && state.rightPanelOpen && state.nav === "messages") {
+    setPref("rightPanelOpen", "cs_right_open", false);
+  }
 });
 
 window.addEventListener("xiaoyu-pet-state", (e) => {

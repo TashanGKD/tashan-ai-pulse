@@ -508,12 +508,17 @@ namespace TashanStone
             try { webView.CoreWebView2.ExecuteScriptAsync(js); } catch { }
         }
 
-        internal void NotifyUpdateAvailable(Version remote)
+        internal void NotifyUpdateAvailable(Version remote, string notes = "")
         {
             if (remote == null || !webReady || webView == null || webView.CoreWebView2 == null || shuttingDown) return;
+            string safeNotes = (notes ?? "")
+                .Replace("\\", "\\\\")
+                .Replace("'", "\\'")
+                .Replace("\r", "")
+                .Replace("\n", "\\n");
             string js =
                 "window.dispatchEvent(new CustomEvent('xiaoyu-update-available', { detail: { localVersion: '" +
-                Catalog.Current + "', remoteVersion: '" + remote + "', notes: '' } }));";
+                Catalog.Current + "', remoteVersion: '" + remote + "', notes: '" + safeNotes + "' } }));";
             try { webView.CoreWebView2.ExecuteScriptAsync(js); } catch { }
         }
 

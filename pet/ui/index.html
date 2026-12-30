@@ -1645,7 +1645,7 @@ if (petUpdateBadge) {
 document.getElementById("btnRestartUpdate").onclick = () => {
   const btn = document.getElementById("btnRestartUpdate");
   btn.disabled = true;
-  btn.textContent = "Updating…";
+  btn.textContent = "正在更新…";
   postNative({
     type: "restartToUpdate",
     targetVersion: (latestReleaseInfo && latestReleaseInfo.version) || "",

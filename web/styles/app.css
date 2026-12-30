@@ -588,6 +588,17 @@
   text-decoration: none !important;
 }
 .cs-detail-media-tile img { width: 100%; height: 100%; object-fit: cover; }
+.cs-av-sys {
+  background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
+  color: #fff; border-radius: 50%;
+}
+.cs-mid-status-dot.offline { background: #9CA3AF !important; }
+.cs-load-more-wrap {
+  display: flex; justify-content: center; padding: 2px 0 8px;
+}
+.cs-detail-backdrop {
+  display: none;
+}
 
 /* Contacts & Profiles (D2, D5, M4, M5, M7) */
 .cs-dir-entry {
@@ -777,9 +788,13 @@
 @media (max-width: 880px) and (min-width: 768px) {
   .cs-sidebar { width: 244px; }
   .cs-shell { position: relative; }
+  .cs-detail-backdrop {
+    display: block; position: absolute; inset: 0; z-index: 35;
+    background: rgba(15, 23, 42, 0.22); backdrop-filter: blur(2px);
+  }
   .cs-detail {
     position: absolute; right: 0; top: 0; bottom: 0; z-index: 40;
-    box-shadow: -10px 0 30px rgba(15, 23, 42, 0.10);
+    box-shadow: -10px 0 30px rgba(15, 23, 42, 0.14);
   }
 }
 
@@ -795,12 +810,12 @@
   .cs-shell.mobile-has-sub .cs-sidebar { display: none; }
   .cs-mid-hd {
     background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-    padding: 0 14px;
+    padding: env(safe-area-inset-top) 14px 0; min-height: calc(52px + env(safe-area-inset-top)); height: auto;
   }
   .cs-mid-title { font-size: 18px; }
   .cs-mid-scroll { padding: 0; }
   .cs-m-nav { padding-top: env(safe-area-inset-top); min-height: calc(52px + env(safe-area-inset-top)); height: auto; }
-  .cs-m-nav .cs-btn-icon, .cs-chat-hd .cs-btn-icon { min-width: 40px; min-height: 40px; }
+  .cs-m-nav .cs-btn-icon, .cs-chat-hd .cs-btn-icon { min-width: 44px; min-height: 44px; }
   /* WeChat-style flush list rows with inset divider on mobile */
   .cs-session, .cs-dir-entry {
     margin: 0; border-radius: 0; padding: 12px 14px;
@@ -819,7 +834,7 @@
   .cs-shell.mobile-has-sub .cs-stage { display: flex; width: 100%; }
   .cs-mobile-back { display: inline-flex !important; }
   .cs-chat-hd {
-    padding: 0 10px;
+    padding: env(safe-area-inset-top) 10px 0; min-height: calc(54px + env(safe-area-inset-top)); height: auto;
     background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   }
   .cs-bubbles { padding: 14px 14px 20px; gap: 10px; }

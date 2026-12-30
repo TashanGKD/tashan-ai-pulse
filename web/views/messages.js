@@ -3,7 +3,7 @@
 import { api } from "../core/api.js";
 import { avatarHtml, copyText, esc, extBadge, fmtBytes, fmtDividerTime, fmtTime, identityBadgeHtml } from "../core/format.js";
 import { icon } from "../core/icons.js";
-import { openAddFriendModal, openConfirmModal, openLightbox, openMyCardModal, openNewCitizenModal, openPopover, openSearchHistoryModal } from "../core/modals.js";
+import { openAddFriendModal, openConfirmModal, openCreateOrJoinOrgModal, openLightbox, openMyCardModal, openNewCitizenModal, openPopover, openSearchHistoryModal } from "../core/modals.js";
 import { showNotice } from "../core/pulse.js";
 import { clearPeerAttachments, getPeerAttachments, isMobile, notify, removeSubmittedPeerAttachments, setPref, state } from "../core/store.js";
 
@@ -38,11 +38,21 @@ function getUnifiedSessions() {
   const filter = state.msgScopeFilter || "all";
   const vac = state.messagesData.viewing_as_citizen;
   const rows = [];
+  const managedMyAiIds = new Set((state.citizensData.personal_citizens || []).map((c) => c.citizen_id));
+  const managedOrgAiIds = new Set((state.citizensData.team_citizens || []).filter((c) => c.can_manage).map((c) => c.citizen_id));
 
   for (const c of (state.messagesData.contacts || [])) {
     if (!vac) {
-      if (filter === "my_ai" && c.relation !== "my_ai") continue;
-      if (filter === "org_ai" && c.relation !== "team_ai" && c.account_id !== "tashan-support") continue;
+      if (filter === "me") {
+        // 我的对话：我个人直接参与/发出的所有对话（不含系统通知），无论对方是好友、我的 AI 还是组织 AI
+        if (c.relation === "system" || c.account_id === "tashan-support") continue;
+      } else if (filter === "my_ai") {
+        // 我的 AI：我控制的个人 AI 参与的所有对话（包含对我本人发出的对话）
+        if (c.relation !== "my_ai") continue;
+      } else if (filter === "org_ai") {
+        // 组织 AI：仅我拥有管理/监督权的组织 AI 参与的所有对话（包含对我本人发出的对话）
+        if (!(c.relation === "team_ai" && c.can_manage)) continue;
+      }
     }
     if (q) {
       const hit = String(c.name || "").toLowerCase().includes(q)
@@ -56,8 +66,14 @@ function getUnifiedSessions() {
 
   if (!vac && filter !== "me") {
     for (const t of (state.messagesData.managed_ai_threads || [])) {
-      if (filter === "my_ai" && t.actor_owner_type !== "human") continue;
-      if (filter === "org_ai" && t.actor_owner_type !== "team") continue;
+      if (filter === "my_ai") {
+        const involvesMyAi = t.actor_owner_type === "human" || managedMyAiIds.has(t.peer_id);
+        if (!involvesMyAi) continue;
+      }
+      if (filter === "org_ai") {
+        const involvesOrgAi = t.actor_owner_type === "team" || managedOrgAiIds.has(t.peer_id);
+        if (!involvesOrgAi) continue;
+      }
       if (q) {
         const hit = String(t.peer_name || "").toLowerCase().includes(q)
           || String(t.actor_name || "").toLowerCase().includes(q)
@@ -123,8 +139,10 @@ function deviceHeartbeatSummary() {
   const onlineDevs = myAcct ? Number(myAcct.online_devices || 0) : 0;
   const personalAi = (state.citizensData.personal_citizens || []).length;
   const orgAi = (state.citizensData.team_citizens || []).length;
-  if (onlineDevs || personalAi || orgAi) return `${onlineDevs} 台设备在线 · ${personalAi} 个人 AI · ${orgAi} 组织 AI`;
-  return "管理我的设备与算力";
+  const text = (onlineDevs || personalAi || orgAi)
+    ? `${onlineDevs} 台设备在线 · ${personalAi} 个人 AI · ${orgAi} 组织 AI`
+    : "管理我的设备与算力";
+  return { text, online: onlineDevs > 0 };
 }
 
 function formatDirectPreviewHtml(c) {
@@ -153,11 +171,23 @@ function renderSessionRows(listEl, actions) {
     listEl.innerHTML = `<div style="padding:36px 18px;text-align:center;color:var(--cs-text-3);font-size:13px;">正在同步会话…</div>`;
     return;
   }
-  listEl.innerHTML = !sessions.length ? `
-    <div style="padding:36px 18px;text-align:center;color:var(--cs-text-3);font-size:13px;">
-      ${state.msgSearch ? "未找到匹配的联系人或对话" : "当前筛选下暂无会话。"}
+  const isTotallyEmpty = !sessions.length && !state.msgSearch && (state.msgScopeFilter || "all") === "all";
+  listEl.innerHTML = !sessions.length ? (isTotallyEmpty ? `
+    <div style="padding:28px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;">
+      <img src="assets/sprites/skin_jade.png" alt="小玉" style="width:44px;height:44px;object-fit:contain;opacity:0.9;" />
+      <div style="font-size:13.5px;font-weight:600;color:var(--cs-text-1);">欢迎来到「小玉 · 传书」</div>
+      <div style="font-size:12px;color:var(--cs-text-3);line-height:1.5;">添加好友、加入组织，或点亮你的第一位 AI 伙伴开始协作</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:4px;">
+        <button type="button" class="cs-btn cs-btn-primary cs-btn-sm" id="csEmptyAddFriend">${icon("user-plus", 13)} 添加好友</button>
+        <button type="button" class="cs-btn cs-btn-sm" id="csEmptyNewAi">${icon("bot", 13)} 点亮 AI</button>
+        <button type="button" class="cs-btn cs-btn-sm" id="csEmptyJoinOrg">${icon("building", 13)} 加入组织</button>
+      </div>
     </div>
-  ` : sessions.map((item) => {
+  ` : `
+    <div style="padding:36px 18px;text-align:center;color:var(--cs-text-3);font-size:13px;">
+      ${state.msgSearch ? "未找到匹配的联系人或对话" : "当前分类下暂无对话"}
+    </div>
+  `) : sessions.map((item) => {
     if (item.entryType === "managed_ai") {
       const t = item.data;
       const isActive = state.activeAiThread?.thread_key === t.thread_key && (!isMobile() || state.mobileSub === "chat");
@@ -217,6 +247,10 @@ function renderSessionRows(listEl, actions) {
   }).join("");
   listEl.scrollTop = prevTop;
 
+  listEl.querySelector("#csEmptyAddFriend")?.addEventListener("click", () => openAddFriendModal(actions));
+  listEl.querySelector("#csEmptyNewAi")?.addEventListener("click", () => openNewCitizenModal(actions));
+  listEl.querySelector("#csEmptyJoinOrg")?.addEventListener("click", () => openCreateOrJoinOrgModal(actions));
+
   const aiByKey = Object.fromEntries((state.messagesData.managed_ai_threads || []).map((t) => [t.thread_key, t]));
   listEl.querySelectorAll("[data-ai-thread]").forEach((row) => {
     const t = aiByKey[row.dataset.aiThread];
@@ -249,8 +283,10 @@ export function renderMessagesMidColumn(container, actions) {
   const unmutedTotal = state.pulse.unmutedUnreadCount || 0;
   const mobileTitle = unmutedTotal > 0 ? `传书 (${unmutedTotal > 99 ? "99+" : unmutedTotal})` : "传书";
   const aiThreads = state.messagesData.managed_ai_threads || [];
-  const hasMyAi = aiThreads.some((t) => t.actor_owner_type === "human");
-  const hasOrgAi = aiThreads.some((t) => t.actor_owner_type === "team");
+  const contactsArr = state.messagesData.contacts || [];
+  const hasMyAi = aiThreads.some((t) => t.actor_owner_type === "human") || contactsArr.some((c) => c.relation === "my_ai");
+  const hasOrgAi = aiThreads.some((t) => t.actor_owner_type === "team") || contactsArr.some((c) => c.relation === "team_ai" && c.can_manage);
+  const devSummary = deviceHeartbeatSummary();
   const curF = state.msgScopeFilter || "all";
 
   container.innerHTML = `
@@ -267,21 +303,21 @@ export function renderMessagesMidColumn(container, actions) {
     </div>`}
     ${vac ? `
       <div class="cs-inspect-bar">
-        <span style="display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${icon("eye", 14)} 巡检：${esc(vac.name)} #${esc(vac.yu_number)}</span>
+        <span style="display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${icon("eye", 14)} 查看消息：${esc(vac.name)} #${esc(vac.yu_number)}</span>
         <button type="button" class="cs-btn cs-btn-sm cs-btn-ai" id="csExitInspect">退出</button>
       </div>
     ` : `
       ${isMobile() ? `
       <div class="cs-mid-status" id="csDeviceStrip" role="button" tabindex="0" title="进入设备与算力工作台">
-        <span><span class="cs-mid-status-dot"></span>${esc(deviceHeartbeatSummary())}</span>
+        <span><span class="cs-mid-status-dot ${devSummary.online ? "" : "offline"}"></span>${esc(devSummary.text)}</span>
         ${icon("chevron-right", 15)}
       </div>` : ""}
-      ${(aiThreads.length || (state.messagesData.contacts || []).some((c) => c.relation === "my_ai" || c.relation === "team_ai")) ? `
+      ${(hasMyAi || hasOrgAi) ? `
         <div class="cs-scope-bar" id="csScopeBar">
           <button type="button" data-mf="all" class="${curF === "all" ? "active" : ""}">全部</button>
           <button type="button" data-mf="me" class="${curF === "me" ? "active" : ""}">我的对话</button>
-          ${(hasMyAi || (state.messagesData.contacts || []).some((c) => c.relation === "my_ai")) ? `<button type="button" data-mf="my_ai" class="${curF === "my_ai" ? "active" : ""}">我的 AI</button>` : ""}
-          ${(hasOrgAi || (state.messagesData.contacts || []).some((c) => c.relation === "team_ai")) ? `<button type="button" data-mf="org_ai" class="${curF === "org_ai" ? "active" : ""}">组织 AI</button>` : ""}
+          ${hasMyAi ? `<button type="button" data-mf="my_ai" class="${curF === "my_ai" ? "active" : ""}">我的 AI</button>` : ""}
+          ${hasOrgAi ? `<button type="button" data-mf="org_ai" class="${curF === "org_ai" ? "active" : ""}">组织 AI</button>` : ""}
         </div>
       ` : ""}
     `}
@@ -310,8 +346,8 @@ export function renderMessagesMidColumn(container, actions) {
     addBtn.onclick = () => openPopover(addBtn, [
       { icon: "user-plus", label: "添加好友", onClick: () => openAddFriendModal(actions) },
       { icon: "bot", label: "点亮 AI 员工", onClick: () => openNewCitizenModal(actions) },
+      { icon: "building", label: "创建 / 加入组织", onClick: () => openCreateOrJoinOrgModal(actions) },
       { icon: "qr-code", label: "我的玉号名片", onClick: () => openMyCardModal() },
-      { icon: "users", label: "发起人机群聊", badge: "Phase 2", muted: true, onClick: () => showNotice("人机混编群聊将在 Phase 2 上线") },
     ]);
   }
   const strip = container.querySelector("#csDeviceStrip");
@@ -728,11 +764,14 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
   const myName = state.user?.display_name || state.user?.username || "我";
   const otherUnread = Math.max(0, (state.pulse.unmutedUnreadCount || 0) - (peer.muted ? 0 : Number(peer.unread_count || 0)));
   const isAI = peer.kind === "agent";
+  const isSys = peer.kind === "system" || peer.account_id === "tashan-support";
   const subLine = vac
-    ? `${vac.name} (#${vac.yu_number}) 与 ${peer.name} 的对话 · 只读巡检`
-    : isAI
-      ? `${peer.yu_number ? "#" + peer.yu_number + " · " : ""}${peer.owner_type === "team" ? `${peer.owner_name || "组织"}数字员工` : `${peer.owner_name || "个人"} AI 员工`}`
-      : `${peer.yu_number ? "#" + peer.yu_number + " · " : ""}私信对话`;
+    ? `${vac.name} (#${vac.yu_number}) 与 ${peer.name} 的对话 · 仅阅读`
+    : isSys
+      ? "系统与组织审批通知（只读频道）"
+      : isAI
+        ? `${peer.yu_number ? "#" + peer.yu_number + " · " : ""}${peer.owner_type === "team" ? `${peer.owner_name || "组织"} AI 员工` : `${peer.owner_name || "个人"} AI 员工`}`
+        : `${peer.yu_number ? "#" + peer.yu_number + " · " : ""}私信对话`;
 
   const prevBubs = stageEl.querySelector("#csBubbles");
   const prevDist = prevBubs ? (prevBubs.scrollHeight - prevBubs.scrollTop - prevBubs.clientHeight) : 0;
@@ -742,7 +781,11 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
   state.chatDrafts[peer.account_id] = prevDraft;
 
   const peerAtts = getPeerAttachments(peer.account_id);
-  const bubbleHtml = buildBubblesHtml(peer, msgs, myId, myName, vac);
+  const hasMore = Boolean(state.peerHasMore[peer.account_id]) && msgs.length > 0;
+  const loadMoreHtml = hasMore
+    ? `<div class="cs-load-more-wrap"><button type="button" class="cs-btn cs-btn-sm" id="csLoadMoreBtn">加载更早消息</button></div>`
+    : "";
+  const bubbleHtml = loadMoreHtml + buildBubblesHtml(peer, msgs, myId, myName, vac);
   const msgSig = `${msgs.length}:${msgs[msgs.length - 1]?.id || ""}`;
 
   const replyBarHtml = state.replyingTo ? `
@@ -796,8 +839,8 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
     <div class="cs-bubbles" id="csBubbles" data-peer-id="${esc(peer.account_id)}" data-sig="${esc(msgSig)}">${bubbleHtml}</div>
     ${vac ? `
       <div class="cs-inspect-bar" style="justify-content:center;padding:12px;">
-        <span>当前为只读透明巡检视角，不可代发消息</span>
-        <button type="button" class="cs-btn cs-btn-sm cs-btn-ai" id="csExitInspectBottom">退出巡检</button>
+        <span>正在查看「${esc(vac.name)}」的对话记录（仅阅读）</span>
+        <button type="button" class="cs-btn cs-btn-sm cs-btn-ai" id="csExitInspectBottom">返回我的消息</button>
       </div>
     ` : isSysReadOnly ? `
       <div class="cs-inspect-bar" style="justify-content:center;padding:12px;background:var(--cs-bg-surface);color:var(--cs-text-3);border-top:1px solid var(--cs-border-light);border-bottom:none;">
@@ -828,6 +871,14 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
       bubs.scrollTop = bubs.scrollHeight;
     } else {
       bubs.scrollTop = prevScrollTop;
+    }
+    const loadMoreBtn = bubs.querySelector("#csLoadMoreBtn");
+    if (loadMoreBtn) {
+      loadMoreBtn.onclick = async () => {
+        loadMoreBtn.disabled = true;
+        loadMoreBtn.textContent = "加载中…";
+        await actions.loadMorePeerMessages(peer.account_id);
+      };
     }
     bindBubbleEvents(bubs, msgs, actions);
   }
@@ -999,7 +1050,7 @@ function renderDesktopDetailPanel(el, peer, msgs, actions) {
         ${esc(peer.name)} ${identityBadgeHtml(peer.kind, peer.owner_type)}
       </div>
       ${peer.yu_number ? `<div class="mono" style="font-size:12px;color:var(--cs-text-3);">#${esc(peer.yu_number)}</div>` : ""}
-      <div style="font-size:12px;color:var(--cs-text-2);">${peer.kind === "agent" ? esc(peer.owner_type === "team" ? `归属：${peer.owner_name || "组织"}` : `归属：${peer.owner_name || "个人"}`) : "联系人"}</div>
+      <div style="font-size:12px;color:var(--cs-text-2);">${peer.kind === "system" ? "系统通知频道" : peer.kind === "agent" ? esc(peer.owner_type === "team" ? `归属：${peer.owner_name || "组织"}` : `归属：${peer.owner_name || "个人"}`) : "联系人"}</div>
     </div>
     ${!isInspecting ? `
     <div>
@@ -1013,15 +1064,15 @@ function renderDesktopDetailPanel(el, peer, msgs, actions) {
       </div>
       ${isFriend ? `
       <div class="cs-detail-row" style="flex-direction:column;align-items:stretch;gap:6px;">
-        <span style="font-size:12px;color:var(--cs-text-2);">AI 协作档位</span>
+        <span style="font-size:12px;color:var(--cs-text-2);">AI 协作设置</span>
         <select class="cs-select" id="csDetPolicy" style="height:32px;padding:0 8px;font-size:12.5px;">
-          <option value="strategy_a" ${peer.ai_policy === "strategy_a" ? "selected" : ""}>自动协同（策略A）</option>
+          <option value="strategy_a" ${peer.ai_policy === "strategy_a" ? "selected" : ""}>允许 AI 自动协助</option>
           <option value="manual" ${peer.ai_policy === "manual" ? "selected" : ""}>仅手动回复</option>
           <option value="readonly_sandbox" ${peer.ai_policy === "readonly_sandbox" ? "selected" : ""}>AI 仅阅读</option>
         </select>
       </div>` : ""}
-    </div>` : `<div style="font-size:12px;color:var(--cs-text-3);text-align:center;">只读巡检视角</div>`}
-    ${managedCit ? `<button type="button" class="cs-btn cs-btn-ai" id="csDetInspect">${icon("eye", 15)} 只读巡检其收件箱</button>` : ""}
+    </div>` : `<div style="font-size:12px;color:var(--cs-text-3);text-align:center;">正在查看 AI 消息（仅阅读）</div>`}
+    ${managedCit ? `<button type="button" class="cs-btn cs-btn-ai" id="csDetInspect">${icon("eye", 15)} 查看它的全部消息（仅阅读）</button>` : ""}
     <div>
       <div style="font-size:12px;font-weight:500;color:var(--cs-text-2);margin-bottom:8px;">共享文件与图片 (${allMedia.length})</div>
       ${!media.length ? `<div style="font-size:12px;color:var(--cs-text-3);">暂无共享图片或文件</div>` : `
@@ -1074,10 +1125,6 @@ function renderMobileChatDetail(stageEl, peer, actions) {
           <span style="font-size:12px;color:var(--cs-text-1);">${esc(peer.name)}</span>
           ${identityBadgeHtml(peer.kind, peer.owner_type)}
         </button>
-        <button type="button" style="border:none;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;" id="mDetP2Group">
-          <div style="width:48px;height:48px;border-radius:12px;border:1.5px dashed #CBD5E1;display:flex;align-items:center;justify-content:center;color:var(--cs-text-3);">${icon("plus", 20)}</div>
-          <span style="font-size:11.5px;color:var(--cs-text-3);">建群(P2)</span>
-        </button>
       </div>
 
       <div class="cs-m-group rounded">
@@ -1095,14 +1142,14 @@ function renderMobileChatDetail(stageEl, peer, actions) {
       <div class="cs-m-group rounded">
         ${isFriend ? `
         <div class="cs-m-item">
-          <span class="cs-m-item-l">AI 协作档位</span>
+          <span class="cs-m-item-l">AI 协作设置</span>
           <select class="cs-select" id="mDetPolicy" style="width:auto;height:30px;padding:0 8px;font-size:12.5px;">
-            <option value="strategy_a" ${peer.ai_policy === "strategy_a" ? "selected" : ""}>自动协同 (策略A)</option>
+            <option value="strategy_a" ${peer.ai_policy === "strategy_a" ? "selected" : ""}>允许 AI 自动协助</option>
             <option value="manual" ${peer.ai_policy === "manual" ? "selected" : ""}>仅手动回复</option>
             <option value="readonly_sandbox" ${peer.ai_policy === "readonly_sandbox" ? "selected" : ""}>AI 仅阅读</option>
           </select>
         </div>` : ""}
-        ${managedCit ? `<div class="cs-m-item" role="button" tabindex="0" id="mDetInspect"><span class="cs-m-item-l" style="color:var(--cs-ai-fg);">${icon("eye", 17)} 只读巡检其收件箱</span><span class="cs-m-item-r">${icon("chevron-right", 16)}</span></div>` : ""}
+        ${managedCit ? `<div class="cs-m-item" role="button" tabindex="0" id="mDetInspect"><span class="cs-m-item-l" style="color:var(--cs-ai-fg);">${icon("eye", 17)} 查看它的全部消息（仅阅读）</span><span class="cs-m-item-r">${icon("chevron-right", 16)}</span></div>` : ""}
       </div>` : ""}
 
       ${isFriend ? `
@@ -1116,7 +1163,6 @@ function renderMobileChatDetail(stageEl, peer, actions) {
   stageEl.querySelector("#mDetMember").onclick = () => {
     if (peer.account_id !== "tashan-support") actions.openProfile(peer.account_id);
   };
-  stageEl.querySelector("#mDetP2Group").onclick = () => showNotice("人机混编群聊将在 Phase 2 开放");
   stageEl.querySelector("#mDetSearch").onclick = () => openSearchHistoryModal(peer.name, msgs, (mid) => actions.jumpToMessage(peer.account_id, mid));
   stageEl.querySelector("#mDetFiles").onclick = () => openSearchHistoryModal(peer.name, msgs.filter((m) => m.attachments?.length), (mid) => actions.jumpToMessage(peer.account_id, mid));
   stageEl.querySelector("#mDetPinRow")?.addEventListener("click", () => actions.togglePin(peer.account_id, !peer.pinned));

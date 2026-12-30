@@ -3,7 +3,8 @@
 import { api } from "../core/api.js";
 import { avatarHtml, copyText, esc, fmtNum } from "../core/format.js";
 import { icon } from "../core/icons.js";
-import { openConfirmModal, openConnectDeviceModal, openMyCardModal, openSettingsModal } from "../core/modals.js";
+import { closeModal, openConfirmModal, openConnectDeviceModal, openModal, openMyCardModal, openSettingsModal } from "../core/modals.js";
+import { openUpdateModal } from "./settings.js";
 import { showNotice } from "../core/pulse.js";
 import { isMobile, notify, state } from "../core/store.js";
 
@@ -175,7 +176,7 @@ export function renderDevicesStage(stageEl, actions) {
       <div class="cs-kpi-grid">
         <div class="cs-kpi"><div class="cs-kpi-lbl">${isPersonal ? "个人在线设备" : "组织在线设备"}</div><div class="cs-kpi-val">${onlineCount} / ${totalDevs}</div></div>
         <div class="cs-kpi"><div class="cs-kpi-lbl">${isPersonal ? "个人 AI 员工" : "组织数字员工"}</div><div class="cs-kpi-val">${aiCount}</div></div>
-        <div class="cs-kpi"><div class="cs-kpi-lbl">算力消耗 (In+Out)</div><div class="cs-kpi-val">${fmtNum(totalTokens)}</div></div>
+        <div class="cs-kpi"><div class="cs-kpi-lbl">总模型用量</div><div class="cs-kpi-val">${fmtNum(totalTokens)}</div></div>
         <div class="cs-kpi">
           <div class="cs-kpi-lbl">${isPersonal ? "额度余量" : "活跃成员"}</div>
           <div class="cs-kpi-val">${isPersonal ? (quotaPct !== null ? `${Math.round(quotaPct)}%` : "—") : targetAccounts.length}</div>
@@ -200,9 +201,15 @@ export function renderDevicesStage(stageEl, actions) {
               </div>
               <div style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--cs-text-2);">
                 ${(a.devices || []).map((d) => `
-                  <div style="display:flex;justify-content:space-between;padding:5px 8px;border-radius:7px;background:var(--cs-bg-canvas);">
-                    <span>${d.online ? "●" : "○"} ${esc(d.device_name || d.device_id)} (${esc(d.platform || "")})</span>
-                    <span class="mono">${fmtNum(((d.scopes || {})[scope]?.input || 0) + ((d.scopes || {})[scope]?.output || 0))}</span>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;background:var(--cs-bg-canvas);">
+                    <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${d.online ? "●" : "○"} ${esc(d.device_name || d.device_id)} ${d.platform ? `(${esc(d.platform)})` : ""}</span>
+                    <span style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                      <span class="mono">${fmtNum(((d.scopes || {})[scope]?.input || 0) + ((d.scopes || {})[scope]?.output || 0))}</span>
+                      ${isPersonal && a.account_id === u.account_id ? `
+                        <button type="button" class="cs-btn cs-btn-sm" style="height:24px;padding:0 7px;font-size:11px;" data-ren-dev="${esc(d.device_id)}" data-ren-name="${esc(d.device_name || "")}">改名</button>
+                        <button type="button" class="cs-btn cs-btn-danger cs-btn-sm" style="height:24px;padding:0 7px;font-size:11px;" data-rev-dev="${esc(d.device_id)}" data-rev-name="${esc(d.device_name || d.device_id)}">解绑</button>
+                      ` : ""}
+                    </span>
                   </div>
                 `).join("")}
               </div>
@@ -226,6 +233,39 @@ export function renderDevicesStage(stageEl, actions) {
   stageEl.querySelector("#devMobAdd")?.addEventListener("click", () => openConnectDeviceModal(actions));
   stageEl.querySelectorAll("[data-sc]").forEach((b) => { b.onclick = () => { state.devicesScope = b.dataset.sc; notify(); }; });
   stageEl.querySelectorAll("[data-ms]").forEach((b) => { b.onclick = () => actions.switchDevicesSpace(b.dataset.ms); });
+  stageEl.querySelectorAll("[data-ren-dev]").forEach((b) => {
+    b.onclick = () => {
+      const devId = b.dataset.renDev;
+      const curNm = b.dataset.renName || "";
+      openModal("重命名本机设备", `<input class="cs-input" id="mRenDevInp" value="${esc(curNm)}" maxlength="32" placeholder="如：实验室 MacBook" />`, `<button type="button" class="cs-btn cs-btn-primary" id="mRenDevSave">保存</button>`, {
+        onMount: (r, mid) => {
+          r.querySelector("#mRenDevSave").onclick = async () => {
+            const nn = (r.querySelector("#mRenDevInp").value || "").trim();
+            if (!nn) return;
+            try {
+              await api.renameDevice({ device_id: devId, device_name: nn });
+              showNotice("设备名称已更新");
+              closeModal(mid);
+              actions.refreshDashboard("");
+            } catch (e) { showNotice(e.message || "改名失败", true); }
+          };
+        },
+      });
+    };
+  });
+  stageEl.querySelectorAll("[data-rev-dev]").forEach((b) => {
+    b.onclick = () => {
+      const devId = b.dataset.revDev;
+      const nm = b.dataset.revName || devId;
+      openConfirmModal("解绑设备？", `确认解绑设备「${nm}」吗？该设备的上报凭证将立即失效，如需恢复可重新登录小玉。`, "确认解绑", async () => {
+        try {
+          await api.revokeDevice({ device_id: devId });
+          showNotice("设备已解绑");
+          actions.refreshDashboard("");
+        } catch (e) { showNotice(e.message || "解绑失败", true); }
+      });
+    };
+  });
 }
 
 export function renderMobileMeColumn(container, actions) {
@@ -274,6 +314,7 @@ export function renderMobileMeColumn(container, actions) {
 
       <div class="cs-m-group rounded">
         <div class="cs-m-item" role="button" tabindex="0" id="meSound"><span class="cs-m-item-l">${icon("bell", 18)} 通知与提示音</span><span class="cs-m-item-r">${state.soundEnabled ? "已开启" : "已静音"} ${icon("chevron-right", 16)}</span></div>
+        <div class="cs-m-item" role="button" tabindex="0" id="meUpdate"><span class="cs-m-item-l">${icon("download", 18)} 关于与检查更新</span><span class="cs-m-item-r">${state.updateInfo?.hasUpdate ? `<span class="cs-upd-pill">新版</span> ` : ""}${icon("chevron-right", 16)}</span></div>
         ${u.role === "admin" ? `<div class="cs-m-item" role="button" tabindex="0" id="meAdmin"><span class="cs-m-item-l">${icon("shield-check", 18)} 管理员控制台</span><span class="cs-m-item-r">${icon("chevron-right", 16)}</span></div>` : ""}
         <div class="cs-m-item" role="button" tabindex="0" id="meSec"><span class="cs-m-item-l">${icon("lock", 18)} 账号安全与退出</span><span class="cs-m-item-r">${icon("chevron-right", 16)}</span></div>
       </div>
@@ -288,6 +329,10 @@ export function renderMobileMeColumn(container, actions) {
   container.querySelector("#meMyAis").onclick = () => actions.openContactsSub("my_ais");
   container.querySelector("#mePolicy").onclick = () => openSettingsModal(actions);
   container.querySelector("#meSound").onclick = () => openSettingsModal(actions);
+  container.querySelector("#meUpdate").onclick = () => {
+    if (state.updateInfo?.hasUpdate) openUpdateModal(actions);
+    else actions.checkForUpdates(true);
+  };
   container.querySelector("#meSec").onclick = () => openSettingsModal(actions);
   container.querySelector("#meAdmin")?.addEventListener("click", () => actions.openAdminConsole());
 }

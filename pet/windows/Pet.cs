@@ -38,7 +38,9 @@ namespace TashanStone
         readonly Random random = new Random();
         readonly Image stone;
         Forms.NotifyIcon tray;
+        Forms.ToolStripMenuItem trayUpdateItem;
         Forms.ToolStripMenuItem trayPetToggle;
+        Forms.ToolStripMenuItem trayCollectToggle;
         Drawing.Icon icon;
         MainWindow mainWindow;
         Connection connection;
@@ -185,10 +187,30 @@ namespace TashanStone
         {
             bool next = !BrowserAuth.IsCollectEnabled();
             BrowserAuth.SetCollectEnabled(next);
+            UpdateTrayCollectLabel();
             if (next && connection != null && connection.Online) {
                 BrowserAuth.RunCollectorInBackground(connection);
             }
             if (mainWindow != null) mainWindow.PushPetState();
+        }
+
+        void UpdateTrayCollectLabel()
+        {
+            if (trayCollectToggle != null) {
+                bool on = BrowserAuth.IsCollectEnabled();
+                trayCollectToggle.Text = on ? "本机成长采集：已开启（点击暂停）" : "本机成长采集：已暂停（点击开启）";
+            }
+        }
+
+        internal void UpdateTrayOffer(Version version)
+        {
+            if (trayUpdateItem == null) return;
+            if (version != null) {
+                trayUpdateItem.Text = "⬆ 更新小玉至 v" + version;
+                trayUpdateItem.Visible = true;
+            } else {
+                trayUpdateItem.Visible = false;
+            }
         }
 
         internal void LogoutFromMainWindow()
@@ -743,6 +765,12 @@ namespace TashanStone
                 menu.Items.Add(item);
                 trayMenu.Items.Add(label,null,delegate { run(); });
             };
+            trayUpdateItem = new Forms.ToolStripMenuItem("发现新版小玉 · 点击更新", null, delegate { TriggerUpdateFromMainWindow(); });
+            trayUpdateItem.Visible = false;
+            trayUpdateItem.ForeColor = Drawing.Color.FromArgb(24, 121, 119);
+            trayUpdateItem.Font = new Drawing.Font(trayUpdateItem.Font, Drawing.FontStyle.Bold);
+            trayMenu.Items.Add(trayUpdateItem);
+
             var openMainTray = new Forms.ToolStripMenuItem("打开「小玉 · 传书」", null, delegate { Open(); });
             openMainTray.Font = new Drawing.Font(openMainTray.Font, Drawing.FontStyle.Bold);
             trayMenu.Items.Add(openMainTray);
@@ -755,6 +783,10 @@ namespace TashanStone
             var petToggleCtx = new MenuItem { Header = "隐藏小玉桌宠" };
             petToggleCtx.Click += delegate { ShowFromMenu(false); };
             menu.Items.Add(petToggleCtx);
+
+            trayCollectToggle = new Forms.ToolStripMenuItem("", null, delegate { ToggleCollectorFromMainWindow(); });
+            UpdateTrayCollectLabel();
+            trayMenu.Items.Add(trayCollectToggle);
 
             trayMenu.Items.Add(new Forms.ToolStripSeparator());
             add("小玉面板", delegate { if (!Win.IsVisible) ShowFromMenu(true); Panel(true,false); });

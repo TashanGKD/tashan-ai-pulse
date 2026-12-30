@@ -384,7 +384,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
             defer: false
         )
         win.title = "小玉 · 传书"
-        win.minSize = NSSize(width: 760, height: 520)
+        win.minSize = NSSize(width: 860, height: 580)
         win.center()
         win.isReleasedWhenClosed = false
         win.delegate = self
@@ -1018,10 +1018,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
             DMG_URL="$2"
             FALLBACK_URL="$3"
             TMP_DMG="/tmp/tashan-update-$$.dmg"
+            TMP_SUMS="/tmp/tashan-sums-$$.txt"
             MNT_DIR="/tmp/tashan-update-mnt-$$"
-            cleanup() { hdiutil detach "$MNT_DIR" -quiet 2>/dev/null || true; rm -rf "$MNT_DIR" "$TMP_DMG" 2>/dev/null || true; }
+            SUMS_URL="https://github.com/TashanGKD/tashan-ai-pulse/releases/latest/download/SHA256SUMS.txt"
+            cleanup() { hdiutil detach "$MNT_DIR" -quiet 2>/dev/null || true; rm -rf "$MNT_DIR" "$TMP_DMG" "$TMP_SUMS" 2>/dev/null || true; }
             trap cleanup EXIT
             curl -fsSL --connect-timeout 15 --max-time 120 "$DMG_URL" -o "$TMP_DMG" || curl -fsSL --connect-timeout 15 --max-time 120 "$FALLBACK_URL" -o "$TMP_DMG"
+            if curl -fsSL --connect-timeout 8 --max-time 20 "$SUMS_URL" -o "$TMP_SUMS" 2>/dev/null; then
+              EXP=$(grep -i "TashanStone-macOS-arm64.dmg" "$TMP_SUMS" | awk '{print tolower($1)}' | head -n 1 || true)
+              if [ -n "$EXP" ]; then
+                ACT=$(shasum -a 256 "$TMP_DMG" | awk '{print tolower($1)}')
+                [ "$EXP" = "$ACT" ] || { echo "SHA256 mismatch: expected $EXP got $ACT"; exit 1; }
+              fi
+            fi
             mkdir -p "$MNT_DIR"
             hdiutil attach -nobrowse -readonly -mountpoint "$MNT_DIR" "$TMP_DMG"
             SRC_APP=$(find "$MNT_DIR" -maxdepth 1 -name "*.app" -print -quit)

@@ -21,6 +21,7 @@ namespace TashanStone
         string ShopSite { get { return connection==null ? Connection.Official : connection.Site; } }
         DateTime nextRelease;
         Version offered;
+        string offeredNotes = "";
 
         void BindShop()
         {
@@ -63,18 +64,20 @@ namespace TashanStone
             shopStatus=text;
             if (shopping) Text("Footer",text);
         }
-        internal void SetOffer(Version version)
+        internal void SetOffer(Version version, string notes = "")
         {
             offered=version!=null && version>Catalog.Current ? version : null;
+            offeredNotes=offered!=null ? (notes ?? "") : "";
             var button=Find<Button>("Update");
             var badge=Find<Button>("PetUpdateBadge");
             var vis=offered==null ? Visibility.Collapsed : Visibility.Visible;
             button.Visibility=vis;
             badge.Visibility=vis;
+            UpdateTrayOffer(offered);
             if (offered!=null) {
                 button.Content="发现新版 v"+offered+"  ·  立即更新并重启 →";
                 badge.ToolTip="发现小玉 v"+offered+"，点击更新";
-                if (mainWindow!=null) mainWindow.NotifyUpdateAvailable(offered);
+                if (mainWindow!=null) mainWindow.NotifyUpdateAvailable(offered, offeredNotes);
             }
         }
 
@@ -90,6 +93,7 @@ namespace TashanStone
             try {
                 Plugin[] latest=null;
                 Version version=null;
+                string relNotes="";
                 await Task.Run(delegate {
                     try {
                         latest=Catalog.Merge(bundled,Catalog.Fetch<Catalog>(site,"plugins/registry.json"));
@@ -97,14 +101,17 @@ namespace TashanStone
                     if (check) {
                         try {
                             var info=Catalog.Fetch<ReleaseInfo>(site,"api/pet-release");
-                            if (info!=null && info.ok) version=Catalog.VersionOf(info.version);
+                            if (info!=null && info.ok) {
+                                version=Catalog.VersionOf(info.version);
+                                relNotes=info.notes ?? "";
+                            }
                         } catch (Exception) { }
                     }
                 });
                 if (closing || site!=catalogSite) return;
                 if (version!=null) {
                     nextRelease=DateTime.UtcNow.AddMinutes(15);
-                    SetOffer(version);
+                    SetOffer(version, relNotes);
                 }
                 if (latest!=null) ApplyCatalog(latest);
                 SetStatus((latest!=null ? "插件已同步" : "插件同步失败，保留原列表")+
@@ -192,14 +199,18 @@ namespace TashanStone
             if (offered==null) {
                 string site=ShopSite;
                 Version latest=null;
+                string relNotes="";
                 await Task.Run(delegate {
                     try {
                         var info=Catalog.Fetch<ReleaseInfo>(site,"api/pet-release");
-                        if (info!=null && info.ok) latest=Catalog.VersionOf(info.version);
+                        if (info!=null && info.ok) {
+                            latest=Catalog.VersionOf(info.version);
+                            relNotes=info.notes ?? "";
+                        }
                     } catch (Exception) { }
                 });
                 if (closing) return;
-                if (latest!=null) SetOffer(latest);
+                if (latest!=null) SetOffer(latest, relNotes);
             }
             if (offered!=null) {
                 InstallUpdate();
@@ -234,7 +245,7 @@ namespace TashanStone
             } finally {
                 installing=false;
                 button.IsEnabled=true;
-                SetOffer(offered);
+                SetOffer(offered, offeredNotes);
             }
         }
     }

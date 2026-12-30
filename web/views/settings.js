@@ -351,7 +351,7 @@ export function renderSettingsStage(stageEl, actions) {
       </div>` : ""}
 
       <div class="cs-set-card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <a href="legacy" style="font-size:12.5px;color:var(--cs-text-3);">打开旧版看板 (/legacy)</a>
+        <a href="legacy" style="font-size:12.5px;color:var(--cs-text-3);">打开完整数据看板</a>
         <button type="button" class="cs-btn cs-btn-danger" id="sLogoutBtn">${icon("log-out", 15)} 退出登录</button>
       </div>
     </div>
