@@ -438,7 +438,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
             <button id="petOnlyBtn" class="ghost" type="button">暂不登录，先看看桌宠</button>
             <label class="consent"><input type="checkbox" id="agreeChk" /><span>我已阅读并同意 <a href="#" id="lnkTerms">《服务协议》</a> 和 <a href="#" id="lnkPrivacy">《隐私政策》</a></span></label>
             <div id="st" class="status"></div>
-            <div class="note">数据说明：本机仅在本地汇总协作节律，向云端只上传纯数字用量与时段统计；绝不上传任何对话正文、源码或文件路径，且可随时在菜单栏一键暂停。</div>
+            <div class="note">数据用途说明：本机统计仅用于个人自我观测（AI 用量、协作节律与小玉成长）及你主动开启后的广场/组织脱敏概况展示；只上传纯数字与时段统计，绝不上传对话正文或源码，可随时在菜单栏一键暂停。</div>
           </div>
           <script>
             var BASE = "\(base)";

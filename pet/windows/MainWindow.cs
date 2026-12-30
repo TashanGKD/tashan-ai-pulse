@@ -205,7 +205,7 @@ namespace TashanStone
             cardStack.Children.Add(webBtn);
 
             cardStack.Children.Add(new TextBlock {
-                Text = "本机整理协作节律，仅上传纯数字用量，绝不上传对话正文与源码",
+                Text = "本机统计仅用于个人自我观测及你开启后的广场/组织脱敏展示，绝不上传正文与源码",
                 FontSize = 11.5,
                 Foreground = BrushOf("#839897"),
                 HorizontalAlignment = HorizontalAlignment.Center,
