@@ -11,12 +11,13 @@ class PetPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     var window: PetPanel!
     var webView: WKWebView!
     var mainWindow: NSWindow?
     var mainWebView: WKWebView?
     var mainWindowLoadedAuth = false
+    var downloadDestinations = [ObjectIdentifier: URL]()
     var statusItem: NSStatusItem!
     var petToggleMenuItem: NSMenuItem?
     var collectToggleMenuItem: NSMenuItem?
@@ -398,6 +399,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
     }
 
     func welcomeHTML() -> String {
+        let base = discoverCredentials().baseUrl.replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: "'", with: "")
         let spritePath = resolvePetDir().appendingPathComponent("assets/sprites/pose_working.png")
         let b64 = (try? Data(contentsOf: spritePath))?.base64EncodedString() ?? ""
         let logoTag = b64.isEmpty
@@ -410,18 +412,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
           body{min-height:100vh;display:flex;align-items:center;justify-content:center;
             background:linear-gradient(155deg,#F3F8F8 0%,#E6F2F1 55%,#F8FAFC 100%);
             font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;color:#0F172A;}
-          .card{width:400px;background:#fff;border-radius:24px;padding:36px 30px 28px;text-align:center;
+          .card{width:416px;background:#fff;border-radius:24px;padding:34px 30px 26px;text-align:center;
             border:1px solid rgba(24,121,119,0.14);box-shadow:0 22px 54px rgba(15,23,42,0.10);}
           h1{font-size:24px;font-weight:700;letter-spacing:-0.01em;margin-bottom:6px;}
-          .sub{font-size:13.5px;color:#64748B;margin-bottom:24px;line-height:1.5;}
+          .sub{font-size:13.5px;color:#64748B;margin-bottom:22px;line-height:1.5;}
           .btn{width:100%;border:none;border-radius:13px;padding:13px 18px;font-size:15px;font-weight:600;
             background:#187977;color:#fff;cursor:pointer;transition:background .15s;}
           .btn:hover{background:#136361;}
           .ghost{margin-top:10px;width:100%;border:1px solid #E2E8F0;border-radius:12px;padding:10px 16px;
             font-size:13px;font-weight:500;background:#fff;color:#475569;cursor:pointer;}
           .ghost:hover{background:#F8FAFC;}
-          .status{min-height:20px;margin-top:12px;font-size:12.5px;color:#187977;}
-          .note{margin-top:18px;padding-top:14px;border-top:1px solid #F1F5F9;font-size:11.5px;color:#64748B;line-height:1.55;text-align:left;}
+          .consent{display:flex;align-items:flex-start;justify-content:center;gap:7px;margin-top:16px;font-size:12px;color:#64748B;line-height:1.5;cursor:pointer;user-select:none;text-align:left;}
+          .consent input{margin-top:2px;accent-color:#187977;width:14px;height:14px;flex-shrink:0;}
+          .consent a{color:#187977;text-decoration:none;font-weight:500;}
+          .consent a:hover{text-decoration:underline;}
+          .status{min-height:20px;margin-top:10px;font-size:12.5px;color:#187977;}
+          .status.err{color:#DC2626;}
+          .note{margin-top:14px;padding-top:12px;border-top:1px solid #F1F5F9;font-size:11.5px;color:#64748B;line-height:1.55;text-align:left;}
         </style></head><body>
           <div class="card">
             \(logoTag)
@@ -429,12 +436,27 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
             <div class="sub">AI 时代的传书桌面端与你的桌角伴侣</div>
             <button id="loginBtn" class="btn" type="button">在浏览器中登录</button>
             <button id="petOnlyBtn" class="ghost" type="button">暂不登录，先看看桌宠</button>
+            <label class="consent"><input type="checkbox" id="agreeChk" /><span>我已阅读并同意 <a href="#" id="lnkTerms">《服务协议》</a> 和 <a href="#" id="lnkPrivacy">《隐私政策》</a></span></label>
             <div id="st" class="status"></div>
-            <div class="note">登录后将自动连通传书主窗口、点亮桌宠小玉，并在本机统计纯数字 AI 协作量与作息以驱动小玉成长与健康；绝不读取对话正文、代码或主机名。</div>
+            <div class="note">数据说明：本机仅在本地汇总协作节律，向云端只上传纯数字用量与时段统计；绝不上传任何对话正文、源码或文件路径，且可随时在菜单栏一键暂停。</div>
           </div>
           <script>
+            var BASE = "\(base)";
+            function openExt(path) {
+              window.webkit && window.webkit.messageHandlers.xiaoyuMain.postMessage({ type: 'openExternal', url: BASE + path });
+            }
+            document.getElementById('lnkTerms').onclick = function(e) { e.preventDefault(); openExt('/terms'); };
+            document.getElementById('lnkPrivacy').onclick = function(e) { e.preventDefault(); openExt('/privacy'); };
             document.getElementById('loginBtn').onclick = function() {
-              document.getElementById('st').textContent = '已打开浏览器，请在页面中点击「确认授权登录」…';
+              var st = document.getElementById('st');
+              if (!document.getElementById('agreeChk').checked) {
+                st.className = 'status err';
+                st.textContent = '请先勾选同意《服务协议》和《隐私政策》';
+                document.getElementById('agreeChk').focus();
+                return;
+              }
+              st.className = 'status';
+              st.textContent = '已打开浏览器，请在页面中点击「确认授权登录」…';
               window.webkit && window.webkit.messageHandlers.xiaoyuMain.postMessage({ type: 'browserLogin' });
             };
             document.getElementById('petOnlyBtn').onclick = function() {
@@ -462,7 +484,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         }
         guard let token = creds.token,
               let ticketUrl = URL(string: creds.baseUrl + "/api/desktop-auth/web-ticket") else {
-            if let u = URL(string: creds.baseUrl + "/") {
+            if let u = URL(string: creds.baseUrl + "/app") {
                 mainWindowLoadedAuth = true
                 wv.load(URLRequest(url: u))
             }
@@ -474,7 +496,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = Data("{}".utf8)
         session.dataTask(with: req) { [weak self] data, response, _ in
-            var target = creds.baseUrl + "/"
+            var target = creds.baseUrl + "/app"
             if (response as? HTTPURLResponse)?.statusCode == 200,
                let data = data,
                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -601,6 +623,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
             try? FileManager.default.createDirectory(at: cfgDir, withIntermediateDirectories: true)
             let cfgFile = cfgDir.appendingPathComponent("pet_config.json")
             let tmpFile = cfgDir.appendingPathComponent("pet_config.tmp")
+            let existingCollect = FileManager.default.fileExists(atPath: cfgFile.path)
+                ? self.isBuiltInCollectorEnabled()
+                : true
             let saved: [String: Any] = [
                 "base_url": base,
                 "token": tok,
@@ -608,7 +633,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
                 "display_name": obj["display_name"] ?? "",
                 "yu_number": obj["yu_number"] ?? "",
                 "device_name": obj["device_name"] ?? "我的 Mac",
-                "collect_enabled": true,
+                "collect_enabled": existingCollect,
             ]
             if let jData = try? JSONSerialization.data(withJSONObject: saved, options: [.prettyPrinted]) {
                 try? jData.write(to: tmpFile, options: .atomic)
@@ -726,6 +751,56 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         return nil
     }
 
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if webView == mainWebView {
+            let disp = (navigationResponse.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
+            if disp.contains("attachment") || !navigationResponse.canShowMIMEType {
+                decisionHandler(.download)
+                return
+            }
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        let dlDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
+        let clean = suggestedFilename.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
+        let baseName = clean.isEmpty ? "xiaoyu-download" : clean
+        var dest = dlDir.appendingPathComponent(baseName)
+        let ext = dest.pathExtension
+        let stem = ext.isEmpty ? baseName : String(baseName.dropLast(ext.count + 1))
+        var idx = 1
+        while FileManager.default.fileExists(atPath: dest.path) && idx < 100 {
+            let next = ext.isEmpty ? "\(stem) (\(idx))" : "\(stem) (\(idx)).\(ext)"
+            dest = dlDir.appendingPathComponent(next)
+            idx += 1
+        }
+        downloadDestinations[ObjectIdentifier(download)] = dest
+        completionHandler(dest)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        let key = ObjectIdentifier(download)
+        if let dest = downloadDestinations.removeValue(forKey: key) {
+            DispatchQueue.main.async {
+                NSWorkspace.shared.activateFileViewerSelecting([dest])
+            }
+        }
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloadDestinations.removeValue(forKey: ObjectIdentifier(download))
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if webView == mainWebView {
             syncPetStateToMainWindow()
@@ -798,7 +873,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
             else if type == "togglePet" { toggleVisible() }
             else if type == "toggleCollector" { toggleBuiltInCollector() }
             else if type == "restartToUpdate" { triggerSelfUpdateAndRestart() }
-            else if type == "setPetVisible", let vis = body["visible"] as? Bool {
+            else if type == "openExternal", let rawU = body["url"] as? String,
+                    (rawU.hasPrefix("https://") || rawU.hasPrefix("http://")),
+                    let u = URL(string: rawU) {
+                NSWorkspace.shared.open(u)
+            } else if type == "logout" {
+                let cfgFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".tashan-quota/pet_config.json")
+                try? FileManager.default.removeItem(at: cfgFile)
+                mainWindowLoadedAuth = false
+                updateMenuLabels()
+                fetchAndPushData()
+                openMainWindow(forceWelcome: true, forceReload: true)
+            } else if type == "setPetVisible", let vis = body["visible"] as? Bool {
                 if vis { window.orderFrontRegardless() } else { window.orderOut(nil) }
                 pushPrefsToCloud(["visible": vis])
                 updateMenuLabels()
@@ -1363,7 +1449,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["presence": presence])
-        URLSession.shared.dataTask(with: req) { [weak self] _, _, _ in
+        session.dataTask(with: req) { [weak self] _, _, _ in
             DispatchQueue.main.async { self?.fetchAndPushData() }
         }.resume()
     }

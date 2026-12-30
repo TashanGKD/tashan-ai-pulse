@@ -59,7 +59,21 @@ export function openConfirmModal(title, message, confirmLabel, onConfirm, { dang
   });
 }
 
+let activePopoverCleanup = null;
+
+export function registerPopoverCleanup(fn) {
+  if (activePopoverCleanup) {
+    try { activePopoverCleanup(); } catch {}
+    activePopoverCleanup = null;
+  }
+  activePopoverCleanup = typeof fn === "function" ? fn : null;
+}
+
 export function closePopover() {
+  if (activePopoverCleanup) {
+    try { activePopoverCleanup(); } catch {}
+    activePopoverCleanup = null;
+  }
   const host = document.getElementById("popoverHost");
   if (!host) return;
   host.classList.add("hidden");
@@ -429,7 +443,7 @@ export function openSettingsModal(actions) {
 }
 
 export function openConnectDeviceModal(actions) {
-  const cleanBase = `${location.origin}${location.pathname.replace(/\/index\.html$/i, "/").replace(/\/+$/, "")}`;
+  const cleanBase = `${location.origin}${location.pathname.replace(/\/(?:index\.html|app)\/?$/i, "").replace(/\/+$/, "")}`;
   openModal("接入个人设备", `
     <div style="font-size:12.5px;color:var(--cs-text-2);line-height:1.6;">
       ${state.ssoEnabled

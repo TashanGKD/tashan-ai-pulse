@@ -670,6 +670,220 @@ class TestChuanshuPhase1(unittest.TestCase):
         self.assertEqual(pul_json.get("app_version"), rel_json.get("version"))
         self.assertIn(f'name="xiaoyu-web-build" content="{wb}"', app_html.decode("utf-8"))
 
+    def test_06_sprint0_p0_security_data_and_routing_regressions(self):
+        import base64
+        import hashlib
+        import secrets
+
+        admin = self._client()
+        member = self._client()
+        outsider = self._client()
+        deviceless = self._client()
+
+        self._register(admin, "s0_admin", "Pass123456!", "S0管理员")
+        self._register(member, "s0_member", "Pass123456!", "S0成员")
+        self._register(outsider, "s0_outsider", "Pass123456!", "S0外部人")
+        self._register(deviceless, "s0_deviceless", "Pass123456!", "S0零设备用户")
+
+        _, a_me = self._req_json(admin, "/api/me")
+        _, m_me = self._req_json(member, "/api/me")
+        _, o_me = self._req_json(outsider, "/api/me")
+        _, d_me = self._req_json(deviceless, "/api/me")
+
+        # Create org (default require_approval=True)
+        st_ct, ct = self._req_json(admin, "/api/teams/create", {"name": "S0安全组织", "description": "隔离验证"})
+        self.assertEqual(st_ct, 200, ct)
+        org_id = ct["team"]["id"]
+        inv_code = ct["invite_code"]
+
+        # P0-4b: Local /api/register with invite_code on require_approval=True org must NOT bypass approval
+        reg_bypass = self._client()
+        self._register(reg_bypass, "s0_reg_inv", "Pass123456!", "注册带码新人", invite_code=inv_code)
+        _, reg_me = self._req_json(reg_bypass, "/api/me")
+        _, reg_teams = self._req_json(reg_bypass, "/api/my/teams")
+        self.assertFalse(any(t["id"] == org_id for t in reg_teams.get("teams", [])), "Registering with invite code bypassed team approval!")
+        _, org_prof = self._req_json(admin, f"/api/profile/{org_id}")
+        self.assertTrue(
+            any(r.get("account_id") == reg_me["account_id"] for r in org_prof["profile"].get("pending_requests", [])),
+            org_prof["profile"].get("pending_requests"),
+        )
+
+        # Approve member into org properly
+        st_jn, jn = self._req_json(member, "/api/teams/join", {"invite_code": inv_code, "real_name": "正式成员"})
+        self.assertEqual(st_jn, 200, jn)
+        self.assertTrue(jn.get("pending_approval"))
+        st_rv, _ = self._req_json(admin, "/api/teams/requests/review", {"team_id": org_id, "request_id": jn["request"]["id"], "action": "approve"})
+        self.assertEqual(st_rv, 200)
+
+        # P0-2: Private org AI cannot be messaged by non-admin member AND stays hidden from member contacts
+        st_poa, poa = self._req_json(
+            admin,
+            "/api/citizens/create",
+            {"owner_type": "team", "owner_team_id": org_id, "name": "S0绝密组织AI", "role_title": "管理员专属", "visibility": "private"},
+        )
+        self.assertIn(st_poa, (200, 201), poa)
+        poa_id = poa["citizen"]["citizen_id"]
+        # P0-11: AI onboarding report_cmd must not pass invalid --once flag
+        self.assertNotIn("--once", poa["citizen"].get("report_cmd", ""))
+
+        st_send_priv, _ = self._req_json(
+            member,
+            "/api/messages",
+            {"to_account_id": poa_id, "body": "尝试越权私信绝密组织AI", "approved_by_human": True},
+        )
+        self.assertEqual(st_send_priv, 403, "Non-admin member must not message private org AI!")
+        _, mem_msgs = self._req_json(member, "/api/messages?box=all&limit=50")
+        self.assertFalse(any(c["account_id"] == poa_id for c in mem_msgs.get("contacts", [])))
+
+        # P0-2b: Teammate's personal AI is labeled peer_ai (not team_ai) in /api/messages contacts
+        st_mai, mai = self._req_json(
+            member,
+            "/api/citizens/create",
+            {"owner_type": "human", "name": "S0同事个人AI", "role_title": "个人助理", "visibility": "team"},
+        )
+        self.assertIn(st_mai, (200, 201), mai)
+        mai_id = mai["citizen"]["citizen_id"]
+        _, adm_msgs = self._req_json(admin, "/api/messages?box=all&limit=50")
+        mai_row = next((c for c in adm_msgs.get("contacts", []) if c["account_id"] == mai_id), None)
+        self.assertIsNotNone(mai_row)
+        self.assertEqual(mai_row.get("relation"), "peer_ai")
+
+        # P0-3a: Org dashboard strictly scopes aggregates (no outsider tool/token leakage)
+        def _mint_desktop_token(client_opener, dev_name):
+            v = secrets.token_urlsafe(40)
+            ch = base64.urlsafe_b64encode(hashlib.sha256(v.encode("ascii")).digest()).decode("ascii").rstrip("=")
+            st_tk = secrets.token_urlsafe(16)
+            st_a, ap_r = self._req_json(
+                client_opener,
+                "/api/desktop-auth/approve",
+                {"port": 45680, "state": st_tk, "challenge": ch, "platform": "darwin", "device_name": dev_name},
+            )
+            self.assertEqual(st_a, 200, ap_r)
+            from urllib.parse import parse_qs, urlparse
+            cd = parse_qs(urlparse(ap_r["redirect_url"]).query)["code"][0]
+            st_e, ex_r = self._req_json(self._client(), "/api/desktop-auth/exchange", {"code": cd, "code_verifier": v})
+            self.assertEqual(st_e, 200, ex_r)
+            return ex_r["token"]
+
+        o_tok = _mint_desktop_token(outsider, "OutsiderMac")
+        st_ing, ing_res = self._req_json(
+            outsider,
+            "/api/ingest",
+            {
+                "platform": "darwin",
+                "scopes": {"today": {"input": 500000, "output": 499999, "calls": 10}, "7d": {"input": 500000, "output": 499999, "calls": 10}, "all": {"input": 500000, "output": 499999, "calls": 10}},
+                "by_tool": {"secret_outsider_tool": {"today": {"input": 500000, "output": 499999, "calls": 10}, "7d": {"input": 500000, "output": 499999, "calls": 10}, "all": {"input": 500000, "output": 499999, "calls": 10}}},
+            },
+            headers={"Authorization": f"Bearer {o_tok}"},
+        )
+        self.assertEqual(st_ing, 200, ing_res)
+        # Verify outsider sees their own tool, while org dashboard strictly excludes it
+        _, out_dash = self._req_json(outsider, "/api/dashboard")
+        self.assertIn("secret_outsider_tool", (out_dash.get("summary") or {}).get("by_tool") or {})
+        st_od, od = self._req_json(admin, f"/api/dashboard?team_id={org_id}")
+        self.assertEqual(st_od, 200, od)
+        self.assertNotIn("secret_outsider_tool", (od.get("summary") or {}).get("by_tool") or {})
+        self.assertEqual((od.get("summary") or {}).get("accounts_count"), len(od.get("accounts") or []))
+
+        # P0-3b: Deviceless user calling /api/pet-summary must NEVER receive another account's data
+        st_ps, ps = self._req_json(deviceless, "/api/pet-summary")
+        self.assertEqual(st_ps, 200, ps)
+        self.assertEqual(ps["member"]["username"], d_me["account_id"])
+        self.assertEqual(ps["member"]["today_input"], 0, f"Cross-user token leak in pet-summary: {ps['member']}")
+        self.assertEqual(ps["member"]["today_output"], 0)
+
+        # P0-4a: /api/shoushu/img/<id> enforces post visibility auth
+        png_1x1 = (
+            "data:image/png;base64,"
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        )
+        st_up, up_res = self._req_json(admin, "/api/shoushu/upload-image", {"data_url": png_1x1})
+        self.assertEqual(st_up, 200, up_res)
+        img_url = up_res["url"]
+        st_sp, sp = self._req_json(
+            admin,
+            "/api/shoushu/posts",
+            {"title": "私密手书图测试", "text": "仅自己可见", "visibility": "private", "images": [up_res["filename"]]},
+        )
+        self.assertIn(st_sp, (200, 201), sp)
+        self.assertTrue(img_url.startswith("api/shoushu/img/"), up_res)
+        self.assertEqual(self._req_raw(outsider, "/" + img_url)[0], 403)
+        st_own_img, own_hdrs, _ = self._req_raw(admin, "/" + img_url)
+        self.assertEqual(st_own_img, 200)
+        self.assertIn("no-store", str(own_hdrs.get("Cache-Control", "")).lower())
+
+        # P0-11: Deep links /?team= & /?add= redirect to app?...; invite-qr.svg targets /app?team=
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None
+
+        no_redir = urllib.request.build_opener(NoRedirect())
+        st_r1, hdrs_r1, _ = self._req_raw(no_redir, f"/?team={inv_code}")
+        self.assertEqual(st_r1, 302)
+        self.assertEqual(hdrs_r1.get("Location"), f"app?team={inv_code}")
+        st_r2, hdrs_r2, _ = self._req_raw(no_redir, "/?add=10001")
+        self.assertEqual(st_r2, 302)
+        self.assertEqual(hdrs_r2.get("Location"), "app?add=10001")
+
+        st_iqr, _, iqr_body = self._req_raw(admin, f"/api/teams/invite-qr.svg?code={inv_code}")
+        self.assertEqual(st_iqr, 200)
+        self.assertIn(b"<svg", iqr_body)
+
+        # P0-13a: /privacy, /terms, and /auth/desktop consent gate
+        st_priv, _, priv_html = self._req_raw(outsider, "/privacy")
+        self.assertEqual(st_priv, 200)
+        self.assertIn("绝不上传", priv_html.decode("utf-8"))
+        st_terms, _, terms_html = self._req_raw(outsider, "/terms")
+        self.assertEqual(st_terms, 200)
+        self.assertIn("服务协议", terms_html.decode("utf-8"))
+
+        verifier = secrets.token_urlsafe(40)
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).decode("ascii").rstrip("=")
+        state_tok = secrets.token_urlsafe(16)
+        st_da, _, da_html = self._req_raw(admin, f"/auth/desktop?port=45679&state={state_tok}&challenge={challenge}&platform=darwin")
+        self.assertEqual(st_da, 200)
+        da_text = da_html.decode("utf-8")
+        self.assertIn('id="chkConsent"', da_text)
+        self.assertIn("服务协议", da_text)
+        self.assertIn("隐私政策", da_text)
+
+        # P0-13b: Human L2 message rate limit supports normal chat burst (>20 messages/min without 429)
+        for i in range(24):
+            st_b, b_res = self._req_json(
+                admin,
+                "/api/messages",
+                {"to_account_id": m_me["account_id"], "body": f"连发测试 {i}", "via": "human", "approved_by_human": True},
+            )
+            self.assertIn(st_b, (200, 201), f"Human burst blocked at msg #{i}: {b_res}")
+
+        # P0-1: _emit_system_message retains up to MAX_MESSAGES_RETENTION (5000), never truncating to 2000
+        msgs_path = Path(self.tmpdir) / "messages.json"
+        cur_obj = json.loads(msgs_path.read_text(encoding="utf-8"))
+        cur_msgs = cur_obj["messages"] if isinstance(cur_obj, dict) else cur_obj
+        base_len = len(cur_msgs)
+        pad_needed = max(0, 2060 - base_len)
+        for i in range(pad_needed):
+            cur_msgs.append(
+                {
+                    "id": f"pad_{i:04d}",
+                    "from_account_id": a_me["account_id"],
+                    "to_account_id": m_me["account_id"],
+                    "body": f"pad {i}",
+                    "via": "human",
+                    "created_at": "2026-12-29T00:00:00+08:00",
+                    "read": True,
+                }
+            )
+        msgs_path.write_text(json.dumps(cur_obj, ensure_ascii=False), encoding="utf-8")
+        # Trigger _emit_system_message via a new join request
+        extra_u = self._client()
+        self._register(extra_u, "s0_pad_trigger", "Pass123456!", "触发系统消息")
+        st_tr, _ = self._req_json(extra_u, "/api/teams/join", {"invite_code": inv_code, "real_name": "触发系统消息"})
+        self.assertEqual(st_tr, 200)
+        after_obj = json.loads(msgs_path.read_text(encoding="utf-8"))
+        after_msgs = after_obj["messages"] if isinstance(after_obj, dict) else after_obj
+        self.assertGreaterEqual(len(after_msgs), 2061, f"_emit_system_message truncated history to {len(after_msgs)}!")
+
 
 if __name__ == "__main__":
     unittest.main()

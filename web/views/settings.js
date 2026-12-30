@@ -380,9 +380,10 @@ export function renderSettingsStage(stageEl, actions) {
     } catch (err) { showNotice(err.message, true); }
   });
   stageEl.querySelector("#sSaveNick")?.addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget;
     const v = (stageEl.querySelector("#sSetNick").value || "").trim();
     if (!v) return;
-    ev.currentTarget.disabled = true;
+    btn.disabled = true;
     try {
       await api.renameMember(v);
       state.user.display_name = v;
@@ -390,31 +391,33 @@ export function renderSettingsStage(stageEl, actions) {
       actions.refreshAll();
       actions.refreshDashboard("");
     } catch (err) { showNotice(err.message, true); }
-    finally { ev.currentTarget.disabled = false; }
+    finally { btn.disabled = false; }
   });
   stageEl.querySelector("#sSaveStatus")?.addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget;
     const v = (stageEl.querySelector("#sSetStatus").value || "").trim();
-    ev.currentTarget.disabled = true;
+    btn.disabled = true;
     try {
-      await api.setStatusText(v);
+      await api.setStatus(v);
       state.user.status_text = v;
       showNotice("状态已更新");
       actions.refreshDashboard("");
     } catch (err) { showNotice(err.message, true); }
-    finally { ev.currentTarget.disabled = false; }
+    finally { btn.disabled = false; }
   });
   stageEl.querySelector("#sSavePw")?.addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget;
     const oldp = stageEl.querySelector("#sOldPw").value;
     const newp = stageEl.querySelector("#sNewPw").value;
     if (!oldp || !newp || newp.length < 6) { showNotice("请填写当前密码及至少 6 位新密码", true); return; }
-    ev.currentTarget.disabled = true;
+    btn.disabled = true;
     try {
-      await api.changePassword(oldp, newp);
+      await api.changePassword({ old_password: oldp, new_password: newp });
       stageEl.querySelector("#sOldPw").value = "";
       stageEl.querySelector("#sNewPw").value = "";
       showNotice("密码已修改");
     } catch (err) { showNotice(err.message, true); }
-    finally { ev.currentTarget.disabled = false; }
+    finally { btn.disabled = false; }
   });
   stageEl.querySelector("#sLogoutBtn")?.addEventListener("click", () => actions.logout());
 }

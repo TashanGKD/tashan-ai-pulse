@@ -88,6 +88,7 @@ export const state = {
   bootError: "",
   user: null,
   ssoEnabled: false,
+  sessionEpoch: 0,
   soundEnabled: readBoolPref("cs_sound", true),
   rightPanelOpen: readBoolPref("cs_right_open", window.innerWidth >= 1160),
   ...freshAccountFields(),
@@ -101,6 +102,23 @@ export function getPeerAttachments(peerId) {
   return state.pendingAttachmentsByPeer[peerId];
 }
 
+export function removeSubmittedPeerAttachments(peerId, submittedIds) {
+  const arr = state.pendingAttachmentsByPeer[peerId];
+  if (!Array.isArray(arr) || !Array.isArray(submittedIds) || !submittedIds.length) return;
+  const idSet = new Set(submittedIds.map((x) => String(x)));
+  const remain = [];
+  for (const item of arr) {
+    const aid = item?.attachment?.id ? String(item.attachment.id) : "";
+    if (aid && idSet.has(aid)) {
+      if (item.previewUrl) { try { URL.revokeObjectURL(item.previewUrl); } catch {} }
+    } else {
+      remain.push(item);
+    }
+  }
+  if (remain.length) state.pendingAttachmentsByPeer[peerId] = remain;
+  else delete state.pendingAttachmentsByPeer[peerId];
+}
+
 export function clearPeerAttachments(peerId) {
   const arr = state.pendingAttachmentsByPeer[peerId];
   if (Array.isArray(arr)) {
@@ -110,6 +128,7 @@ export function clearPeerAttachments(peerId) {
 }
 
 export function resetAccountState() {
+  state.sessionEpoch = (state.sessionEpoch || 0) + 1;
   for (const pid of Object.keys(state.pendingAttachmentsByPeer || {})) {
     clearPeerAttachments(pid);
   }
@@ -145,6 +164,8 @@ export function pushRoute(syncHistory = true) {
     && top.activeProfileKey === snap.activeProfileKey
     && top.discoverySub === snap.discoverySub
     && top.devicesSpace === snap.devicesSpace
+    && top.settingsSub === snap.settingsSub
+    && top.inspectCitizenId === snap.inspectCitizenId
     && top.activePeerId === snap.activePeerId
     && (top.activeAiThread?.thread_key || "") === (snap.activeAiThread?.thread_key || "");
   if (!sameAsTop) {
@@ -167,6 +188,7 @@ export function applyRouteSnapshot(snap) {
   state.profileError = "";
   state.discoverySub = snap.discoverySub || "plaza";
   state.devicesSpace = snap.devicesSpace || "personal";
+  state.settingsSub = snap.settingsSub || "account";
   state.activePeerId = snap.activePeerId || "";
   state.activeAiThread = snap.activeAiThread || null;
   state.inspectCitizenId = snap.inspectCitizenId || "";
@@ -190,6 +212,9 @@ export function normalizeViewportState() {
     } else if (state.nav === "admin") {
       state.nav = "me";
       state.mobileSub = "admin";
+    } else if (state.nav === "settings") {
+      state.nav = "me";
+      state.mobileSub = state.settingsSub === "devices" ? "devices" : (state.settingsSub === "admin" ? "admin" : null);
     }
   } else {
     if (state.nav === "me") {

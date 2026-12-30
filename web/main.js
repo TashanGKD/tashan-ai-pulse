@@ -2,7 +2,7 @@
 import { api } from "./core/api.js";
 import { avatarHtml, esc } from "./core/format.js";
 import { icon } from "./core/icons.js";
-import { closeModal, closePopover, openAddFriendModal, openCreateOrJoinOrgModal, openMyCardModal, openNewCitizenModal, openPopover, openSettingsModal } from "./core/modals.js";
+import { closeModal, closePopover, openAddFriendModal, openCreateOrJoinOrgModal, openMyCardModal, openNewCitizenModal, openPopover, openSettingsModal, registerPopoverCleanup } from "./core/modals.js";
 import { bindPulseCallbacks, pollPulseOnce, resetPulseState, showNotice, startPulse, stopPulse, syncUnreadTitle } from "./core/pulse.js";
 import { applyRouteSnapshot, isMobile, normalizeViewportState, notify, pushRoute, resetAccountState, state, subscribe } from "./core/store.js";
 import { renderAuthView } from "./views/auth.js";
@@ -12,7 +12,7 @@ import { renderDiscoveryMidColumn, renderDiscoveryStage } from "./views/discover
 import { patchMessagesFromPulse, renderChatStage, renderMessagesMidColumn } from "./views/messages.js";
 import { compareSemver, openUpdateModal, renderSettingsMidColumn, renderSettingsStage } from "./views/settings.js";
 
-const WEB_APP_VERSION = "3.4.0";
+const WEB_APP_VERSION = "3.4.1";
 const BOOT_WEB_BUILD = document.querySelector('meta[name="xiaoyu-web-build"]')?.getAttribute("content") || "";
 
 const appEl = document.getElementById("app");
@@ -67,21 +67,24 @@ const actions = {
     closeModal();
     closePopover();
     try { await api.logout(); } catch {}
+    try { window.webkit?.messageHandlers?.xiaoyuMain?.postMessage({ type: "logout" }); } catch {}
     resetAccountState();
     resetPulseState();
     notify();
   },
   async loadPeerThread(peerId, { markReadIfUnread = false } = {}) {
     if (!peerId) return;
+    const ep = state.sessionEpoch;
     const seq = ++threadReqSeq;
     try {
       const d = await api.messages({ box: "all", limit: 100, peer: peerId, asCitizen: state.inspectCitizenId });
-      if (seq !== threadReqSeq || !state.user) return;
+      if (ep !== state.sessionEpoch || seq !== threadReqSeq || !state.user) return;
       state.peerMessagesCache[peerId] = d.messages || [];
       if (markReadIfUnread && !state.inspectCitizenId) {
         const peer = (state.messagesData.contacts || []).find((c) => c.account_id === peerId);
         if (peer && peer.unread_count > 0) {
           await api.markRead({ from_account_id: peerId }).catch(() => {});
+          if (ep !== state.sessionEpoch || !state.user) return;
           await actions.refreshMessages({ skipThreadReload: true });
           return;
         }
@@ -90,9 +93,11 @@ const actions = {
     } catch {}
   },
   async refreshMessages({ fromPulse = false, skipThreadReload = false } = {}) {
+    const ep = state.sessionEpoch;
+    const inspectAtStart = state.inspectCitizenId;
     try {
-      const d = await api.messages({ box: "all", limit: 100, asCitizen: state.inspectCitizenId });
-      if (!state.user) return;
+      const d = await api.messages({ box: "all", limit: 100, asCitizen: inspectAtStart });
+      if (ep !== state.sessionEpoch || !state.user || state.inspectCitizenId !== inspectAtStart) return;
       state.messagesData = d;
       state.messagesLoaded = true;
       state.dirtyMessages = false;
@@ -101,13 +106,16 @@ const actions = {
       if (state.activeAiThread && !skipThreadReload) {
         const t = state.activeAiThread;
         const aiData = await api.messages({ box: "all", limit: 100, asCitizen: t.actor_id, peer: t.peer_id }).catch(() => null);
+        if (ep !== state.sessionEpoch || !state.user) return;
         if (aiData && aiData.ok) {
           state.aiThreadMessagesCache[t.thread_key] = aiData.messages || [];
         }
       } else if (state.activePeerId && !skipThreadReload) {
-        const peerData = await api.messages({ box: "all", limit: 100, peer: state.activePeerId, asCitizen: state.inspectCitizenId }).catch(() => null);
+        const curPeer = state.activePeerId;
+        const peerData = await api.messages({ box: "all", limit: 100, peer: curPeer, asCitizen: inspectAtStart }).catch(() => null);
+        if (ep !== state.sessionEpoch || !state.user || state.inspectCitizenId !== inspectAtStart) return;
         if (peerData && peerData.ok) {
-          state.peerMessagesCache[state.activePeerId] = peerData.messages || [];
+          state.peerMessagesCache[curPeer] = peerData.messages || [];
         }
       }
 
@@ -116,8 +124,10 @@ const actions = {
         state.pulse.unreadCount = Number(d.unread_count || 0);
         syncUnreadTitle(unmuted);
       }
+      let autoSelectedPeer = "";
       if (!isMobile() && !state.activePeerId && !state.activeAiThread && (d.contacts || []).length) {
-        state.activePeerId = d.contacts[0].account_id;
+        autoSelectedPeer = d.contacts[0].account_id;
+        state.activePeerId = autoSelectedPeer;
       }
 
       if (fromPulse && state.nav === "messages" && state.mobileSub !== "chat_detail") {
@@ -130,13 +140,17 @@ const actions = {
       }
       lastRenderWasPulse = fromPulse;
       notify();
+      if (autoSelectedPeer && !skipThreadReload) {
+        actions.loadPeerThread(autoSelectedPeer, { markReadIfUnread: state.nav === "messages" });
+      }
     } catch {}
   },
   async refreshDashboard(teamId = "") {
+    const ep = state.sessionEpoch;
     const seq = ++dashReqSeq;
     try {
       const d = await api.dashboard(teamId);
-      if (seq !== dashReqSeq || !state.user) return;
+      if (ep !== state.sessionEpoch || seq !== dashReqSeq || !state.user) return;
       state.dashboardData = d;
       // 网页及 v3.2.0 旧版桌面端沿用云端偏好；v3.2.1+ 原生客户端以原生窗口状态为准
       const hasNativePetToggle = Boolean(window.webkit?.messageHandlers?.xiaoyuMain && window.__XIAOYU_DESKTOP__);
@@ -148,33 +162,45 @@ const actions = {
     } catch {}
   },
   async refreshDiscovery(sub = state.discoverySub) {
+    const ep = state.sessionEpoch;
     try {
-      if (sub === "plaza") state.plazaData = await api.plaza();
-      else if (sub === "shoushu") { const r = await api.shoushuPosts(); state.shoushuPosts = r.posts || []; }
-      else if (sub === "pet") {
+      if (sub === "plaza") {
+        const res = await api.plaza();
+        if (ep !== state.sessionEpoch || !state.user) return;
+        state.plazaData = res;
+      } else if (sub === "shoushu") {
+        const r = await api.shoushuPosts();
+        if (ep !== state.sessionEpoch || !state.user) return;
+        state.shoushuPosts = r.posts || [];
+      } else if (sub === "pet") {
         const [rel, ds] = await Promise.all([api.petRelease().catch(() => ({})), api.designStore().catch(() => ({ packs: [], appearance: {} }))]);
+        if (ep !== state.sessionEpoch || !state.user) return;
         state.petRelease = rel;
         state.designStore = ds;
       } else if (sub === "plugins") {
         const r = await api.plugins();
+        if (ep !== state.sessionEpoch || !state.user) return;
         state.plugins = r.plugins || [];
       }
       notify();
     } catch (e) {
+      if (ep !== state.sessionEpoch) return;
       showNotice(e.message || "加载失败", true);
     }
   },
   async refreshAll() {
+    const ep = state.sessionEpoch;
     const [f, c, t] = await Promise.all([
       api.friends().catch(() => null),
       api.citizens().catch(() => null),
       api.myTeams().catch(() => null),
     ]);
-    if (!state.user) return;
+    if (ep !== state.sessionEpoch || !state.user) return;
     if (f) state.friendsData = f;
     if (c) state.citizensData = c;
     if (t) state.teamsData = t;
     await actions.refreshMessages();
+    if (ep !== state.sessionEpoch || !state.user) return;
     // 若当前停留在资料页，同步刷新资料防止新建 AI/审批/修改后看到旧数据
     if (state.activeProfileKey && state.contactsStage === "profile") {
       actions.reloadActiveProfile();
@@ -183,16 +209,17 @@ const actions = {
   async reloadActiveProfile() {
     const key = state.activeProfileKey;
     if (!key) return;
+    const ep = state.sessionEpoch;
     const seq = ++profileReqSeq;
     try {
       const p = await api.profile(key);
-      if (seq !== profileReqSeq || state.activeProfileKey !== key) return;
+      if (ep !== state.sessionEpoch || seq !== profileReqSeq || state.activeProfileKey !== key) return;
       state.activeProfile = p;
       state.profileLoading = false;
       state.profileError = "";
       notify();
     } catch (e) {
-      if (seq !== profileReqSeq) return;
+      if (ep !== state.sessionEpoch || seq !== profileReqSeq) return;
       state.profileLoading = false;
       state.profileError = e.message || "加载资料失败";
       notify();
@@ -201,11 +228,14 @@ const actions = {
   goBack({ fromPopstate = false } = {}) {
     closePopover();
     if (state.navStack.length > 0) {
+      const prevInspect = state.inspectCitizenId;
       const prev = state.navStack.pop();
       applyRouteSnapshot(prev);
       normalizeViewportState();
+      const inspectChanged = state.inspectCitizenId !== prevInspect;
+      if (inspectChanged) state.peerMessagesCache = {};
       notify();
-      if (state.nav === "messages" && state.dirtyMessages) {
+      if (inspectChanged || (state.nav === "messages" && state.dirtyMessages)) {
         actions.refreshMessages();
       }
       return;
@@ -263,9 +293,10 @@ const actions = {
           unread_count: 0,
         };
       } else {
+        const ep = state.sessionEpoch;
         state.pendingPeerCard = { account_id: peerId, name: peerId, kind: "human", yu_number: "", unread_count: 0 };
         api.profile(peerId).then((res) => {
-          if (state.activePeerId !== peerId || !res?.profile) return;
+          if (ep !== state.sessionEpoch || state.activePeerId !== peerId || !res?.profile) return;
           const p = res.profile;
           state.pendingPeerCard = {
             account_id: peerId,
@@ -293,6 +324,7 @@ const actions = {
   },
   async openAiThread(threadObj) {
     if (!threadObj || !threadObj.actor_id || !threadObj.peer_id) return;
+    const ep = state.sessionEpoch;
     const fromOther = state.nav !== "messages" || (isMobile() && state.mobileSub !== "chat") || (state.activeAiThread?.thread_key !== threadObj.thread_key);
     if (fromOther) pushRoute(true);
     state.nav = "messages";
@@ -305,10 +337,11 @@ const actions = {
     const seq = ++threadReqSeq;
     try {
       const d = await api.messages({ box: "all", limit: 100, asCitizen: threadObj.actor_id, peer: threadObj.peer_id });
-      if (seq !== threadReqSeq || !state.user) return;
+      if (ep !== state.sessionEpoch || seq !== threadReqSeq || !state.user) return;
       state.aiThreadMessagesCache[threadObj.thread_key] = d.messages || [];
       notify();
     } catch (e) {
+      if (ep !== state.sessionEpoch) return;
       showNotice(e.message || "无法加载该 AI 对话记录", true);
     }
   },
@@ -322,6 +355,7 @@ const actions = {
   },
   async openProfile(idOrYu) {
     if (!idOrYu) return;
+    const ep = state.sessionEpoch;
     pushRoute(true);
     state.nav = "contacts";
     state.contactsStage = "profile";
@@ -335,12 +369,12 @@ const actions = {
     const seq = ++profileReqSeq;
     try {
       const p = await api.profile(idOrYu);
-      if (seq !== profileReqSeq || state.activeProfileKey !== idOrYu) return;
+      if (ep !== state.sessionEpoch || seq !== profileReqSeq || state.activeProfileKey !== idOrYu) return;
       state.activeProfile = p;
       state.profileLoading = false;
       notify();
     } catch (e) {
-      if (seq !== profileReqSeq) return;
+      if (ep !== state.sessionEpoch || seq !== profileReqSeq) return;
       state.profileLoading = false;
       state.profileError = e.message || "无法加载该资料主页";
       showNotice(state.profileError, true);
@@ -671,10 +705,17 @@ function renderShell() {
     const onOutside = (e) => {
       if (!pop.contains(e.target) && !foot.contains(e.target)) {
         closePopover();
-        document.removeEventListener("mousedown", onOutside, true);
       }
     };
-    setTimeout(() => document.addEventListener("mousedown", onOutside, true), 0);
+    const outsideTimer = setTimeout(() => {
+      if (!host.classList.contains("hidden") && host.contains(pop)) {
+        document.addEventListener("mousedown", onOutside, true);
+      }
+    }, 0);
+    registerPopoverCleanup(() => {
+      clearTimeout(outsideTimer);
+      document.removeEventListener("mousedown", onOutside, true);
+    });
   }
 
   appEl.innerHTML = `

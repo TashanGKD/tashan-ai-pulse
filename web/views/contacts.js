@@ -227,26 +227,30 @@ export function renderContactsStage(stageEl, actions) {
     const matchedTeams = allTeams.filter((t) => !q || String(t.name || "").toLowerCase().includes(q) || String(t.yu_number || "").includes(q) || allTeamAis.some((a) => a.owner_id === t.id && (String(a.name || "").toLowerCase().includes(q) || String(a.yu_number || "").includes(q))));
     const humanMap = new Map();
     for (const f of (state.friendsData.friends || [])) {
-      if (f.kind !== "agent") humanMap.set(f.account_id, { account_id: f.account_id, name: f.name || f.display_name || f.account_id, yu_number: f.yu_number || "" });
-    }
-    if (!state.inspectCitizenId) {
-      for (const c of (state.messagesData.contacts || [])) {
-        if (c.kind !== "agent" && !humanMap.has(c.account_id)) {
-          humanMap.set(c.account_id, { account_id: c.account_id, name: c.name, yu_number: c.yu_number || "" });
+    const buildOverviewBodyHtml = () => {
+      const q = (state.contactSearch || "").trim().toLowerCase();
+      const matchedTeams = teams.filter((t) => {
+        if (!q) return true;
+        if (String(t.name || "").toLowerCase().includes(q) || String(t.yu_number || "").includes(q)) return true;
+        return allTeamAis.some((a) => a.owner_id === t.id && (String(a.name || "").toLowerCase().includes(q) || String(a.yu_number || "").includes(q)));
+      });
+      const personalAis = myAis.filter((a) => !q || String(a.name || "").toLowerCase().includes(q) || String(a.yu_number || "").includes(q));
+      const humanMap = new Map();
+      for (const f of (state.friendsData.friends || [])) {
+        if (f.kind !== "agent") humanMap.set(f.account_id, { account_id: f.account_id, name: f.name || f.display_name || f.account_id, yu_number: f.yu_number || "" });
+      }
+      if (!state.inspectCitizenId) {
+        for (const c of (state.messagesData.contacts || [])) {
+          if (c.kind !== "agent" && !humanMap.has(c.account_id)) {
+            humanMap.set(c.account_id, { account_id: c.account_id, name: c.name, yu_number: c.yu_number || "" });
+          }
         }
       }
-    }
-    const friends = Array.from(humanMap.values())
-      .filter((c) => !q || String(c.name || "").toLowerCase().includes(q) || String(c.yu_number || "").includes(q))
-      .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+      const friends = Array.from(humanMap.values())
+        .filter((c) => !q || String(c.name || "").toLowerCase().includes(q) || String(c.yu_number || "").includes(q))
+        .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
 
-    stageEl.innerHTML = `${desktopContactsTabsHtml("overview")}<div class="cs-stage-scroll">
-      <div style="max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:18px;">
-        <div style="display:flex;gap:10px;align-items:center;">
-          <div class="cs-search" style="flex:1;max-width:360px;">${icon("search", 15)}<input id="ctOverviewSearch" value="${esc(state.contactSearch)}" placeholder="搜索组织、好友、AI 或玉号" autocomplete="off" /></div>
-          <button type="button" class="cs-btn cs-btn-sm" id="ctOverviewOrgBtn">${icon("building", 14)} 创建 / 加入组织</button>
-        </div>
-
+      return `
         ${matchedTeams.length ? `
           <div>
             <div class="cs-sec-hd" style="padding:0 0 8px;"><span>我的组织 (#8xxxx)</span><span class="mono">${matchedTeams.length}</span></div>
@@ -306,7 +310,7 @@ export function renderContactsStage(stageEl, actions) {
 
         <div>
           <div class="cs-sec-hd" style="padding:0 0 8px;"><span>外部联系人（好友与同组织成员）</span><span class="mono">${friends.length}</span></div>
-          ${!friends.length ? `<div class="cs-card" style="text-align:center;padding:28px;color:var(--cs-text-3);font-size:13px;">暂无好友，点击上方「添加好友」通过玉号互加。</div>` : `
+          ${!friends.length ? `<div class="cs-card" style="text-align:center;padding:28px;color:var(--cs-text-3);font-size:13px;">${q ? "没有找到匹配的联系人" : "暂无好友，点击上方「添加好友」通过玉号互加。"}</div>` : `
             <div class="cs-dir-cards">
               ${friends.map((f) => `
                 <div class="cs-card" style="cursor:pointer;flex-direction:row;align-items:center;gap:11px;" data-ov-prof="${esc(f.account_id)}">
@@ -320,16 +324,33 @@ export function renderContactsStage(stageEl, actions) {
             </div>
           `}
         </div>
+      `;
+    };
+
+    const bindOverviewBody = (bodyEl) => {
+      if (!bodyEl) return;
+      bodyEl.innerHTML = buildOverviewBodyHtml();
+      bodyEl.querySelectorAll("[data-ov-prof]").forEach((el) => {
+        el.onclick = () => actions.openProfile(el.dataset.ovProf);
+      });
+    };
+
+    stageEl.innerHTML = `${desktopContactsTabsHtml("overview")}<div class="cs-stage-scroll">
+      <div style="max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:18px;">
+        <div style="display:flex;gap:10px;align-items:center;">
+          <div class="cs-search" style="flex:1;max-width:360px;">${icon("search", 15)}<input id="ctOverviewSearch" value="${esc(state.contactSearch)}" placeholder="搜索组织、好友、AI 或玉号" autocomplete="off" /></div>
+          <button type="button" class="cs-btn cs-btn-sm" id="ctOverviewOrgBtn">${icon("building", 14)} 创建 / 加入组织</button>
+        </div>
+        <div id="ctOverviewBody" style="display:flex;flex-direction:column;gap:18px;"></div>
       </div>
     </div>`;
+    const ovBody = stageEl.querySelector("#ctOverviewBody");
+    bindOverviewBody(ovBody);
     bindDesktopContactsTabs(stageEl, actions);
     stageEl.querySelector("#ctOverviewOrgBtn")?.addEventListener("click", () => openCreateOrJoinOrgModal(actions));
     stageEl.querySelector("#ctOverviewSearch")?.addEventListener("input", (e) => {
       state.contactSearch = e.target.value || "";
-      renderContactsStage(stageEl, actions);
-    });
-    stageEl.querySelectorAll("[data-ov-prof]").forEach((el) => {
-      el.onclick = () => actions.openProfile(el.dataset.ovProf);
+      bindOverviewBody(ovBody);
     });
     return;
   }

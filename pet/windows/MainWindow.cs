@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
@@ -33,6 +34,7 @@ namespace TashanStone
         readonly Border welcomePane;
         readonly TextBlock welcomeStatus;
         readonly Button welcomeLoginBtn;
+        readonly CheckBox welcomeConsentBox;
         readonly Grid webHost;
         readonly Border loadingMask;
         readonly TextBlock loadingText;
@@ -143,8 +145,37 @@ namespace TashanStone
             pressTrig.Setters.Add(new Setter(UIElement.OpacityProperty, 0.72, "face"));
             tpl.Triggers.Add(pressTrig);
             welcomeLoginBtn.Template = tpl;
-            welcomeLoginBtn.Click += delegate { owner.StartBrowserLogin(); };
+            welcomeLoginBtn.Click += OnWelcomeLoginClick;
             cardStack.Children.Add(welcomeLoginBtn);
+
+            var consentText = new TextBlock {
+                FontSize = 12,
+                Foreground = BrushOf("#5E7574"),
+                TextWrapping = TextWrapping.Wrap,
+            };
+            consentText.Inlines.Add(new Run("我已阅读并同意 "));
+            var termsLink = new Hyperlink(new Run("《服务协议》")) {
+                Foreground = BrushOf("#187977"),
+                TextDecorations = null,
+            };
+            termsLink.Click += delegate { OpenExternalUrl(owner.OfficialSiteUrl().TrimEnd('/') + "/terms"); };
+            consentText.Inlines.Add(termsLink);
+            consentText.Inlines.Add(new Run(" 和 "));
+            var privacyLink = new Hyperlink(new Run("《隐私政策》")) {
+                Foreground = BrushOf("#187977"),
+                TextDecorations = null,
+            };
+            privacyLink.Click += delegate { OpenExternalUrl(owner.OfficialSiteUrl().TrimEnd('/') + "/privacy"); };
+            consentText.Inlines.Add(privacyLink);
+
+            welcomeConsentBox = new CheckBox {
+                IsChecked = false,
+                Content = consentText,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 14, 0, 0),
+                Cursor = System.Windows.Input.Cursors.Hand,
+            };
+            cardStack.Children.Add(welcomeConsentBox);
 
             welcomeStatus = new TextBlock {
                 Text = "",
@@ -154,7 +185,7 @@ namespace TashanStone
                 TextAlignment = TextAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
                 MaxWidth = 360,
-                Margin = new Thickness(0, 12, 0, 0),
+                Margin = new Thickness(0, 10, 0, 0),
             };
             cardStack.Children.Add(welcomeStatus);
 
@@ -166,7 +197,7 @@ namespace TashanStone
                 BorderThickness = new Thickness(0),
                 Cursor = System.Windows.Input.Cursors.Hand,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 14, 0, 0),
+                Margin = new Thickness(0, 10, 0, 0),
                 Padding = new Thickness(14, 6, 14, 6),
                 Template = tpl,
             };
@@ -174,11 +205,14 @@ namespace TashanStone
             cardStack.Children.Add(webBtn);
 
             cardStack.Children.Add(new TextBlock {
-                Text = "仅统计本机用量纯数字，绝不读取任何对话正文与代码",
+                Text = "本机整理协作节律，仅上传纯数字用量，绝不上传对话正文与源码",
                 FontSize = 11.5,
                 Foreground = BrushOf("#839897"),
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 14, 0, 0),
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 360,
+                Margin = new Thickness(0, 12, 0, 0),
             });
 
             var card = new Border {
@@ -356,14 +390,28 @@ namespace TashanStone
             }
         }
 
+        void OnWelcomeLoginClick(object sender, RoutedEventArgs e)
+        {
+            if (welcomeConsentBox.IsChecked != true) {
+                welcomeStatus.Foreground = BrushOf("#DC2626");
+                welcomeStatus.Text = "请先勾选同意《服务协议》和《隐私政策》";
+                return;
+            }
+            welcomeStatus.Foreground = BrushOf("#187977");
+            owner.StartBrowserLogin();
+        }
+
         void ShowWebViewFallback(Connection conn)
         {
             loadingMask.Visibility = Visibility.Collapsed;
             webHost.Visibility = Visibility.Collapsed;
             welcomePane.Visibility = Visibility.Visible;
+            welcomeConsentBox.Visibility = Visibility.Collapsed;
             welcomeLoginBtn.Content = "在浏览器中打开「传书」";
             welcomeLoginBtn.IsEnabled = true;
+            welcomeStatus.Foreground = BrushOf("#187977");
             welcomeStatus.Text = "本机尚未安装系统 WebView2 组件，点击上方按钮可在浏览器中直接使用传书。";
+            welcomeLoginBtn.Click -= OnWelcomeLoginClick;
             welcomeLoginBtn.Click -= OnFallbackOpenBrowser;
             welcomeLoginBtn.Click += OnFallbackOpenBrowser;
             fallbackConn = conn;
@@ -479,6 +527,11 @@ namespace TashanStone
                 webHost.Visibility = Visibility.Collapsed;
                 loadingMask.Visibility = Visibility.Collapsed;
                 welcomePane.Visibility = Visibility.Visible;
+                welcomeConsentBox.Visibility = Visibility.Visible;
+                welcomeLoginBtn.Click -= OnFallbackOpenBrowser;
+                welcomeLoginBtn.Click -= OnWelcomeLoginClick;
+                welcomeLoginBtn.Click += OnWelcomeLoginClick;
+                welcomeStatus.Foreground = BrushOf("#187977");
                 SetLoginBusy(false, "");
             }
         }

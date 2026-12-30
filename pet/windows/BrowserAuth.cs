@@ -153,6 +153,7 @@ namespace TashanStone
                         Directory.CreateDirectory(Cloud.Home);
                         string cfgFile = Path.Combine(Cloud.Home, "pet_config.json");
                         string tmpFile = Path.Combine(Cloud.Home, "pet_config.tmp");
+                        bool keepCollect = File.Exists(cfgFile) ? IsCollectEnabled() : true;
                         var saved = new SavedPetConfig {
                             BaseUrl = cleanBase,
                             Token = ex.Token,
@@ -160,7 +161,7 @@ namespace TashanStone
                             DisplayName = ex.DisplayName ?? "",
                             YuNumber = ex.YuNumber ?? "",
                             DeviceName = String.IsNullOrEmpty(ex.DeviceName) ? "我的 Windows" : ex.DeviceName,
-                            CollectEnabled = true,
+                            CollectEnabled = keepCollect,
                         };
                         using (var fs = File.Create(tmpFile)) {
                             new DataContractJsonSerializer(typeof(SavedPetConfig)).WriteObject(fs, saved);

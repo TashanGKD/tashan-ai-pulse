@@ -1103,7 +1103,7 @@ function applyVisualState() {
       const dot = document.getElementById("mpDot");
       if (lbl) lbl.textContent = LABELS[pr] || "在线";
       if (dot) dot.style.background = COLORS[pr] || "#22C55E";
-      try { window.webkit.messageHandlers.pet.postMessage({ action: "setPresence", presence: pr }); } catch {}
+      try { window.webkit.messageHandlers.pet.postMessage({ type: "setPresence", presence: pr }); } catch {}
     });
   });
 })();
@@ -1516,6 +1516,7 @@ function openPluginWidget(plugin) {
   Object.entries(pluginFrames).forEach(([id, f]) => f.classList.toggle("hidden", id !== plugin.id));
   if (!pluginFrames[plugin.id]) {
     const ifr = document.createElement("iframe");
+    ifr.setAttribute("sandbox", plugin._remote ? "allow-scripts allow-forms" : "allow-scripts allow-same-origin allow-forms");
     ifr.style.cssText = "width:100%; height:268px; border:none; background:transparent; display:block;";
     ifr.src = pluginWidgetUrl(plugin);
     ifr.onload = () => {

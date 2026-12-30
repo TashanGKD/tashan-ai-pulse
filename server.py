@@ -710,8 +710,8 @@ def _emit_system_message(data_dir: Path, to_account_id: str, title: str, body: s
         "created_at": now_iso(),
         "read_at": None,
     })
-    if len(msgs) > 2000:
-        msgs = msgs[-2000:]
+    if len(msgs) > msg_attachments.MAX_MESSAGES_RETENTION:
+        msgs = msgs[-msg_attachments.MAX_MESSAGES_RETENTION:]
     atomic_write_json(msg_file, {"messages": msgs, "updated_at": now_iso()})
 
 
@@ -1341,8 +1341,15 @@ def render_desktop_auth_html(
   .btn-primary:disabled {{ opacity: 0.6; cursor: not-allowed; }}
   .status-msg {{ min-height: 18px; margin-top: 10px; font-size: 12.5px; color: #DC2626; }}
   .status-msg.ok {{ color: #15803D; }}
+  .consent-row {{
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    margin-top: 16px; font-size: 12.5px; color: #475569; user-select: none;
+  }}
+  .consent-row input {{ width: 15px; height: 15px; accent-color: #187977; cursor: pointer; flex-shrink: 0; }}
+  .consent-row a {{ color: #187977; text-decoration: none; font-weight: 500; }}
+  .consent-row a:hover {{ text-decoration: underline; }}
   .privacy {{
-    margin-top: 16px; padding-top: 14px; border-top: 1px solid #F1F5F9;
+    margin-top: 12px; padding-top: 12px; border-top: 1px solid #F1F5F9;
     font-size: 11.5px; color: #64748B; line-height: 1.55; text-align: left;
   }}
 </style>
@@ -1353,21 +1360,40 @@ def render_desktop_auth_html(
     <h1>连接桌面端「小玉」</h1>
     <div class="subtitle">一键登录传书主窗口，并点亮你的桌角小玉</div>
     {body_block}
+    <label class="consent-row">
+      <input type="checkbox" id="chkConsent" />
+      <span>我已阅读并同意 <a href="../terms" target="_blank" rel="noopener">《服务协议》</a> 和 <a href="../privacy" target="_blank" rel="noopener">《隐私政策》</a></span>
+    </label>
     <div class="privacy">
-      <strong>隐私透明承诺：</strong>登录后小玉将同步传书消息，并在本机统计纯数字 AI 协作量与作息节律以驱动小玉成长与健康；绝不读取或上传任何对话正文、代码或真实主机名，随时可在小玉内一键暂停。
+      <strong>隐私说明：</strong>登录后小玉将同步传书消息，并可在你允许时于本机整理 AI 用量与协作节律，仅上传纯数字与时段统计，绝不上传任何对话正文或代码；你随时可在设置中一键关闭。
     </div>
   </div>
 <script>
 const CTX = {ctx_json};
 const statusEl = document.getElementById("statusMsg");
+const chkConsent = document.getElementById("chkConsent");
 function setStatus(txt, ok) {{
   if (!statusEl) return;
   statusEl.textContent = txt || "";
   statusEl.className = "status-msg" + (ok ? " ok" : "");
 }}
+function ensureConsent() {{
+  if (chkConsent && !chkConsent.checked) {{
+    setStatus("请先勾选并同意《服务协议》和《隐私政策》", false);
+    chkConsent.focus();
+    return false;
+  }}
+  return true;
+}}
+document.querySelectorAll('a.btn-primary').forEach((a) => {{
+  a.addEventListener("click", (e) => {{
+    if (!ensureConsent()) e.preventDefault();
+  }});
+}});
 const btnApprove = document.getElementById("btnApprove");
 if (btnApprove) {{
   btnApprove.onclick = async () => {{
+    if (!ensureConsent()) return;
     btnApprove.disabled = true;
     setStatus("正在安全授权并连接本机小玉…", true);
     try {{
@@ -1418,6 +1444,7 @@ const authForm = document.getElementById("authForm");
 if (authForm) {{
   authForm.onsubmit = async (e) => {{
     e.preventDefault();
+    if (!ensureConsent()) return;
     btnSub.disabled = true;
     setStatus("正在验证…", true);
     try {{
@@ -1863,6 +1890,10 @@ def can_message_peer(data_dir: Path, fstore: dict[str, Any], sender: str, recipi
         r_vis = str(r_cit.get("visibility") or "team")
         if r_cit.get("owner_type") == "human" and r_cit.get("owner_id") == sender:
             return True, ""
+        if r_vis == "private":
+            if is_citizen_owner_or_admin(data_dir, sender, "member", r_cit):
+                return True, ""
+            return False, "该 AI 公民当前设为私密，仅维护者与管理员可联络"
         if r_cit.get("owner_type") == "team":
             rtid = str(r_cit.get("owner_id") or "")
             if _user_in_team(data_dir, sender, rtid):
@@ -2045,7 +2076,7 @@ import json, subprocess, sys
 from pathlib import Path
 d = json.loads((Path.home() / ".tashan-quota/citizen_claim.json").read_text())
 subprocess.run([sys.executable, str(Path.home() / ".tashan-quota/agent.py"),
-                "--server", d["ingest_url"], "--token", d["device"]["ingest_token"], "--once"], check=False)
+                "--server", d["ingest_url"], "--token", d["device"]["ingest_token"]], check=True)
 print("已入职他山之石！玉号：#" + d["citizen"]["yu_number"] + "（" + d["citizen"]["name"] + "）")
 PY
 
@@ -2621,7 +2652,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 self.wfile.write(body)
                 return
             if path in ("/", "/index.html"):
-                if query.get("add") and (APP_DIR / "web" / "index.html").is_file():
+                if (query.get("add") or query.get("team") or query.get("invite")) and (APP_DIR / "web" / "index.html").is_file():
                     self.send_response(302)
                     self.send_common_headers()
                     self.send_header("Location", f"app?{parsed.query}")
@@ -2639,6 +2670,54 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+                return
+            if path in ("/privacy", "/terms"):
+                is_priv = path == "/privacy"
+                pg_title = "小玉 · 隐私政策" if is_priv else "小玉 · 服务协议"
+                pg_body = (
+                    "<h2>1. 我们处理哪些数据</h2>"
+                    "<p>「小玉 · 传书」包含通信协作（传书）与可选的桌面用量统计两项能力：</p>"
+                    "<ul>"
+                    "<li><strong>传书通信数据：</strong>仅用于投递你与联系人、个人 AI 或受管组织之间的消息与附件；私密 AI 与个人私信严格按账号和权限隔离。</li>"
+                    "<li><strong>本机用量与协作节律（可选，可随时一键暂停）：</strong>当你开启本机成长采集时，小玉会在<strong>你的本机</strong>整理 AI 工具的调用次数、Token 用量、模型分布与活跃时间段（生成协作节律时会在本机解析部分会话元数据与片段以区分人机交互轮次），<strong>仅向云端上传纯数字指标与匿名化时段统计，绝不上传任何对话正文、源代码或敏感凭据</strong>。</li>"
+                    "</ul>"
+                    "<h2>2. 你的控制权</h2>"
+                    "<ul>"
+                    "<li>首次登录或注册前由你主动勾选确认；重新登录时保留你此前的采集开关选择。</li>"
+                    "<li>你可随时在桌面端「小玉」设置或托盘菜单中一键关闭本机采集、修改资料可见范围或退出登录。</li>"
+                    "</ul>"
+                ) if is_priv else (
+                    "<h2>1. 服务说明</h2>"
+                    "<p>「小玉 · 传书」由他山团队提供，面向个人与科研/工程协作团队，提供人类与数字员工的异步传书、组织协作与桌面陪伴能力。</p>"
+                    "<h2>2. 账号与行为规范</h2>"
+                    "<ul>"
+                    "<li>请妥善保管账号与 AI 绑定令牌，切勿在公开场合泄露 <code>tq_</code> / <code>tqa_</code> 凭证。</li>"
+                    "<li>禁止利用自动化接口高频骚扰他人或越权访问非授权组织与私密 AI 数据。</li>"
+                    "<li>组织管理员可开启新成员实名审核并管理组织内数字员工的可见范围与协作策略。</li>"
+                    "</ul>"
+                )
+                doc_html = (
+                    f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/>'
+                    f'<meta name="viewport" content="width=device-width,initial-scale=1"/>'
+                    f'<title>{pg_title}</title>'
+                    f'<style>body{{margin:0;padding:32px 18px;background:#F4F8F7;color:#0F2324;'
+                    f'font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI",sans-serif;line-height:1.75;}}'
+                    f'.doc{{max-width:700px;margin:0 auto;background:#fff;border-radius:18px;padding:30px 28px;'
+                    f'border:1px solid #DFECE7;box-shadow:0 12px 32px rgba(15,23,42,.06);}}'
+                    f'h1{{font-size:22px;margin:0 0 8px;}} .sub{{font-size:12.5px;color:#64748B;margin-bottom:20px;}}'
+                    f'h2{{font-size:16px;margin:20px 0 8px;color:#187977;}} ul{{padding-left:20px;}} li{{margin:6px 0;}}'
+                    f'code{{background:#F1F5F9;padding:1px 5px;border-radius:4px;font-size:12.5px;}}</style>'
+                    f'</head><body><div class="doc"><h1>{pg_title}</h1>'
+                    f'<div class="sub">最后更新：2026-12-30 · 他山之石 / 小玉 · 传书</div>'
+                    f'{pg_body}</div></body></html>'
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_common_headers()
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", str(len(doc_html)))
+                self.end_headers()
+                self.wfile.write(doc_html)
                 return
             if path == "/app/":
                 loc = f"../app?{parsed.query}" if parsed.query else "../app"
@@ -2966,7 +3045,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     host = str(self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "preview.tashan.ac.cn").strip()
                     prefix = "/quota" if "tashan.ac.cn" in host else ""
                     base_origin = f"{proto}://{host}{prefix}"
-                join_url = f"{base_origin.rstrip('/')}/?team={code}"
+                join_url = f"{base_origin.rstrip('/')}/app?team={code}"
                 svg_bytes = qr_svg.render_qr_svg(join_url, module_px=8, border=4).encode("utf-8")
                 self.send_response(200)
                 self.send_common_headers()
@@ -3078,26 +3157,80 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         allowed_ids.add(my_acct_id)
                     dash["accounts"] = [a for a in (dash.get("accounts") or []) if a.get("account_id") in allowed_ids]
 
-                # Recompute summary totals strictly from scoped visible accounts to prevent cross-org leaks
+                # Recompute ALL summary & chart aggregates strictly from scoped visible accounts to prevent cross-org leaks
                 if not is_admin or (req_tid and req_tid in teams_map):
+                    scoped_accounts = dash.get("accounts") or []
                     scoped_totals = {"today": empty_bucket(), "7d": empty_bucket(), "all": empty_bucket()}
+                    scoped_by_tool: dict[str, dict[str, dict[str, int]]] = {}
+                    scoped_by_day: dict[str, dict[str, int]] = {}
+                    scoped_by_model_7d: dict[str, dict[str, int]] = {}
+                    scoped_by_qs: dict[str, dict[str, Any]] = {}
                     scoped_devs = 0
                     scoped_online = 0
-                    for a in (dash.get("accounts") or []):
-                        scoped_devs += len(a.get("devices") or [])
+                    scoped_humans = 0
+                    scoped_agents = 0
+                    for a in scoped_accounts:
+                        if a.get("member_type") == "agent":
+                            scoped_agents += 1
+                        else:
+                            scoped_humans += 1
+                        devs_a = a.get("devices") or []
+                        scoped_devs += len(devs_a)
                         scoped_online += int(a.get("online_devices") or 0)
                         for sc in ("today", "7d", "all"):
                             add_bucket(scoped_totals[sc], (a.get("scopes") or {}).get(sc) or {})
+                        for drow in (a.get("by_day") or []):
+                            dk = str(drow.get("date") or "")
+                            if not dk:
+                                continue
+                            if dk not in scoped_by_day:
+                                scoped_by_day[dk] = empty_bucket()
+                            add_bucket(scoped_by_day[dk], drow)
+                        for mrow in (a.get("by_model_7d") or []):
+                            mk = str(mrow.get("model") or "")
+                            if not mk:
+                                continue
+                            if mk not in scoped_by_model_7d:
+                                scoped_by_model_7d[mk] = empty_bucket()
+                            add_bucket(scoped_by_model_7d[mk], mrow)
+                        for dev in devs_a:
+                            qs_map = dev.get("quota_sources") or {}
+                            for tname, tscopes in (dev.get("by_tool") or {}).items():
+                                if tname not in scoped_by_tool:
+                                    scoped_by_tool[tname] = {"today": empty_bucket(), "7d": empty_bucket(), "all": empty_bucket()}
+                                for sc in ("today", "7d", "all"):
+                                    add_bucket(scoped_by_tool[tname][sc], (tscopes or {}).get(sc) or {})
+                                src_label = str(qs_map.get(tname) or "").strip()
+                                if src_label and src_label not in ("self", "本人"):
+                                    if src_label not in scoped_by_qs:
+                                        scoped_by_qs[src_label] = {
+                                            "source": src_label,
+                                            "members": set(),
+                                            "scopes": {"today": empty_bucket(), "7d": empty_bucket(), "all": empty_bucket()},
+                                        }
+                                    scoped_by_qs[src_label]["members"].add(str(a.get("account_name") or a.get("account_id") or ""))
+                                    for sc in ("today", "7d", "all"):
+                                        add_bucket(scoped_by_qs[src_label]["scopes"][sc], (tscopes or {}).get(sc) or {})
                     if isinstance(dash.get("summary"), dict):
-                        dash["summary"]["totals"] = scoped_totals
+                        dash["summary"]["accounts_count"] = len(scoped_accounts)
+                        dash["summary"]["humans_count"] = scoped_humans
+                        dash["summary"]["agents_count"] = scoped_agents
+                        dash["summary"]["devices_count"] = scoped_devs
+                        dash["summary"]["online_devices"] = scoped_online
                         dash["summary"]["total_devices"] = scoped_devs
                         dash["summary"]["active_devices"] = scoped_online
+                        dash["summary"]["totals"] = scoped_totals
+                        dash["summary"]["by_tool"] = scoped_by_tool
                     dash["totals"] = scoped_totals
-                    if not is_admin:
-                        vis_names = {str(a.get("account_name") or "") for a in (dash.get("accounts") or [])}
-                        for qs_item in (dash.get("by_quota_source") or []):
-                            if isinstance(qs_item, dict) and isinstance(qs_item.get("members"), list):
-                                qs_item["members"] = [m for m in qs_item["members"] if m in vis_names]
+                    dash["by_day"] = [{"date": k, **scoped_by_day[k]} for k in sorted(scoped_by_day.keys())[-14:]]
+                    dash["by_model_7d"] = [
+                        {"model": k, **v}
+                        for k, v in sorted(scoped_by_model_7d.items(), key=lambda kv: kv[1]["input"] + kv[1]["output"], reverse=True)[:10]
+                    ]
+                    dash["by_quota_source"] = [
+                        {"source": v["source"], "members": sorted(v["members"]), "scopes": v["scopes"]}
+                        for v in sorted(scoped_by_qs.values(), key=lambda x: x["scopes"]["7d"]["input"] + x["scopes"]["7d"]["output"], reverse=True)
+                    ]
                 elif isinstance(dash.get("summary"), dict):
                     dash["totals"] = dash["summary"].get("totals") or {}
 
@@ -3180,8 +3313,11 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 dash = build_dashboard(data_dir, include_tokens=False)
                 accounts = dash.get("accounts") or []
                 my_acct = next((a for a in accounts if a.get("account_id") == my_acct_id), None)
-                if not my_acct and accounts:
-                    my_acct = accounts[0]
+                # Never fall back to another user's account when this user has no device yet!
+                my_disp_fallback = ""
+                if not my_acct and my_acct_id:
+                    profs_pet = read_json(data_dir / "profiles.json", {"profiles": {}}).get("profiles") or {}
+                    my_disp_fallback = str((profs_pet.get(my_acct_id) or {}).get("display_name") or my_acct_id)
                 my_teams = get_account_teams(data_dir, my_acct_id) if my_acct_id else []
                 teams_map = (ensure_teams_store(data_dir).get("teams")) or {}
                 if my_teams:
@@ -3240,7 +3376,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     "active_packs": active_packs,
                     "inbox": inbox_summary,
                     "member": {
-                        "display_name": (my_acct or {}).get("account_name") or "本机",
+                        "display_name": (my_acct or {}).get("account_name") or my_disp_fallback or "未接入设备",
                         "username": my_acct_id,
                         "status_text": (my_acct or {}).get("status_text") or "",
                         "presence": m_presence,
@@ -3390,13 +3526,49 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 if re.fullmatch(r"img_[a-z0-9_]+\.(png|jpg|webp|gif)", fname):
                     ipath = data_dir / "shoushu" / "uploads" / fname
                     if ipath.is_file():
+                        # Enforce post-level visibility auth on shoushu images
+                        user = self.get_current_user()
+                        viewer_acct = ""
+                        viewer_teams: set[str] = set()
+                        if user:
+                            uname = str(user.get("u") or "").lower()
+                            ureg = read_json(users_file, {"users": {}}).get("users") or {}
+                            urec = ureg.get(uname) or {}
+                            viewer_acct = str(urec.get("account_id") or "")
+                            if viewer_acct:
+                                viewer_teams = {t["id"] for t in get_account_teams(data_dir, viewer_acct)}
+                        all_posts = shoushu._read_posts(data_dir)
+                        owner_posts = [
+                            p for p in all_posts
+                            if fname in (p.get("images") or []) or f"api/shoushu/img/{fname}" in (p.get("images") or [])
+                        ]
+                        is_public_img = False
+                        can_view_img = False
+                        if owner_posts:
+                            for op in owner_posts:
+                                vis = str(op.get("visibility") or "private")
+                                if vis == "public":
+                                    is_public_img = True
+                                    can_view_img = True
+                                    break
+                                if viewer_acct and (
+                                    op.get("author_id") == viewer_acct
+                                    or (vis == "team" and op.get("team_id") in viewer_teams)
+                                ):
+                                    can_view_img = True
+                                    break
+                        else:
+                            can_view_img = bool(viewer_acct)
+                        if not can_view_img:
+                            self.send_json(403 if viewer_acct else 401, {"error": "无权查看该图片"})
+                            return
                         ext = ipath.suffix.lower()
                         ctype = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}.get(ext, "application/octet-stream")
                         body = ipath.read_bytes()
                         self.send_response(200)
                         self.send_common_headers()
                         self.send_header("Content-Type", ctype)
-                        self.send_header("Cache-Control", "public, max-age=86400")
+                        self.send_header("Cache-Control", "public, max-age=86400" if is_public_img else "private, no-store")
                         self.send_header("Content-Length", str(len(body)))
                         self.end_headers()
                         self.wfile.write(body)
@@ -3724,8 +3896,11 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                                 member_shared_teams[k].append(tid)
                 my_ai_ids: set[str] = set()
                 team_ai_ids: set[str] = set()
+                peer_ai_ids: set[str] = set()
                 for cid, c in citizens.items():
                     if c.get("status") != "active" or cid == my_acct_id:
+                        continue
+                    if not can_see_citizen_card(data_dir, fstore, my_acct_id, c, caller_role):
                         continue
                     if c.get("owner_type") == "human" and c.get("owner_id") == my_acct_id:
                         my_ai_ids.add(cid)
@@ -3736,8 +3911,8 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     elif c.get("owner_type") == "human" and c.get("visibility") in ("team", "friends", "public"):
                         oid = str(c.get("owner_id") or "")
                         if oid in my_edges or oid in teammate_ids:
-                            team_ai_ids.add(cid)
-                contact_ids = set(my_edges.keys()) | teammate_ids | my_ai_ids | team_ai_ids
+                            peer_ai_ids.add(cid)
+                contact_ids = set(my_edges.keys()) | teammate_ids | my_ai_ids | team_ai_ids | peer_ai_ids
                 for m in all_msgs:
                     if m.get("to_account_id") == my_acct_id and m.get("from_account_id") and m.get("from_account_id") != my_acct_id:
                         contact_ids.add(str(m["from_account_id"]))
@@ -3762,6 +3937,8 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         rel = "my_ai"
                     elif cid in team_ai_ids:
                         rel = "team_ai"
+                    elif cid in peer_ai_ids:
+                        rel = "peer_ai"
                     else:
                         rel = "both" if (is_f and is_t) else ("friend" if is_f else ("team" if is_t else "history"))
                     c_unread = sum(1 for m in all_msgs if m.get("from_account_id") == cid and m.get("to_account_id") == my_acct_id and not m.get("read_at"))
@@ -4309,7 +4486,25 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     atomic_write_json(pf_file, pf)
                     if matched_inv:
                         target_tid = str(matched_inv.get("team_id") or "tashan")
-                        joined_team = add_member_to_team(data_dir, target_tid, username, role="member")
+                        tstore_reg = ensure_teams_store(data_dir)
+                        trec_reg = (tstore_reg.get("teams") or {}).get(target_tid)
+                        if trec_reg and team_requires_approval(trec_reg):
+                            reqs = trec_reg.setdefault("join_requests", [])
+                            req_rec = {
+                                "id": f"jr_{secrets.token_hex(6)}",
+                                "account_id": username,
+                                "display_name": display_name,
+                                "real_name": display_name,
+                                "note": "注册时凭邀请码申请加入",
+                                "invite_code": code,
+                                "status": "pending",
+                                "created_at": now_iso(),
+                            }
+                            reqs.append(req_rec)
+                            save_teams_store(data_dir, tstore_reg)
+                            joined_team = {"id": target_tid, "name": str(trec_reg.get("name") or target_tid), "pending": True}
+                        else:
+                            joined_team = add_member_to_team(data_dir, target_tid, username, role="member", real_name=display_name)
                         invs_latest = load_invites(data_dir)
                         for e in invs_latest:
                             if str(e.get("code", "")).upper() == code:
@@ -5784,10 +5979,16 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         auto_hist.append(now_ts)
                         _AUTO_MSG_LOG[pair_key] = auto_hist
 
-                    hist = [t for t in _MSG_SEND_LOG[from_id] if now_ts - t < 600]
-                    if len(hist) >= 20:
-                        self.send_json(429, {"error": "发送过于频繁，请稍后再发"})
-                        return
+                    if level == "L2" and from_kind == "human":
+                        hist = [t for t in _MSG_SEND_LOG[from_id] if now_ts - t < 60]
+                        if len(hist) >= 120:
+                            self.send_json(429, {"error": "发送过于频繁，请稍后再发"})
+                            return
+                    else:
+                        hist = [t for t in _MSG_SEND_LOG[from_id] if now_ts - t < 600]
+                        if len(hist) >= 40:
+                            self.send_json(429, {"error": "发送过于频繁，请稍后再发"})
+                            return
                     hist.append(now_ts)
                     _MSG_SEND_LOG[from_id] = hist
 
@@ -6153,7 +6354,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                     "citizen": cit_rec,
                     "device": dev_rec,
                     "watch_cmd": f'python3 ~/.tashan-quota/agent.py --server "{ingest_url}" --token "{ctok}" --watch-inbox',
-                    "report_cmd": f'python3 ~/.tashan-quota/agent.py --server "{ingest_url}" --token "{dtok}" --once',
+                    "report_cmd": f'python3 ~/.tashan-quota/agent.py --server "{ingest_url}" --token "{dtok}"',
                 })
                 return
 

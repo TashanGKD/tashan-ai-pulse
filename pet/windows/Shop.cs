@@ -219,8 +219,8 @@ namespace TashanStone
             try {
                 var bytes=await Task.Run(()=>Update.Download(requested));
                 if (closing || offered!=requested) return;
-                if (mainWindow!=null) mainWindow.CloseForShutdown();
                 Update.Install(bytes,requested);
+                if (mainWindow!=null) mainWindow.CloseForShutdown();
                 Application.Current.Shutdown();
             } catch (Exception) {
                 if (closing) return;

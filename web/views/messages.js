@@ -5,7 +5,7 @@ import { avatarHtml, copyText, esc, extBadge, fmtBytes, fmtDividerTime, fmtTime,
 import { icon } from "../core/icons.js";
 import { openAddFriendModal, openConfirmModal, openLightbox, openMyCardModal, openNewCitizenModal, openPopover, openSearchHistoryModal } from "../core/modals.js";
 import { showNotice } from "../core/pulse.js";
-import { clearPeerAttachments, getPeerAttachments, isMobile, notify, setPref, state } from "../core/store.js";
+import { clearPeerAttachments, getPeerAttachments, isMobile, notify, removeSubmittedPeerAttachments, setPref, state } from "../core/store.js";
 
 function resolveMsgSenderClient(m, myHumanId, vac) {
   if (m && m.sender_label) {
@@ -913,16 +913,17 @@ export function renderChatStage(stageEl, detailEl, actions, { fromPulse = false 
 
     state.sendingPeers[peerId] = true;
     const sentDraft = inp.value;
+    const submittedReplyId = state.replyingTo?.id || "";
     if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = "发送中…"; }
     try {
       const payload = { to_account_id: peerId, body: text, via: "human", approved_by_human: true };
       if (readyIds.length) payload.attachment_ids = readyIds;
-      if (state.replyingTo?.id) payload.reply_to_id = state.replyingTo.id;
+      if (submittedReplyId) payload.reply_to_id = submittedReplyId;
       await api.sendMessage(payload);
       if (state.chatDrafts[peerId] === sentDraft) state.chatDrafts[peerId] = "";
-      state.replyingTo = null;
-      clearPeerAttachments(peerId);
-      state.pendingPeerCard = null;
+      if (submittedReplyId && state.replyingTo?.id === submittedReplyId) state.replyingTo = null;
+      if (readyIds.length) removeSubmittedPeerAttachments(peerId, readyIds);
+      if (state.pendingPeerCard?.account_id === peerId) state.pendingPeerCard = null;
       await actions.refreshMessages();
     } catch (err) {
       showNotice(err.message, true);

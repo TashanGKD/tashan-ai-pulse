@@ -6276,7 +6276,18 @@
     });
 
     $("logoutBtn").addEventListener("click", async () => {
-      await fetch("api/logout", { method: "POST", credentials: "same-origin" }).catch(() => {});
+      try {
+        const r = await fetch("api/logout", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        });
+        if (!r.ok) { alert("退出登录失败，请重试"); return; }
+      } catch {
+        alert("网络异常，未能确认退出登录，请重试");
+        return;
+      }
       showLogin();
     });
 
@@ -6375,7 +6386,12 @@
 
     $("resetInviteBtn").addEventListener("click", async () => {
       if (!confirm("确定清空并重置所有邀请码，仅保留 1 个全新邀请码吗？（已接入设备不受影响）")) return;
-      const r = await fetch("api/admin/invite/reset", { method: "POST", credentials: "same-origin" });
+      const r = await fetch("api/admin/invite/reset", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
       if (r.ok) fetchDashboard();
     });
 
