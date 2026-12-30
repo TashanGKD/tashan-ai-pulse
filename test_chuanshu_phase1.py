@@ -955,6 +955,17 @@ class TestChuanshuPhase1(unittest.TestCase):
         self.assertEqual(len(p3["messages"]), 2)
         self.assertFalse(p3["has_more"])
 
+        # 4. Strict ES-module syntax gate on every web/**/*.js module (when node is installed)
+        node_bin = shutil.which("node")
+        if node_bin:
+            for js_file in sorted((REPO / "web").rglob("*.js")):
+                r = subprocess.run(
+                    [node_bin, "--input-type=module", "--check"],
+                    input=js_file.read_bytes(),
+                    capture_output=True,
+                )
+                self.assertEqual(r.returncode, 0, f"ESM syntax error in {js_file.name}: {r.stderr.decode('utf-8', 'replace')}")
+
 
 if __name__ == "__main__":
     unittest.main()

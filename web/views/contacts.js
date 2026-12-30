@@ -215,15 +215,9 @@ export function renderContactsStage(stageEl, actions) {
   ` : "";
 
   if (!isMobile() && mode === "overview") {
-    const q = (state.contactSearch || "").trim().toLowerCase();
-    const allTeams = state.teamsData.teams || [];
+    const teams = state.teamsData.teams || [];
     const allTeamAis = state.citizensData.team_citizens || [];
-    const personalAis = (state.citizensData.personal_citizens || []).filter(
-      (c) => !q || String(c.name || "").toLowerCase().includes(q) || String(c.yu_number || "").includes(q)
-    );
-    const matchedTeams = allTeams.filter((t) => !q || String(t.name || "").toLowerCase().includes(q) || String(t.yu_number || "").includes(q) || allTeamAis.some((a) => a.owner_id === t.id && (String(a.name || "").toLowerCase().includes(q) || String(a.yu_number || "").includes(q))));
-    const humanMap = new Map();
-    for (const f of (state.friendsData.friends || [])) {
+    const myAis = state.citizensData.personal_citizens || [];
     const buildOverviewBodyHtml = () => {
       const q = (state.contactSearch || "").trim().toLowerCase();
       const matchedTeams = teams.filter((t) => {
@@ -238,7 +232,7 @@ export function renderContactsStage(stageEl, actions) {
       }
       if (!state.inspectCitizenId) {
         for (const c of (state.messagesData.contacts || [])) {
-          if (c.kind !== "agent" && !humanMap.has(c.account_id)) {
+          if (c.kind !== "agent" && c.kind !== "system" && !humanMap.has(c.account_id)) {
             humanMap.set(c.account_id, { account_id: c.account_id, name: c.name, yu_number: c.yu_number || "" });
           }
         }
