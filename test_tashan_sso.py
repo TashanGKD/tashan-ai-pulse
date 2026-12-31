@@ -56,9 +56,8 @@ class TestTashanSSOAndConfirmPassword(unittest.TestCase):
                     chal = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).decode("ascii").rstrip("=")
                     if chal != rec["challenge"] or body.get("redirect_uri") != rec["redirect_uri"]:
                         self.send_response(400); self.end_headers(); return
-                    st = "up_sess_" + "a" * 32
+                    st = "up_sess_" + os.urandom(16).hex()
                     exp = int(time.time()) + 3600
-                    state["sessions"][st] = {"active": True, "expires_at": exp}
                     resp = {
                         "session_token": st,
                         "expires_at": exp,
@@ -70,6 +69,7 @@ class TestTashanSSOAndConfirmPassword(unittest.TestCase):
                             "profile": {"version": 1, "display_name": "郑博元（他山）"},
                         },
                     }
+                    state["sessions"][st] = {"active": True, "expires_at": exp, "user": resp["user"]}
                     out = json.dumps(resp).encode("utf-8")
                     self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
                     return
@@ -228,6 +228,24 @@ class TestTashanSSOAndConfirmPassword(unittest.TestCase):
         self.assertEqual(me1["sso_sub"], "topiclab:42")
         self.assertEqual(me1["account_id"], "ts_42")
 
+        profile_url = "/api/my/tashan-profile?field="
+        self.assertEqual(self._req(self._client(), profile_url + "real_name")[0], 401)
+        for invalid in ("phone", "email", "real_name&field=display_name", "real_name&user_id=43"):
+            self.assertEqual(self._req(c_sso, profile_url + invalid)[0], 400)
+        upstream = next(reversed(self.upstream_state["sessions"].values()))
+        shared = upstream["user"]["profile"]
+        self.assertEqual(self._req(c_sso, profile_url + "real_name")[1]["value"], "")
+        shared.update(display_name="最新昵称", real_name="非公开实名", email="private@example.invalid")
+        for field in ("display_name", "real_name"):
+            status, data, headers = self._req(c_sso, profile_url + field)
+            self.assertEqual(status, 200)
+            self.assertEqual(data, {"sso_sub": me1["sso_sub"], "value": shared[field]})
+            self.assertEqual(headers.get("Cache-Control"), "no-store")
+        self.assertEqual(self._req(c_sso, "/api/me")[1], me1)
+        for file in Path(self.tmpdir).glob("*.json"):
+            self.assertNotIn(shared["real_name"], str(json.loads(file.read_text())))
+            self.assertNotIn(shared["email"], file.read_text())
+
         self.assertTrue(me1["can_claim_legacy"])
         stale = self._client()
         self._login_sso(stale)
@@ -275,6 +293,19 @@ class TestTashanSSOAndConfirmPassword(unittest.TestCase):
         self.assertEqual(device["account_id"], me2["account_id"])
         self.assertTrue(device["ingest_token"].startswith("tq_"))
         self.assertEqual(users_file.read_bytes(), before)
+        for invalid in ("subject", "guest", "expired", "revoked"):
+            self._login_sso(c_sso)
+            upstream = next(reversed(self.upstream_state["sessions"].values()))
+            if invalid == "subject":
+                upstream["user"]["user_id"] = 43
+            elif invalid == "guest":
+                upstream["user"]["is_guest"] = True
+            elif invalid == "expired":
+                upstream["expires_at"] = int(time.time()) - 1
+            else:
+                upstream["active"] = False
+            self.assertEqual(self._req(c_sso, profile_url + "real_name")[0], 401)
+            self.assertEqual(self._req(c_sso, "/api/me")[0], 401)
         self.proc.terminate()
         logs, _ = self.proc.communicate(timeout=3)
         self.assertNotIn(b"code_xyz", logs)

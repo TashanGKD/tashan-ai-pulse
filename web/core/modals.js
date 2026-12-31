@@ -1,4 +1,5 @@
 // 传书统一弹窗、二次确认框、智能定位浮层与图片灯箱
+import { attachTashanProfile } from "./tashan-profile.js";
 import { api } from "./api.js";
 import { avatarHtml, copyText, esc, identityBadgeHtml } from "./format.js";
 import { icon } from "./icons.js";
@@ -360,7 +361,7 @@ export function openSettingsModal(actions) {
     <div style="height:1px;background:var(--cs-border-light);margin:4px 0;"></div>
     <div style="font-size:12px;font-weight:500;color:var(--cs-text-3);">个人资料与状态</div>
     <div style="display:flex;gap:8px;">
-      <input class="cs-input" id="mSetNick" value="${esc(u.display_name || "")}" maxlength="24" placeholder="成员昵称" />
+      <input class="cs-input" id="mSetNick" value="${esc(u.display_name || "")}" maxlength="40" placeholder="成员昵称" />
       <button type="button" class="cs-btn" id="mSaveNick">保存</button>
     </div>
     <div style="display:flex;gap:8px;">
@@ -381,6 +382,8 @@ export function openSettingsModal(actions) {
     </div>
   `, "", {
     onMount: (root, mid) => {
+      const nick = root.querySelector("#mSetNick");
+      attachTashanProfile(nick, "display_name", state, nick.parentElement);
       root.querySelector("#mSetSound").onclick = (e) => {
         const next = !state.soundEnabled;
         setPref("soundEnabled", "cs_sound", next);
@@ -507,6 +510,7 @@ export function openCreateOrJoinOrgModal(actions, { initialCode = "" } = {}) {
     </div>
   `, "", {
     onMount: (root, mid) => {
+      attachTashanProfile(root.querySelector("#mJoinReal"), "real_name", state);
       const codeInp = root.querySelector("#mJoinCode");
       const prevEl = root.querySelector("#mJoinPreview");
       const loadPreview = async (code) => {

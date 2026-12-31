@@ -489,16 +489,16 @@
     .acct-name, #milestoneText, #toolSummaryTitle, #activityTimelineTitle { overflow-wrap: anywhere; }
     .acct-top > div { min-width: 0; max-width: 100%; }
     .chip-btn.nickname-edit { height: 25px; padding: 0 8px; font-size: 12px; color: #246D6D; }
-    #nicknameDialog, #claimDialog {
+    #nicknameDialog, #claimDialog, #teamNameDialog {
       margin: auto; max-width: min(414px, calc(100vw - 28px)); border: 1px solid var(--border);
       color: var(--ink); padding: 23px; box-shadow: 0 22px 70px #102C3130;
     }
-    #nicknameDialog::backdrop, #claimDialog::backdrop { background: rgba(8,33,37,.36); backdrop-filter: blur(3px); }
-    #nicknameDialog h2, #claimDialog h2 { margin: 0; font-size: 18px; }
+    #nicknameDialog::backdrop, #claimDialog::backdrop, #teamNameDialog::backdrop { background: rgba(8,33,37,.36); backdrop-filter: blur(3px); }
+    #nicknameDialog h2, #claimDialog h2, #teamNameDialog h2 { margin: 0; font-size: 18px; }
     #nicknameHint, #claimHint { color: var(--ink-2); font-size: 13px; margin: 7px 0 20px; }
     #nicknameDialog label { display: flex; justify-content: space-between; }
-    #nicknameDialog footer, #claimDialog footer { display: flex; justify-content: end; gap: 9px; margin-top: 19px; }
-    #nicknameDialog footer button, #claimDialog footer button { width: auto; height: 37px; padding: 0 17px; border-radius: 8px; }
+    #nicknameDialog footer, #claimDialog footer, #teamNameDialog footer { display: flex; justify-content: end; gap: 9px; margin-top: 19px; }
+    #nicknameDialog footer button, #claimDialog footer button, #teamNameDialog footer button { width: auto; height: 37px; padding: 0 17px; border-radius: 8px; }
     #nicknameDialog .btn-primary { background: #226F70; }
     #nicknameDialog .btn-primary:hover { background: #15585A; }
     #nicknameError:empty { display: none; }
@@ -1575,6 +1575,7 @@
             </button>
             <div class="user-menu-pop hidden" id="pubUserPop">
               <button type="button" class="user-menu-item" id="pubMenuWorkspace">进入我的空间</button>
+              <a class="user-menu-item hidden" id="pubMenuProfile" href="https://world.tashan.chat/sso/account" target="_blank" rel="noopener noreferrer">他山用户中心 ↗</a>
               <button type="button" class="user-menu-item" id="pubMenuPw">修改密码</button>
               <div style="height:1px; background:var(--border); margin:4px 6px;"></div>
               <button type="button" class="user-menu-item danger" id="pubMenuLogout">退出登录</button>
@@ -2687,6 +2688,20 @@
     </form>
   </dialog>
 
+  <dialog id="teamNameDialog" class="modal" aria-labelledby="teamNameTitle">
+    <form id="teamNameForm" method="dialog">
+      <h2 id="teamNameTitle">修改团内实名</h2>
+      <div class="field">
+        <label for="teamNameInput">真实姓名（2–24 字，仅在本团队内展示）</label>
+        <input id="teamNameInput" autocomplete="off" required autofocus minlength="2" maxlength="24">
+      </div>
+      <footer>
+        <button type="button" class="chip-btn" id="teamNameCancel">取消</button>
+        <button type="submit" class="btn-primary" value="save">保存实名</button>
+      </footer>
+    </form>
+  </dialog>
+
   <dialog id="claimDialog" class="modal" aria-labelledby="claimTitle" aria-describedby="claimHint">
     <form id="claimForm">
       <h2 id="claimTitle">认领旧账号</h2>
@@ -3066,6 +3081,9 @@
       syncPubAuthBar(null);
       if ($("pubUserPop")) $("pubUserPop").classList.add("hidden");
       $("nicknameDialog").close();
+      $("teamNameDialog").close("cancel");
+      $("teamJoinModal").classList.add("hidden");
+      $("tjRealName").value = $("teamNameInput").value = "";
       $("claimDialog").close();
       $("pwModalMask").classList.add("hidden");
       $("appView").classList.add("hidden");
@@ -3123,6 +3141,7 @@
 
     function syncPubAuthBar(user) {
       const authed = Boolean(user);
+      $("pubMenuProfile").classList.toggle("hidden", !state.ssoEnabled || !user?.sso_sub);
       if (state.ssoEnabled) {
         $("manualRegisterBtn").textContent = authed ? "进入我的空间" : "他山账号登录 / 注册";
         for (const id of ["pubMenuPw", "changePwBtn", "sideChangePwBtn"]) {
@@ -3163,6 +3182,15 @@
 
     function showApp(user, stayOnWebsite) {
       state.user = user;
+      if (state.ssoEnabled && user.sso_sub) {
+        import("./web/core/tashan-profile.js").then(({ attachTashanProfile }) => {
+          if (state.user !== user) return;
+          for (const id of ["nicknameInput", "teamNameInput", "tjRealName"]) {
+            const input = $(id);
+            attachTashanProfile(input, id === "nicknameInput" ? "display_name" : "real_name", state);
+          }
+        });
+      }
       const uname = user.display_name || user.username || "";
       $("userName").textContent = uname;
       if ($("sideUserName")) $("sideUserName").textContent = uname;
@@ -5239,8 +5267,15 @@
         }
         if ($("editMyTeamRealNameBtn") && activeTeam) {
           $("editMyTeamRealNameBtn").onclick = async () => {
-            const val = prompt(`请输入你在「${activeTeam.name}」团队内的真实姓名（2–24 字，团队内展示为：实名（昵称））：`, myRealName);
-            if (val === null) return;
+            const dialog = $("teamNameDialog");
+            $("teamNameTitle").textContent = "修改「" + activeTeam.name + "」团内实名";
+            $("teamNameInput").value = myRealName;
+            $("teamNameCancel").onclick = () => dialog.close("cancel");
+            dialog.returnValue = "";
+            dialog.showModal();
+            await new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
+            if (dialog.returnValue !== "save") return;
+            const val = $("teamNameInput").value;
             const r = await fetch("api/teams/my-real-name", {
               method: "POST", credentials: "same-origin",
               headers: { "Content-Type": "application/json" },
@@ -7011,6 +7046,7 @@
       const cleanCode = String(code || "").trim().toUpperCase();
       if (!cleanCode) return;
       $("tjCode").value = cleanCode;
+      $("tjRealName").value = "";
       $("tjFeedback").style.color = "var(--t1-primary-deep)";
       $("tjFeedback").textContent = "正在核验邀请码…";
       $("tjTitle").textContent = "加入团队";
