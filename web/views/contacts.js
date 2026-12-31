@@ -1,5 +1,6 @@
 // 传书通讯录与资料主页：D2 (AI 主页) · D5 (桌面组织主页) · M4 (手机通讯录) · M5 (个人主页) · M7 (手机组织主页)
 // 修复：全路径接入 navStack 返回栈、搜索不断中文 IME、支持组织 AI 检索、接入组织审批/审核开关/实名/退团、复用现有邀请码
+import { attachTashanProfile } from "../core/tashan-profile.js";
 import { api } from "../core/api.js";
 import { avatarHtml, copyText, esc, identityBadgeHtml } from "../core/format.js";
 import { icon } from "../core/icons.js";
@@ -706,6 +707,7 @@ function renderOrgProfile(stageEl, p, actions) {
     `, `<button type="button" class="cs-btn cs-btn-primary" id="mOrgRealSave">保存实名</button>`, {
       maxWidth: 400,
       onMount: (r, mid) => {
+        attachTashanProfile(r.querySelector("#mOrgReal"), "real_name", state);
         r.querySelector("#mOrgRealSave").onclick = async () => {
           const real_name = (r.querySelector("#mOrgReal").value || "").trim();
           if (real_name.length < 2) { showNotice("请填写至少 2 个字的真实姓名", true); return; }

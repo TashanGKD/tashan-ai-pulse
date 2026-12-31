@@ -1,4 +1,5 @@
 // 统一「设置」中心（Antigravity / Codex 风格：收口账号、设备与算力、小玉与外观、关于与更新、管理员控制台）
+import { attachTashanProfile } from "../core/tashan-profile.js";
 import { api } from "../core/api.js";
 import { esc } from "../core/format.js";
 import { icon } from "../core/icons.js";
@@ -310,7 +311,7 @@ export function renderSettingsStage(stageEl, actions) {
       <div class="cs-set-card">
         <div class="cs-set-sec">个人资料</div>
         <div style="display:flex;gap:8px;">
-          <input class="cs-input" id="sSetNick" value="${esc(u.display_name || "")}" maxlength="24" placeholder="成员昵称" />
+          <input class="cs-input" id="sSetNick" value="${esc(u.display_name || "")}" maxlength="40" placeholder="成员昵称" />
           <button type="button" class="cs-btn" id="sSaveNick">保存昵称</button>
         </div>
         <div style="display:flex;gap:8px;">
@@ -379,6 +380,8 @@ export function renderSettingsStage(stageEl, actions) {
       showNotice("接收策略已保存");
     } catch (err) { showNotice(err.message, true); }
   });
+  const nick = stageEl.querySelector("#sSetNick");
+  attachTashanProfile(nick, "display_name", state, nick?.parentElement);
   stageEl.querySelector("#sSaveNick")?.addEventListener("click", async (ev) => {
     const btn = ev.currentTarget;
     const v = (stageEl.querySelector("#sSetNick").value || "").trim();

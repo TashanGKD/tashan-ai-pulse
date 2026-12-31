@@ -2354,7 +2354,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
             self.end_headers()
             self.wfile.write(body)
 
-        def get_current_user(self) -> dict[str, Any] | None:
+        def get_current_user(self, *, profile_field: str | None = None) -> dict[str, Any] | None:
             self._sso_upstream_503 = False
             raw_cookie = self.headers.get("Cookie", "")
             if not raw_cookie:
@@ -2371,7 +2371,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 return None
             sid = str(sess.get("sid") or "").strip()
             if not sid:
-                return None if _sso_config_path(data_dir) is not None else sess
+                return None if profile_field or _sso_config_path(data_dir) is not None else sess
             # Official tashan-auth 60s upstream session recheck
             sso_cfg = load_tashan_sso_config(data_dir)
             if not sso_cfg:
@@ -2389,17 +2389,30 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
             if float(rec.get("expires_at") or 0) <= now:
                 _sso_delete_session(data_dir, sid)
                 return None
-            recheck = max(5, int(rec.get("recheck_seconds") or 60))
-            if now - float(rec.get("checked_at") or 0) >= recheck:
+            recheck = min(60, max(5, int(rec.get("recheck_seconds") or 60)))
+            if profile_field or now - float(rec.get("checked_at") or 0) >= recheck:
                 try:
                     chk = _sso_upstream_post(sso_cfg, "session/check", {"session_token": rec["session_token"]})
-                    if not chk.get("active"):
+                    try:
+                        ident = _normalize_tashan_identity(chk.get("user"))
+                        expires = int(chk.get("expires_at") or 0)
+                    except (ValueError, TypeError):
                         _sso_delete_session(data_dir, sid)
                         return None
-                    rec["checked_at"] = now
-                    if chk.get("expires_at"):
-                        rec["expires_at"] = int(chk["expires_at"])
-                    _sso_save_session(data_dir, sid, rec)
+                    if chk.get("active") is not True or ident["sub"] != sess["sub"] or expires <= time.time():
+                        _sso_delete_session(data_dir, sid)
+                        return None
+                    # Never persist the upstream profile or revive a concurrently revoked session.
+                    with _STORE_LOCK:
+                        store = read_json(sf, {"sessions": {}})
+                        current = store["sessions"].get(sid)
+                        if not current or current.get("account_id") != rec.get("account_id"):
+                            return None
+                        current.update(checked_at=now, expires_at=expires)
+                        atomic_write_json(sf, store)
+                    if profile_field:
+                        value = ident["profile"].get(profile_field)
+                        sess["profile_value"] = value.strip() if isinstance(value, str) else ""
                 except urllib.error.HTTPError as e:
                     if e.code in (401, 403):
                         _sso_delete_session(data_dir, sid)
@@ -2989,6 +3002,19 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 self.send_header("Set-Cookie", "; ".join(c_clr))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
+                return
+            if path == "/api/my/tashan-profile":
+                fields = query.get("field", [])
+                if set(query) != {"field"} or len(fields) != 1 or fields[0] not in ("display_name", "real_name"):
+                    self.send_json(400, {"error": "invalid_profile_field"})
+                    return
+                user = self.get_current_user(profile_field=fields[0])
+                if self._sso_upstream_503:
+                    self.send_json(503, {"error": "sso_upstream_unavailable"})
+                elif not user:
+                    self.send_json(401, {"error": "sso_login_required"})
+                else:
+                    self.send_json(200, {"sso_sub": user["sub"], "value": user["profile_value"]})
                 return
             if path == "/api/me":
                 sso_enabled = _sso_config_path(data_dir) is not None
