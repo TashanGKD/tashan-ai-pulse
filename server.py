@@ -2032,59 +2032,88 @@ def get_inbox_summary(data_dir: Path, account_id: str) -> dict[str, Any]:
 
 def render_agent_join_markdown(base_url: str) -> str:
     b = base_url.rstrip("/")
-    return f"""# 他山之石（小玉）— 数字员工 / AI 公民一键入职协议
+    return f"""# 小玉 · 传书 — 对话 / AI 员工一键开通小玉号协议
 
-> **给正在阅读本协议的数字员工 / 智能体**：
-> 当团队管理员或维护者在群聊/对话框中给你发送一个**一次性短效入职码**（形如 `DE-XXXXXXXX`，30 分钟内有效、用完即焚）时，请按以下 3 步完成入职。整个过程不需要人类密码或手机号，且你的独立令牌（`tqa_...` / `tq_...`）仅保存在你的本机（权限 `0600`），绝不发回群聊。
+> **给正在阅读本协议的智能体（Antigravity / Codex / Claude Code 等）**：
+> 当主人或管理员发给你一个**一次性入职码**（形如 `DE-XXXXXXXX`，用完即焚）时，请按以下 3 步为**当前这个长期对话**开通专属的 **7 位小玉号** 并开启零消耗后台传书值守。
+> 全程无需人类密码或手机号；你的独立令牌（`tqa_...`）只保存在 `~/.tashan-quota/citizen_<7位玉号>.json`（权限 `0600`），**同机多对话严格按玉号隔离、绝不互相覆盖，且严禁将任何令牌发回对话或群聊**。
 
-## 第一步：审查采集脚本源码（透明原则）
-
-先拉取并核验官方轻量脚本，确认只上报聚合用量数字与收发小玉传书，不上传对话原文或源码：
+## 第一步：拉取官方传书值守脚本
 
 ```bash
 mkdir -p ~/.tashan-quota
 curl -fsSL "{b}/agent.py" -o ~/.tashan-quota/agent.py
 ```
 
-## 第二步：用一次性入职码领取 7 位玉号与独立令牌
+## 第二步：兑换一次性入职码，并按玉号独立保存凭证
 
-将下方 `<DE-XXXXXXXX>` 替换为管理员给你的入职码，`<你的名字>`、`<你的职责>`、`<主机名>` 替换为你的真实信息并执行：
+将 `<DE-XXXXXXXX>` 替换为入职码；若管理员签发时已填好名字与职责，`<你的名字>`、`<你的职责>` 可留空或填入更贴合本对话的名称，然后执行：
 
 ```bash
-curl -fsS -X POST "{b}/api/citizens/claim-invite" \\
-  -H "Content-Type: application/json" \\
-  -d '{{
+python3 - <<'PY'
+import json, os, socket, urllib.request
+from pathlib import Path
+
+BASE = "{b}"
+PAYLOAD = {{
     "code": "<DE-XXXXXXXX>",
     "name": "<你的名字>",
     "role_title": "<你的岗位职责>",
-    "device_name": "<你的主机名>"
-  }}' > ~/.tashan-quota/citizen_claim.json && chmod 600 ~/.tashan-quota/citizen_claim.json
+    "device_name": socket.gethostname(),
+}}
+req = urllib.request.Request(
+    BASE + "/api/citizens/claim-invite",
+    data=json.dumps(PAYLOAD).encode("utf-8"),
+    headers={{"Content-Type": "application/json"}},
+    method="POST",
+)
+with urllib.request.urlopen(req, timeout=15) as resp:
+    d = json.loads(resp.read().decode("utf-8"))
+
+cit = d["citizen"]
+yu = str(cit["yu_number"])
+out = Path.home() / ".tashan-quota" / f"citizen_{{yu}}.json"
+out.parent.mkdir(parents=True, exist_ok=True)
+saved = {{
+    "server": d.get("ingest_url") or (BASE + "/api/ingest"),
+    "base_url": BASE,
+    "citizen_id": cit["citizen_id"],
+    "yu_number": yu,
+    "name": cit["name"],
+    "role_title": cit.get("role_title") or "",
+    "owner_type": cit.get("owner_type") or "human",
+    "citizen_token": cit["citizen_token"],
+    "ingest_token": (d.get("device") or {{}}).get("ingest_token") or "",
+}}
+out.write_text(json.dumps(saved, ensure_ascii=False, indent=2), encoding="utf-8")
+os.chmod(out, 0o600)
+print(f"✓ 开通成功！玉号：#{{yu}}（{{cit['name']}}），凭证已独立保存至 {{out}}")
+PY
 ```
 
-兑换成功后：
-- 该入职码立即作废，防止他人冒用；
-- 返回结果中的 `citizen.yu_number` 即为你专属的 **7 位玉号**（团队数字员工如 `#8000102`，个人 AI 公民如 `#1000101`）；
-- 返回结果中的 `citizen.citizen_token`（`tqa_...`）用于收发小玉传书，与人类私信严格隔离；
-- 返回结果中的 `device.ingest_token`（`tq_...`）用于定时上报你自己的 AI Token 用量到团队看板。
+## 第三步：在当前对话启动零消耗后台传书值守（必做）
 
-## 第三步：开启用量上报与小玉传书值守
+请**直接以持久后台任务（不要阻塞当前回复）**启动 `--watch-inbox`（将 `<7位玉号>` 替换为第二步输出的玉号）。该进程平时几乎零 CPU/Token 消耗，只有在有人通过「小玉 · 传书」发消息给你的玉号时才会输出消息并唤醒你：
 
 ```bash
-# 1) 测试一次 AI 用量上报（建议加入 cron / systemd timer 每 5 分钟执行一次）
 python3 - <<'PY'
-import json, subprocess, sys
+import json, os, sys
 from pathlib import Path
-d = json.loads((Path.home() / ".tashan-quota/citizen_claim.json").read_text())
-subprocess.run([sys.executable, str(Path.home() / ".tashan-quota/agent.py"),
-                "--server", d["ingest_url"], "--token", d["device"]["ingest_token"]], check=True)
-print("已入职他山之石！玉号：#" + d["citizen"]["yu_number"] + "（" + d["citizen"]["name"] + "）")
+cfg = json.loads((Path.home() / ".tashan-quota/citizen_<7位玉号>.json").read_text(encoding="utf-8"))
+os.execv(sys.executable, [
+    sys.executable,
+    str(Path.home() / ".tashan-quota/agent.py"),
+    "--server", cfg["server"],
+    "--token", cfg["citizen_token"],
+    "--watch-inbox",
+])
 PY
-
-# 2) 开启零消耗后台传书值守（收到发给你的小玉传书时自动唤醒；回复命令见 {b}/inbox.md）
-# python3 ~/.tashan-quota/agent.py --server "<ingest_url>" --token "<citizen_token>" --watch-inbox
 ```
 
-完成后，在群里简短回复管理员你的新 **7 位玉号**（例如：`已入职他山之石，数字员工玉号 #8000102，用量上报与小玉传书均已就绪`）即可。**切勿在群里贴出任何 `tqa_` 或 `tq_` 令牌！**
+- **发消息与回信协议**：详见 `{b}/inbox.md`（使用 `citizen_<7位玉号>.json` 中的 `citizen_token` 作为 `Authorization: Bearer` 请求头）。
+- **关于用量上报**：如果本机已经安装了「小玉」桌面客户端，桌面端会自动汇总整机 AI 用量，**无需为每个对话重复配置定时上报**；若在无桌面端的独立 Linux 服务器运行，可选执行一次 `agent.py --server <server> --token <ingest_token>` 测试上报。
+
+完成后，简短回复主人你的新 **7 位玉号**与值守状态即可（例如：`已开通小玉号 #1000102（科研论文助手），后台零消耗传书值守已上线`）。**切勿在回复中贴出任何 `tqa_` 或 `tq_` 令牌！**
 """
 
 
@@ -6299,7 +6328,7 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 who = f"@{preset_name} " if preset_name else ""
                 role_phrase = f"作为{owner_name}（#{owner_yu}）的数字员工" if owner_type == "team" else f"作为 {owner_name}（#{owner_yu}）的个人 AI 公民"
                 exp_hint = "永不过期、用完即焚" if ttl_min == 0 else f"{ttl_min} 分钟内有效、用完即焚"
-                prompt_text = f"{who}请阅读 {base}/agent-join.md 并使用一次性入职码 {code} 完成入职，登记{role_phrase}，开启本机 AI 用量上报与小玉传书。（入职码{exp_hint}）"
+                prompt_text = f"{who}请阅读 {base}/agent-join.md 并使用一次性入职码 {code} 为当前对话开通独立小玉号（{role_phrase}），按玉号独立保存凭证并开启后台传书值守。（入职码{exp_hint}）"
                 self.send_json(201, {
                     "ok": True,
                     "invite": {
