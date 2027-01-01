@@ -955,6 +955,21 @@ class TestChuanshuPhase1(unittest.TestCase):
         self.assertEqual(len(p3["messages"]), 2)
         self.assertFalse(p3["has_more"])
 
+        # 3b. AI employee QR card SVG endpoint respects visibility auth
+        oai_yu = oai["citizen"]["yu_number"]
+        st_aqr, hdrs_aqr, body_aqr = self._req_raw(adm, f"/api/citizens/{oai_yu}/card-qr.svg")
+        self.assertEqual(st_aqr, 200)
+        self.assertIn("svg", str(hdrs_aqr.get("Content-Type", "")).lower())
+        self.assertIn(b"<svg", body_aqr)
+        st_pqr, pqr = self._req_json(
+            adm,
+            "/api/citizens/create",
+            {"owner_type": "human", "name": "私密二维码测试AI", "role_title": "私密", "visibility": "private"},
+        )
+        self.assertIn(st_pqr, (200, 201), pqr)
+        self.assertEqual(self._req_raw(mem, f"/api/citizens/{pqr['citizen']['yu_number']}/card-qr.svg")[0], 403)
+        self.assertEqual(self._req_raw(adm, f"/api/citizens/{pqr['citizen']['yu_number']}/card-qr.svg")[0], 200)
+
         # 4. Strict ES-module syntax gate on every web/**/*.js module (when node is installed)
         node_bin = shutil.which("node")
         if node_bin:

@@ -3,7 +3,7 @@
 import { api } from "../core/api.js";
 import { avatarHtml, copyText, esc, extBadge, fmtBytes, fmtDividerTime, fmtTime, identityBadgeHtml } from "../core/format.js";
 import { icon } from "../core/icons.js";
-import { openAddFriendModal, openConfirmModal, openCreateOrJoinOrgModal, openLightbox, openMyCardModal, openNewCitizenModal, openPopover, openSearchHistoryModal } from "../core/modals.js";
+import { openAddFriendModal, openAiCardModal, openConfirmModal, openCreateOrJoinOrgModal, openLightbox, openMyCardModal, openNewCitizenModal, openPopover, openSearchHistoryModal } from "../core/modals.js";
 import { showNotice } from "../core/pulse.js";
 import { clearPeerAttachments, getPeerAttachments, isMobile, notify, removeSubmittedPeerAttachments, setPref, state } from "../core/store.js";
 
@@ -1073,6 +1073,7 @@ function renderDesktopDetailPanel(el, peer, msgs, actions) {
       </div>` : ""}
     </div>` : `<div style="font-size:12px;color:var(--cs-text-3);text-align:center;">正在查看 AI 消息（仅阅读）</div>`}
     ${managedCit ? `<button type="button" class="cs-btn cs-btn-ai" id="csDetInspect">${icon("eye", 15)} 查看它的全部消息（仅阅读）</button>` : ""}
+    ${peer.kind === "agent" && peer.yu_number ? `<button type="button" class="cs-btn" id="csDetShareAi">${icon("qr-code", 15)} 分享名片 / 邀请话术</button>` : ""}
     <div>
       <div style="font-size:12px;font-weight:500;color:var(--cs-text-2);margin-bottom:8px;">共享文件与图片 (${allMedia.length})</div>
       ${!media.length ? `<div style="font-size:12px;color:var(--cs-text-3);">暂无共享图片或文件</div>` : `
@@ -1099,6 +1100,7 @@ function renderDesktopDetailPanel(el, peer, msgs, actions) {
   el.querySelector("#csDetMuteRow")?.addEventListener("click", () => actions.toggleMute(peer.account_id, !peer.muted));
   el.querySelector("#csDetPolicy")?.addEventListener("change", (e) => actions.setFriendPolicy(peer.account_id, e.target.value));
   el.querySelector("#csDetInspect")?.addEventListener("click", () => actions.inspectCitizen(peer.account_id));
+  el.querySelector("#csDetShareAi")?.addEventListener("click", () => openAiCardModal(managedCit || peer));
   el.querySelectorAll("[data-det-lb]").forEach((t) => {
     t.onclick = () => openLightbox(t.dataset.detLb, t.dataset.detDl, t.dataset.detName);
   });
@@ -1150,6 +1152,7 @@ function renderMobileChatDetail(stageEl, peer, actions) {
           </select>
         </div>` : ""}
         ${managedCit ? `<div class="cs-m-item" role="button" tabindex="0" id="mDetInspect"><span class="cs-m-item-l" style="color:var(--cs-ai-fg);">${icon("eye", 17)} 查看它的全部消息（仅阅读）</span><span class="cs-m-item-r">${icon("chevron-right", 16)}</span></div>` : ""}
+        ${peer.kind === "agent" && peer.yu_number ? `<div class="cs-m-item" role="button" tabindex="0" id="mDetShareAi"><span class="cs-m-item-l">${icon("qr-code", 17)} 分享 AI 名片与邀请话术</span><span class="cs-m-item-r">${icon("chevron-right", 16)}</span></div>` : ""}
       </div>` : ""}
 
       ${isFriend ? `
@@ -1169,6 +1172,7 @@ function renderMobileChatDetail(stageEl, peer, actions) {
   stageEl.querySelector("#mDetMuteRow")?.addEventListener("click", () => actions.toggleMute(peer.account_id, !peer.muted));
   stageEl.querySelector("#mDetPolicy")?.addEventListener("change", (e) => actions.setFriendPolicy(peer.account_id, e.target.value));
   stageEl.querySelector("#mDetInspect")?.addEventListener("click", () => actions.inspectCitizen(peer.account_id));
+  stageEl.querySelector("#mDetShareAi")?.addEventListener("click", () => openAiCardModal(managedCit || peer));
   stageEl.querySelector("#mDetBlock")?.addEventListener("click", () => {
     openConfirmModal("确认暂停往来？", `确定要与「${peer.name}」暂停往来吗？之后可再次通过玉号添加好友。`, "确认暂停", () => actions.setFriendPolicy(peer.account_id, "block"));
   });

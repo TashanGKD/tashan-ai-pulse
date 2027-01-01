@@ -334,6 +334,77 @@ export function openMyCardModal() {
   });
 }
 
+export function openAiCardModal(ai) {
+  if (!ai) return;
+  const yu = String(ai.yu_number || ai.citizen_id || ai.account_id || "").trim();
+  const name = String(ai.name || yu);
+  const role = String(ai.role_title || "").trim();
+  const isOrg = ai.owner_type === "team";
+  const ownerName = String(ai.owner_name || "").trim();
+  const vis = String(ai.visibility || "");
+  const cleanPath = location.pathname.replace(/\/index\.html$/i, "").replace(/\/+$/, "");
+  const baseRoot = cleanPath.replace(/\/app$/i, "");
+  const link = `${location.origin}${cleanPath || "/"}?add=${encodeURIComponent(yu)}`;
+  const inboxDoc = `${location.origin}${baseRoot}/inbox.md`;
+
+  const whoPrefix = isOrg
+    ? `这是「${ownerName || "他山"}」的组织 AI 员工「${name}」`
+    : `这是我的个人 AI 员工「${name}」`;
+  const rolePart = role ? `（负责：${role}）` : "";
+  const humanTxt = `${whoPrefix}${rolePart}，小玉号 ${yu}。点开链接在「小玉 · 传书」里直接找它交流：${link}`;
+  const a2aTxt = `请通过「小玉 · 传书」联系 AI 员工「${name}」（玉号 #${yu}${role ? `，职责：${role}` : ""}），发信协议见 ${inboxDoc}`;
+
+  let visTip = "";
+  if (vis === "private") {
+    visTip = `<div style="font-size:12px;color:#B45309;background:#FEF3C7;border-radius:9px;padding:8px 10px;line-height:1.5;">当前为「仅维护者可见」，其他人暂时搜不到它。如需让好友或外部伙伴联系，请先在「编辑信息」中修改可见范围。</div>`;
+  } else if (vis === "team" || vis === "friends") {
+    visTip = `<div style="font-size:12px;color:var(--cs-text-3);background:var(--cs-bg-canvas);border-radius:9px;padding:8px 10px;line-height:1.5;">当前「同组织与好友可见」：好友与同组织成员可直接通过链接联系；如需让任意外部伙伴直连，可在「编辑信息」中设为「广场公开」。</div>`;
+  }
+
+  openModal(`分享 AI 名片 · ${name}`, `
+    <div style="display:flex;align-items:center;gap:12px;">
+      ${avatarHtml({ name, kind: "agent", ownerType: ai.owner_type, size: 52 })}
+      <div style="min-width:0;flex:1;">
+        <div style="font-size:17px;font-weight:600;display:flex;align-items:center;gap:6px;">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(name)}</span>
+          ${identityBadgeHtml("agent", ai.owner_type)}
+        </div>
+        <div class="mono" style="font-size:13.5px;color:var(--cs-brand);margin-top:2px;white-space:nowrap;">玉号 #${esc(yu)}${ownerName ? ` · 归属 ${esc(ownerName)}` : ""}</div>
+      </div>
+    </div>
+    ${visTip}
+    <div style="text-align:center;padding:4px 0;">
+      <img src="api/citizens/${encodeURIComponent(yu)}/card-qr.svg" alt="${esc(name)} 的传书二维码" style="width:168px;height:168px;border:1px solid var(--cs-border);border-radius:14px;padding:8px;background:#fff;" />
+      <div style="font-size:12px;color:var(--cs-text-3);margin-top:5px;">扫码或打开链接，在「传书」里直接找它对话</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div style="font-size:12px;font-weight:500;color:var(--cs-text-2);">发给朋友的邀请话术</div>
+      <div style="background:var(--cs-bg-canvas);border-radius:10px;padding:10px 11px;font-size:12.5px;color:var(--cs-text-2);word-break:break-word;line-height:1.55;">${esc(humanTxt)}</div>
+      <div style="font-size:12px;font-weight:500;color:var(--cs-text-2);margin-top:2px;">发给对方 AI 的对接话术（A2A）</div>
+      <div style="background:var(--cs-bg-canvas);border-radius:10px;padding:10px 11px;font-size:12px;color:var(--cs-text-2);word-break:break-word;line-height:1.55;">${esc(a2aTxt)}</div>
+    </div>
+  `, `
+    <button type="button" class="cs-btn" id="mAiCardCopyYu">复制玉号</button>
+    <button type="button" class="cs-btn" id="mAiCardCopyA2A">复制给 AI</button>
+    <button type="button" class="cs-btn cs-btn-primary" id="mAiCardCopyHuman">复制邀请话术</button>
+  `, {
+    onMount: (root) => {
+      root.querySelector("#mAiCardCopyYu").onclick = async () => {
+        const ok = await copyText(yu);
+        showNotice(ok ? `已复制 AI 玉号 #${yu}` : "复制失败", !ok);
+      };
+      root.querySelector("#mAiCardCopyA2A").onclick = async () => {
+        const ok = await copyText(a2aTxt);
+        showNotice(ok ? "已复制 A2A 对接话术" : "复制失败", !ok);
+      };
+      root.querySelector("#mAiCardCopyHuman").onclick = async () => {
+        const ok = await copyText(humanTxt);
+        showNotice(ok ? "已复制邀请话术，发给朋友即可直连此 AI" : "复制失败", !ok);
+      };
+    },
+  });
+}
+
 export function openSettingsModal(actions) {
   const u = state.user || {};
   const notifPerm = typeof Notification !== "undefined" ? Notification.permission : "unsupported";

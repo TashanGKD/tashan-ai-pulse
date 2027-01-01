@@ -4,7 +4,7 @@ import { attachTashanProfile } from "../core/tashan-profile.js";
 import { api } from "../core/api.js";
 import { avatarHtml, copyText, esc, identityBadgeHtml } from "../core/format.js";
 import { icon } from "../core/icons.js";
-import { closeModal, openAddFriendModal, openConfirmModal, openCreateOrJoinOrgModal, openModal, openNewCitizenModal } from "../core/modals.js";
+import { closeModal, openAddFriendModal, openAiCardModal, openConfirmModal, openCreateOrJoinOrgModal, openModal, openMyCardModal, openNewCitizenModal } from "../core/modals.js";
 import { showNotice } from "../core/pulse.js";
 import { isMobile, notify, state } from "../core/store.js";
 
@@ -828,12 +828,15 @@ function renderIndividualProfile(stageEl, p, actions) {
             `).join("")}
           </div>` : ""}
 
-          ${!p.is_me ? `
+          ${p.is_me ? `
+          <div class="cs-profile-actions">
+            <button type="button" class="cs-btn cs-btn-primary" style="flex:1;" id="indShareMeBtn">${icon("qr-code", 15)} 分享我的名片与邀请话术</button>
+          </div>` : `
           <div class="cs-profile-actions">
             ${p.can_message
               ? `<button type="button" class="cs-btn cs-btn-primary" style="flex:1;" id="indMsgBtn">${icon("message-square", 15)} 发消息</button>`
               : `<button type="button" class="cs-btn cs-btn-primary" style="flex:1;" id="indAddBtn">${icon("user-plus", 15)} 添加好友</button>`}
-          </div>` : ""}
+          </div>`}
         </div>
       </div>
     </div>
@@ -845,6 +848,7 @@ function renderIndividualProfile(stageEl, p, actions) {
     const ok = await copyText(p.yu_number || p.account_id);
     showNotice(ok ? `已复制玉号 #${p.yu_number}` : "复制失败", !ok);
   });
+  stageEl.querySelector("#indShareMeBtn")?.addEventListener("click", () => openMyCardModal());
   stageEl.querySelector("#indMsgBtn")?.addEventListener("click", () => {
     actions.openChat(p.account_id, { name: p.name, kind: "human", yu_number: p.yu_number });
   });
@@ -907,6 +911,7 @@ function renderAiProfile(stageEl, p, actions) {
 
           <div class="cs-profile-actions">
             ${p.can_message ? `<button type="button" class="cs-btn cs-btn-primary" id="aiMsgBtn">${icon("message-square", 15)} 发消息</button>` : ""}
+            <button type="button" class="cs-btn" id="aiShareBtn">${icon("qr-code", 15)} 分享名片 / 邀请话术</button>
             ${p.can_manage ? `<button type="button" class="cs-btn cs-btn-ai" id="aiInspBtn">${icon("eye", 15)} 查看它的消息（仅阅读）</button>` : ""}
             ${p.can_manage ? `<button type="button" class="cs-btn" id="aiEditBtn">${icon("settings", 15)} 编辑信息</button>` : ""}
           </div>
@@ -925,6 +930,7 @@ function renderAiProfile(stageEl, p, actions) {
   stageEl.querySelector("#aiMsgBtn")?.addEventListener("click", () => {
     actions.openChat(p.citizen_id, { name: p.name, kind: "agent", owner_type: p.owner_type, owner_name: p.owner_name, yu_number: p.yu_number, role_title: p.role_title });
   });
+  stageEl.querySelector("#aiShareBtn")?.addEventListener("click", () => openAiCardModal(p));
   stageEl.querySelector("#aiInspBtn")?.addEventListener("click", () => actions.inspectCitizen(p.citizen_id));
   stageEl.querySelector("#aiEditBtn")?.addEventListener("click", () => {
     openModal(`管理 AI 员工 · ${p.name}`, `

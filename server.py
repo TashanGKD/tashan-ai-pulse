@@ -3157,6 +3157,42 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                 self.end_headers()
                 self.wfile.write(svg_bytes)
                 return
+            if path.startswith("/api/citizens/") and path.endswith("/card-qr.svg"):
+                ident = self.resolve_auth_account()
+                if not ident:
+                    self.send_json(401, {"error": "unauthorized"})
+                    return
+                viewer_id = ident[0]
+                user_sess = self.get_current_user()
+                viewer_role = str((user_sess or {}).get("r") or "member")
+                key = unquote(path[len("/api/citizens/"):-len("/card-qr.svg")]).strip("/")
+                citizens = (ensure_ai_citizens(data_dir).get("citizens") or {})
+                cit_obj = citizens.get(key) or next((c for c in citizens.values() if str(c.get("yu_number") or "") == key), None)
+                if not cit_obj or cit_obj.get("status") != "active":
+                    self.send_json(404, {"error": "not_found"})
+                    return
+                fstore = ensure_friends_store(data_dir)
+                if not can_see_citizen_card(data_dir, fstore, viewer_id, cit_obj, viewer_role):
+                    self.send_json(403, {"error": "forbidden"})
+                    return
+                cit_yu = str(cit_obj.get("yu_number") or cit_obj.get("citizen_id") or "")
+                base_origin = str(self.headers.get("X-Forwarded-Origin") or "").strip()
+                if not base_origin:
+                    host = str(self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "preview.tashan.ac.cn").strip()
+                    is_local = host.split(":")[0] in ("127.0.0.1", "localhost")
+                    proto = str(self.headers.get("X-Forwarded-Proto") or ("http" if is_local else "https")).strip()
+                    prefix = "/quota" if "tashan.ac.cn" in host else ""
+                    base_origin = f"{proto}://{host}{prefix}"
+                card_url = f"{base_origin.rstrip('/')}/app?add={cit_yu}"
+                svg_bytes = qr_svg.render_qr_svg(card_url, module_px=7, border=3).encode("utf-8")
+                self.send_response(200)
+                self.send_common_headers()
+                self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
+                self.send_header("Cache-Control", "private, max-age=300")
+                self.send_header("Content-Length", str(len(svg_bytes)))
+                self.end_headers()
+                self.wfile.write(svg_bytes)
+                return
             if path == "/api/my/teams":
                 user = self.get_current_user()
                 if not user:
