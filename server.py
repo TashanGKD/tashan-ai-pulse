@@ -6626,6 +6626,10 @@ def make_handler(secret: bytes, data_dir: Path, secure_cookie: bool):
                         pol = str(body["ai_policy"] or "").strip().lower()
                         if pol in ("strategy_a", "manual"):
                             cit["ai_policy"] = pol
+                    if "status" in body:
+                        st_v = str(body["status"] or "").strip().lower()
+                        if st_v in ("active", "disabled"):
+                            cit["status"] = st_v
                     if body.get("rotate_token") is True:
                         cit["citizen_token"] = f"tqa_{secrets.token_hex(24)}"
                     cit["updated_at"] = now_iso()

@@ -969,6 +969,12 @@ class TestChuanshuPhase1(unittest.TestCase):
         self.assertIn(st_pqr, (200, 201), pqr)
         self.assertEqual(self._req_raw(mem, f"/api/citizens/{pqr['citizen']['yu_number']}/card-qr.svg")[0], 403)
         self.assertEqual(self._req_raw(adm, f"/api/citizens/{pqr['citizen']['yu_number']}/card-qr.svg")[0], 200)
+        # Disabling an AI via /api/citizens/update immediately hides it and revokes its card/access
+        st_dis, _ = self._req_json(adm, "/api/citizens/update", {"citizen_id": pqr["citizen"]["citizen_id"], "status": "disabled"})
+        self.assertEqual(st_dis, 200)
+        self.assertEqual(self._req_raw(adm, f"/api/citizens/{pqr['citizen']['yu_number']}/card-qr.svg")[0], 404)
+        _, adm_cits_after = self._req_json(adm, "/api/citizens")
+        self.assertFalse(any(c["citizen_id"] == pqr["citizen"]["citizen_id"] for c in adm_cits_after.get("personal_citizens", [])))
 
         # 4. Strict ES-module syntax gate on every web/**/*.js module (when node is installed)
         node_bin = shutil.which("node")

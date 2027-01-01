@@ -947,8 +947,27 @@ function renderAiProfile(stageEl, p, actions) {
         <option value="friends" ${p.visibility === "friends" ? "selected" : ""}>仅好友与同组织可见</option>
         <option value="private" ${p.visibility === "private" ? "selected" : ""}>仅维护者可见</option>
       </select>
-    `, `<button type="button" class="cs-btn cs-btn-primary" id="edAiSave">保存修改</button>`, {
+    `, `
+      <button type="button" class="cs-btn cs-btn-danger" id="edAiDisable" style="margin-right:auto;">停用此 AI</button>
+      <button type="button" class="cs-btn cs-btn-primary" id="edAiSave">保存修改</button>
+    `, {
       onMount: (r, mid) => {
+        r.querySelector("#edAiDisable").onclick = () => {
+          closeModal(mid);
+          openConfirmModal(
+            `停用 AI 员工「${p.name}」？`,
+            `停用后，#${p.yu_number} 将从对话列表、通讯录和广场中下线，其通信凭证也会立即失效。`,
+            "确认停用",
+            async () => {
+              try {
+                await api.updateCitizen({ citizen_id: p.citizen_id, status: "disabled" });
+                showNotice(`已停用 #${p.yu_number} ${p.name}`);
+                actions.goBack();
+                actions.refreshAll();
+              } catch (e) { showNotice(e.message || "停用失败", true); }
+            }
+          );
+        };
         r.querySelector("#edAiSave").onclick = async (ev) => {
           const btn = ev.currentTarget;
           const nm = (r.querySelector("#edAiName").value || "").trim();
