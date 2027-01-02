@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "xiaoyu-schedule",
+  "name": "小玉日程",
+  "category": "效率工具",
+  "version": "0.1.0",
+  "author": "sezejmatthias-afk",
+  "icon_svg": "plugins/xiaoyu-schedule/icon.svg",
+  "tagline": "看一周安排，找半小时空档",
+  "description": "按周查看、编辑和完成本地日程，检查时间冲突，寻找连续 30 分钟的空档。支持 JSON 备份和手动载入 DaySpark 日程快照。",
+  "widget": "plugins/xiaoyu-schedule/widget.html",
+  "readme": "plugins/xiaoyu-schedule/README.md",
+  "permissions": [
+    "pet_bubble",
+    "clipboard"
+  ],
+  "screenshots": [
+    "plugins/xiaoyu-schedule/assets/preview.png"
+  ],
+  "default_enabled": false,
+  "slots": [
+    "web_card",
+    "pet_bubble"
+  ],
+  "design_doc": "plugins/xiaoyu-schedule/DESIGN.md",
+  "homepage": "https://github.com/TashanGKD/tashan-ai-pulse/tree/main/plugins/xiaoyu-schedule"
+}

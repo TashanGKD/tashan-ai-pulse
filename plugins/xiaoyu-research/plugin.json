@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "xiaoyu-research",
+  "name": "科研速查",
+  "category": "学习与科研",
+  "version": "0.1.0",
+  "author": "sezejmatthias-afk",
+  "icon_svg": "plugins/xiaoyu-research/icon.svg",
+  "tagline": "从关键词查到原文、页码和边界",
+  "description": "按多个关键词搜索本地文献卡，保留原文、页码和适用边界。可置顶、复制证据，或导出复习卡供小玉自习室导入。",
+  "widget": "plugins/xiaoyu-research/widget.html",
+  "readme": "plugins/xiaoyu-research/README.md",
+  "permissions": [
+    "clipboard"
+  ],
+  "screenshots": [
+    "plugins/xiaoyu-research/assets/preview.png"
+  ],
+  "default_enabled": false,
+  "slots": [
+    "web_card"
+  ],
+  "design_doc": "plugins/xiaoyu-research/DESIGN.md",
+  "homepage": "https://github.com/TashanGKD/tashan-ai-pulse/tree/main/plugins/xiaoyu-research"
+}

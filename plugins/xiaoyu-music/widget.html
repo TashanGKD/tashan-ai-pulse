@@ -1,0 +1,1048 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' file:; img-src 'self' file:; media-src 'self' blob: file:; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>小玉音乐盒</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="../pet-tokens.css" />
+    <style>
+      :root {
+        --dark: #153f39;
+        --ink: #183b35;
+        --mut: #607974;
+        --green: #247666;
+        --pale: #e9f4ef;
+        --line: #dce9e3;
+        --rust: #a54a2b;
+        --serif: 'Songti SC', 'STSong', 'SimSun', serif;
+        --lc-bg: #fff;
+        --lc-ink: var(--ink);
+        font-size: 13px;
+      }
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.5;
+      }
+      header {
+        display: none;
+      }
+      body.standalone {
+        max-width: 650px;
+        margin: auto;
+        padding: 18px;
+        background: #f4f7f2;
+      }
+      .standalone header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 2px 0 16px;
+        font-size: 19px;
+        font-family: var(--serif);
+        letter-spacing: 1px;
+      }
+      .standalone header img {
+        width: 34px;
+      }
+      .standalone header span {
+        margin-left: auto;
+        font: 11px var(--lc-font);
+        color: var(--mut);
+      }
+      .standalone #app {
+        background: white;
+        border-radius: 17px;
+        border: 1px solid var(--line);
+        padding: 16px;
+        box-shadow: 0 8px 30px #183e3210;
+      }
+      #app {
+        flex: 1;
+        min-height: 0;
+        padding: 4px 3px;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #c9ddd3 transparent;
+        overflow-wrap: anywhere;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+      #app > * {
+        flex-shrink: 0;
+      }
+      #app > .scroll {
+        flex-shrink: 1;
+        min-height: 50px;
+      }
+      h2 {
+        font-size: 17px;
+        line-height: 1.5;
+      }
+      h3 {
+        font-size: 14px;
+      }
+      p {
+        line-height: 1.7;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+        color: inherit;
+        border: 1px solid transparent;
+        background: none;
+        min-width: 0;
+      }
+      button,
+      input[type='range'] {
+        cursor: pointer;
+      }
+      button {
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        border-radius: 9px;
+        min-height: 31px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        transition:
+          background 0.15s,
+          color 0.15s;
+        line-height: 1.45;
+      }
+      button:hover {
+        background: var(--pale);
+        color: var(--green);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      button svg {
+        flex-shrink: 0;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--lc-primary);
+        outline-offset: -2px;
+      }
+      input,
+      select,
+      textarea {
+        background: #f8faf8;
+        border-radius: 9px;
+        padding: 8px 10px;
+        border-color: var(--line);
+        width: 100%;
+        font-size: 13px;
+      }
+      input[type='range'] {
+        padding: 0;
+        accent-color: var(--green);
+        background: none;
+        border: 0;
+      }
+      textarea {
+        resize: vertical;
+        min-height: 55px;
+      }
+      label {
+        display: block;
+        color: var(--mut);
+        font-size: 12px;
+      }
+      label input,
+      label select,
+      label textarea {
+        margin-top: 4px;
+        color: var(--ink);
+      }
+      form {
+        display: grid;
+        gap: 10px;
+      }
+      .row,
+      .between,
+      .foot,
+      .stack {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+      }
+      .between {
+        justify-content: space-between;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .stack {
+        align-items: stretch;
+        flex-direction: column;
+      }
+      .wrap {
+        flex-wrap: wrap;
+      }
+      .cut {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+        min-width: 0;
+      }
+      .icon {
+        width: 30px;
+        height: 30px;
+        min-height: 0;
+        padding: 0;
+        flex-shrink: 0;
+      }
+      .line {
+        border: 1px solid var(--line);
+        background: white;
+      }
+      .soft,
+      .active {
+        background: var(--pale);
+        color: var(--green);
+      }
+      .primary {
+        background: var(--green);
+        color: white;
+        font-weight: 600;
+      }
+      .primary:hover {
+        color: white;
+        background: var(--dark);
+      }
+      .tint {
+        color: var(--green);
+      }
+      .rust,
+      .danger {
+        color: var(--rust);
+      }
+      .small,
+      small {
+        font-size: 11.5px;
+        color: var(--mut);
+        line-height: 1.55;
+      }
+      .foot {
+        margin-top: auto;
+        padding-top: 4px;
+      }
+      .foot button {
+        white-space: nowrap;
+      }
+      .bar {
+        gap: 6px;
+        min-height: 30px;
+        font-size: 14px;
+      }
+      .bar > .icon:first-child {
+        margin-left: -5px;
+      }
+      .empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        flex: 1;
+        min-height: 65px;
+        color: var(--mut);
+        font-size: 12px;
+        gap: 4px;
+        padding: 6px 0;
+      }
+      .empty b {
+        font-weight: 500;
+        font-size: 14px;
+        color: var(--ink);
+      }
+      .tag {
+        color: var(--green);
+        background: var(--pale);
+        padding: 3px 7px;
+        border-radius: 6px;
+        white-space: nowrap;
+        font-size: 11px;
+        font-weight: 500;
+      }
+      .panel {
+        background: #f4f8f5;
+        border-radius: 12px;
+        padding: 12px;
+        line-height: 1.8;
+      }
+      .scroll {
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #c9ddd3 transparent;
+        flex: 1;
+      }
+      .scroll > * {
+        flex-shrink: 0;
+      }
+      .item {
+        padding: 9px 1px;
+        border-bottom: 1px solid #eaf0eb;
+        width: 100%;
+        text-align: left;
+        border-radius: 0;
+        justify-content: flex-start;
+        font-size: 13px;
+      }
+      .item:last-child {
+        border-bottom: 0;
+      }
+      .item b,
+      .item small {
+        display: block;
+      }
+      #toast {
+        position: fixed;
+        z-index: 10;
+        bottom: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        border-radius: 10px;
+        padding: 8px 13px;
+        color: white;
+        background: var(--dark);
+        font-size: 12px;
+        box-shadow: 0 2px 12px #163b3525;
+        width: max-content;
+        max-width: 92%;
+        overflow-wrap: anywhere;
+        pointer-events: none;
+      }
+      dialog {
+        margin: auto;
+        padding: 15px;
+        border: 1px solid var(--line);
+        border-radius: 15px;
+        color: var(--ink);
+        width: min(340px, 92%);
+      }
+      dialog p {
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+        max-height: 42vh;
+        overflow: auto;
+        font-size: 12px;
+        color: var(--mut);
+      }
+      dialog::backdrop {
+        background: #123d3640;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .volatile:after {
+        content: '浏览器限制了存储，当前更改可能无法保留';
+        font-size: 11px;
+        text-align: center;
+        color: var(--rust);
+      }
+      @media (max-height: 330px) {
+        body.standalone {
+          padding: 0;
+          background: white;
+        }
+        .standalone header {
+          display: none;
+        }
+        .standalone #app {
+          border: none;
+          border-radius: 0;
+          padding: 5px;
+        }
+        #app {
+          gap: 7px;
+          font-size: 12px;
+        }
+        button {
+          padding: 4px 8px;
+          min-height: 28px;
+        }
+        .icon {
+          width: 27px;
+          height: 27px;
+          min-height: 0;
+        }
+        .foot {
+          gap: 5px;
+        }
+        .panel {
+          padding: 9px;
+        }
+      }
+      @media (min-height: 440px) {
+        #app {
+          gap: 16px;
+        }
+        .foot {
+          gap: 9px;
+        }
+        button {
+          min-height: 36px;
+          font-size: 13px;
+        }
+        .icon {
+          width: 34px;
+          height: 34px;
+          min-height: 0;
+        }
+        .panel {
+          padding: 16px;
+        }
+        .scroll .item {
+          padding: 12px 4px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+
+      .soundTop {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(15px, 6vw, 30px);
+        min-height: 105px;
+        padding: 0 3%;
+      }
+      .vinyl {
+        position: relative;
+        display: grid;
+        place-items: center;
+        background: #d6e7dc;
+        border: 1px solid #bfd5c7;
+        box-shadow:
+          inset 0 0 0 4px #deece2,
+          0 3px 0 #afcaba;
+        width: clamp(94px, min(35vw, 40vh), 180px);
+        aspect-ratio: 1/1;
+        border-radius: 13px;
+        flex-shrink: 0;
+      }
+      .record {
+        position: absolute;
+        left: 9%;
+        width: 76%;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background:
+          repeating-radial-gradient(circle, #0000 0 2px, #b6cfbe2a 2.5px 3px),
+          conic-gradient(from 30deg, #0f2e2d, #3c5350, #0e2928, #143331, #485951, #132e2d, #0f2e2d);
+        box-shadow: 0 2px 3px #18362e59;
+        animation: spin 7s linear infinite;
+        animation-play-state: paused;
+      }
+      .record.playing {
+        animation-play-state: running;
+      }
+      .record i {
+        position: absolute;
+        border-radius: 50%;
+        inset: 30%;
+        background: #d48b55;
+        border: 2px solid #e9b788;
+        overflow: hidden;
+      }
+      .record i:before {
+        content: '';
+        position: absolute;
+        width: 100%;
+        height: 70%;
+        bottom: 0;
+        background: #f2ca97;
+        clip-path: polygon(0 45%, 30% 9%, 54% 50%, 76% 31%, 100% 78%, 100% 100%, 0 100%);
+      }
+      .record i:after {
+        content: '';
+        position: absolute;
+        inset: 43%;
+        border-radius: 50%;
+        background: #23443e;
+      }
+      .arm {
+        position: absolute;
+        top: 16%;
+        right: 10%;
+        height: 48%;
+        width: 5%;
+        border-radius: 5px;
+        background: #fffdf0;
+        transform: rotate(12deg);
+        box-shadow: 0 2px 2px #162f2a66;
+        transform-origin: top;
+        transition: transform 0.4s;
+      }
+      .playing + .arm {
+        transform: rotate(26deg);
+      }
+      .arm:before,
+      .arm:after {
+        content: '';
+        position: absolute;
+        background: #bb935f;
+      }
+      .arm:before {
+        width: 230%;
+        aspect-ratio: 1;
+        left: -65%;
+        top: -6%;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 2px #ffe1ae;
+      }
+      .arm:after {
+        width: 155%;
+        height: 28%;
+        left: -40%;
+        bottom: -10%;
+        border-radius: 2px;
+        transform: rotate(14deg);
+        background: #3a574c;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .song small {
+        display: block;
+      }
+      .song h2 {
+        font: 700 clamp(18px, 5vw, 23px) / 1.6 var(--serif);
+        letter-spacing: 1px;
+      }
+      .trackNo {
+        font: 10px/2 var(--lc-mono);
+        letter-spacing: 1.5px;
+        color: var(--green);
+      }
+      .miniVol {
+        color: var(--mut);
+        margin-top: 6px;
+      }
+      .miniVol input {
+        width: 65%;
+        height: 14px;
+        max-width: 100px;
+      }
+      .seek {
+        color: var(--mut);
+        font-size: 11px;
+        gap: 10px;
+        min-height: 18px;
+      }
+      #seek {
+        appearance: none;
+        height: 4px;
+        background: linear-gradient(to right, var(--green) var(--p, 0%), #d7e6e0 var(--p, 0%));
+        border-radius: 5px;
+      }
+      #seek::-webkit-slider-thumb {
+        appearance: none;
+        width: 11px;
+        height: 11px;
+        border-radius: 100%;
+        background: var(--green);
+      }
+      .controls {
+        padding: 0 5%;
+        width: 100%;
+        max-width: 350px;
+        align-self: center;
+      }
+      .controls .muted {
+        opacity: 0.45;
+      }
+      .round {
+        border-radius: 100%;
+        width: 40px;
+        height: 40px;
+        min-height: 0;
+      }
+      .controls sup {
+        font-size: 9px;
+      }
+      .musicFoot {
+        margin-top: auto;
+      }
+      @media (min-height: 440px) {
+        .soundTop {
+          flex-direction: column;
+          padding: 10px 5px;
+          gap: 12px;
+          text-align: center;
+        }
+        .vinyl {
+          width: min(51vw, 30vh);
+        }
+        .song {
+          flex: 0 1 auto;
+          max-width: 100%;
+        }
+        .miniVol {
+          justify-content: center;
+        }
+        .controls .round {
+          height: 52px;
+          width: 52px;
+        }
+      }
+    </style>
+  </head>
+  <body data-id="xiaoyu-music">
+    <header><img src="icon.svg" alt="" /><b>小玉音乐盒</b><span>他山灵窗 · 小玉</span></header>
+    <main id="app"></main>
+    <div role="status" id="toast" hidden></div>
+    <dialog id="manual">
+      <form method="dialog">
+        <b>请手动复制</b><textarea readonly rows="4"></textarea><button class="primary">完成</button>
+      </form>
+    </dialog>
+    <script>
+      'use strict'
+      const $ = (q) => document.querySelector(q)
+      const root = $('#app'),
+        key = 'jade.' + document.body.dataset.id + '.1'
+      const esc = (t) =>
+        String(t ?? '').replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        )
+      const pad = (n) => String(n).padStart(2, '0'),
+        dateKey = (d) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-'),
+        today = () => dateKey(new Date()),
+        shift = (date, n) => {
+          let d = new Date(date + 'T12:00:00')
+          d.setDate(d.getDate() + n)
+          return dateKey(d)
+        }
+      const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+      const paths = {
+        plus: 'M12 5v14M5 12h14',
+        left: 'M14 6l-6 6 6 6',
+        right: 'M10 6l6 6-6 6',
+        back: 'M20 12H4m7-7-7 7 7 7',
+        check: 'M4 12l5 5L20 6',
+        down: 'M12 3v13M7 11l5 5 5-5M4 17v4h16v-4',
+        copy: 'M9 9h11v12H9zM5 16H3V3h11v2',
+        upload: 'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
+        search: 'M17 10A7 7 0 1 1 3 10a7 7 0 1 1 14 0m-2 5 6 6',
+        dots: 'M5 12h.1M12 12h.1M19 12h.1',
+        time: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+        close: 'M6 6l12 12M18 6 6 18',
+        play: 'M7 4l13 8-13 8Z',
+        pause: 'M6 5h4v14H6zM14 5h4v14h-4z',
+        prev: 'M5 5v14M19 5 7 12l12 7z',
+        next: 'M19 5v14M5 5l12 7-12 7z',
+        heart: 'M12 20 4 12C-2 5 7 0 12 7c5-7 14-2 8 5Z',
+        repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3',
+        list: 'M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1',
+        bookmark: 'M6 3h12v18l-6-4-6 4z',
+        sound: 'M3 9h4l5-5v16l-5-5H3zM16 9q3 3 0 6m3-9q6 6 0 12',
+        calendar: 'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4',
+        pen: 'M5 15 16 4l4 4L9 19l-5 1zm9-9 4 4',
+        book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+        trash: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+      }
+      const ico = (name, w = 16, fill = false) =>
+        '<svg aria-hidden="true" width="' +
+        w +
+        '" height="' +
+        w +
+        '" viewBox="0 0 24 24" fill="' +
+        (fill ? 'currentColor' : 'none') +
+        '" stroke="currentColor" stroke-width="' +
+        (name === 'dots' ? 3.5 : 1.8) +
+        '" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+        paths[name] +
+        '"/></svg>'
+      const btn = (act, label, cl = '', title = '', extra = '') =>
+        '<button type="button" data-do="' +
+        act +
+        '" class="' +
+        cl +
+        '" ' +
+        (title ? 'aria-label="' + esc(title) + '" title="' + esc(title) + '"' : '') +
+        ' ' +
+        extra +
+        '>' +
+        label +
+        '</button>'
+      const iconBtn = (act, icon, title, cl = '', w = 16, fill = false) =>
+        btn(act, ico(icon, w, fill), 'icon ' + cl, title)
+      const bar = (title, back = 'home', other = '') =>
+        '<div class="row bar">' +
+        iconBtn(back, 'back', '返回') +
+        '<b class="grow cut">' +
+        esc(title) +
+        '</b>' +
+        other +
+        '</div>'
+      const msg = (s, sub = '') =>
+        '<div class="empty"><b>' + esc(s) + '</b><span>' + esc(sub) + '</span></div>'
+      const pickFile = (accept, multiple = false) =>
+        new Promise((resolve) => {
+          let el = document.createElement('input')
+          el.type = 'file'
+          el.accept = accept
+          el.multiple = multiple
+          el.onchange = () => resolve([...el.files])
+          el.oncancel = () => resolve([])
+          el.click()
+        })
+      function read(initial) {
+        try {
+          return JSON.parse(localStorage.getItem(key)) ?? initial
+        } catch {
+          document.body.classList.add('volatile')
+          return initial
+        }
+      }
+      function save(data) {
+        try {
+          localStorage.setItem(key, JSON.stringify(data))
+          return true
+        } catch {
+          document.body.classList.add('volatile')
+          toast('无法保存到本机，请及时导出')
+          return false
+        }
+      }
+      let tipTimer
+      function toast(s) {
+        let tip = $('#toast')
+        tip.textContent = s
+        tip.hidden = false
+        clearTimeout(tipTimer)
+        tipTimer = setTimeout(() => (tip.hidden = true), 2900)
+      }
+      let bridge = window.LingChuangBridge
+      window.onLingChuangBridgeReady = (b) => {
+        bridge = window.LingChuangBridge || b
+      }
+      function bubble(title, sub = '') {
+        try {
+          ;(bridge || window.LingChuangBridge)?.setBubble?.(title, sub)
+        } catch {}
+      }
+      async function copy(s) {
+        try {
+          let b = bridge || window.LingChuangBridge
+          if (b?.copyText) {
+            await b.copyText(s)
+          } else await navigator.clipboard.writeText(s)
+          toast('已复制')
+        } catch {
+          let n = document.createElement('textarea')
+          n.value = s
+          document.body.append(n)
+          n.select()
+          let ok = false
+          try {
+            ok = document.execCommand('copy')
+          } catch {}
+          n.remove()
+          if (ok) toast('已复制')
+          else {
+            let el = $('#manual')
+            el.querySelector('textarea').value = s
+            el.showModal()
+            el.querySelector('textarea').select()
+          }
+        }
+      }
+      if (window === window.top) document.body.classList.add('standalone')
+      function show(html) {
+        root.innerHTML = html
+        root.scrollTop = 0
+      }
+      function handle(fn) {
+        root.addEventListener('click', async (e) => {
+          const el = e.target.closest('button[data-do]')
+          if (!el || el.disabled) return
+          const [act, id] = el.dataset.do.split(':')
+          try {
+            await fn(act, id, el)
+          } catch (err) {
+            toast(err?.message || '操作未完成')
+          }
+        })
+      }
+      const pref = read({ volume: 0.65, loop: 'list', hearts: [] }),
+        audio = new Audio()
+      let view = 'home',
+        pos = 0,
+        sleep = 0
+      const tracks = [
+        { id: 'jade', title: '山窗听雨', sub: '小玉原创 · 钢琴与钟琴', src: 'assets/jade.mp3' },
+      ]
+      const track = () => tracks[pos],
+        stamp = (t) => (Number.isFinite(t) ? Math.floor(t / 60) + ':' + pad(Math.floor(t % 60)) : '0:00')
+      audio.preload = 'metadata'
+      audio.volume = pref.volume
+      // 服务端可能不提供分段下载。把内置小曲完整加载为 Blob，便于拖动进度条。
+      // 只请求插件随附的同源文件。离线文件及用户选择的媒体保持原来的播放方式。
+      const sampleReady = (async () => {
+        const sample = tracks[0]
+        if (location.protocol === 'https:' || location.protocol === 'http:') {
+          try {
+            const res = await fetch(sample.src, { credentials: 'omit', mode: 'same-origin' })
+            if (res.ok) sample.src = URL.createObjectURL(await res.blob())
+          } catch {
+            // 宿主不允许请求时，保留相对路径供音频元素直接播放。
+          }
+        }
+        if (track() === sample) audio.src = sample.src
+      })()
+      function update() {
+        if (view !== 'home') return
+        const playing = !audio.paused,
+          star = pref.hearts.includes(track().id)
+        $('#play').innerHTML = ico(playing ? 'pause' : 'play', 19, true)
+        $('#play').setAttribute('aria-label', playing ? '暂停' : '播放')
+        $('.record').classList.toggle('playing', playing)
+        $('#fav').innerHTML = ico('heart', 17, star)
+        $('#fav').classList.toggle('rust', star)
+        $('#fav').setAttribute('aria-label', star ? '取消喜欢' : '喜欢')
+        $('#elapsed').textContent = stamp(audio.currentTime)
+        $('#total').textContent = stamp(audio.duration)
+        $('#seek').value = audio.duration ? (audio.currentTime / audio.duration) * 1000 : 0
+        $('#seek').style.setProperty('--p', $('#seek').value / 10 + '%')
+      }
+      function home() {
+        view = 'home'
+        let t = track()
+        show(
+          '<div class="soundTop grow"><div class="vinyl"><div class="record"><i></i></div><div class="arm"></div></div><div class="grow song"><small class="trackNo">SIDE A　/　' +
+            pad(pos + 1) +
+            '</small><h2 class="cut" title="' +
+            esc(t.title) +
+            '">' +
+            esc(t.title) +
+            '</h2><small class="cut">' +
+            esc(t.sub) +
+            '</small><div class="row miniVol">' +
+            ico('sound', 14) +
+            '<input id="vol" aria-label="音量" type="range" value="' +
+            Math.round(pref.volume * 100) +
+            '" min="0" max="100"></div></div></div>' +
+            '<div class="row seek"><span class="mono" id="elapsed"></span><input class="grow" id="seek" type="range" aria-label="播放进度" min="0" max="1000" value="0"><span class="mono" id="total"></span></div>' +
+            '<div class="between controls">' +
+            btn(
+              'loop',
+              ico('repeat', 17) + (pref.loop === 'one' ? '<sup>1</sup>' : ''),
+              'icon ' + (pref.loop === 'stop' ? 'muted' : 'tint'),
+              pref.loop === 'stop' ? '播完停止' : pref.loop === 'one' ? '单曲循环' : '列表循环',
+            ) +
+            iconBtn('prev', 'prev', '上一首', '', 17, true) +
+            btn('play', '', 'round primary', '', 'id="play"') +
+            iconBtn('next', 'next', '下一首', '', 17, true) +
+            btn('fav', '', 'icon', '', 'id="fav"') +
+            '</div>' +
+            '<div class="row musicFoot">' +
+            btn('files', ico('plus', 14) + '添加音乐', 'soft grow') +
+            btn('list', ico('list', 15) + '队列 ' + tracks.length, 'line grow') +
+            iconBtn('more', 'dots', '定时与创作', 'line') +
+            '</div>',
+        )
+        $('#vol').oninput = (e) => {
+          pref.volume = audio.volume = Number(e.target.value) / 100
+          save(pref)
+        }
+        $('#seek').oninput = (e) => {
+          if (Number.isFinite(audio.duration)) audio.currentTime = (audio.duration * e.target.value) / 1000
+          update()
+        }
+        update()
+      }
+      function queue() {
+        view = 'list'
+        show(
+          bar('播放队列 · ' + tracks.length, 'home', iconBtn('files', 'plus', '导入本地音频', 'soft')) +
+            '<div class="scroll">' +
+            tracks
+              .map(
+                (t, i) =>
+                  '<div class="row">' +
+                  btn(
+                    'pick:' + i,
+                    '<span class="mono">' +
+                      pad(i + 1) +
+                      '</span> <span class="grow cut">' +
+                      esc(t.title) +
+                      '</span>' +
+                      (pref.hearts.includes(t.id) ? ico('heart', 13, true) : '') +
+                      (pos === i ? ico('sound', 15) : ''),
+                    'item grow ' + (pos === i ? 'tint' : ''),
+                  ) +
+                  (i ? iconBtn('remove:' + i, 'close', '从队列移除') : '') +
+                  '</div>',
+              )
+              .join('') +
+            '</div><small>音频只在当前窗口播放。关闭后需要重新添加，不会复制或修改原文件。</small>',
+        )
+      }
+      function more() {
+        view = 'more'
+        show(
+          bar('定时与创作') +
+            '<b>' +
+            (sleep
+              ? '将在 ' + Math.max(1, Math.ceil((sleep - Date.now()) / 60000)) + ' 分钟后暂停'
+              : '定时暂停') +
+            '</b><div class="row">' +
+            [15, 30, 60].map((n) => btn('sleep:' + n, n + ' 分', 'soft grow')).join('') +
+            btn('sleep:0', '关', 'line') +
+            '</div><label>给音乐狗的创作想法<textarea id="idea" maxlength="500" rows="3" placeholder="例：午后的林间小径，木吉他和风声，无人声"></textarea></label>' +
+            btn('idea', ico('copy') + '复制创作需求', 'primary') +
+            '<small>只复制文字。可交给音乐狗确认后生成，再把完成的音频添加到队列。</small>',
+        )
+      }
+      async function play() {
+        try {
+          if (pos === 0) {
+            await sampleReady
+            if (pos !== 0) return
+          }
+          await audio.play()
+        } catch (e) {
+          if (e.name !== 'AbortError') toast('暂时无法播放，请检查音频格式')
+        }
+      }
+      async function select(i, start = true) {
+        pos = (i + tracks.length) % tracks.length
+        audio.src = track().src
+        home()
+        if (start) await play()
+      }
+      for (const e of ['timeupdate', 'durationchange', 'play', 'pause', 'loadedmetadata', 'seeked'])
+        audio.addEventListener(e, update)
+      audio.onplaying = () => bubble('小玉音乐盒', '正在播放')
+      audio.onpause = () => bubble('小玉音乐盒', '已暂停')
+      audio.onended = () => {
+        if (pref.loop === 'stop') {
+          audio.currentTime = 0
+          update()
+          return
+        }
+        if (pref.loop === 'one' || tracks.length === 1) {
+          audio.currentTime = 0
+          play()
+        } else {
+          pos = (pos + 1) % tracks.length
+          audio.src = track().src
+          play()
+          if (view === 'home') home()
+          else if (view === 'list') queue()
+        }
+      }
+      audio.onerror = () => toast('此音频无法播放，试试 MP3 或 WAV')
+      setInterval(() => {
+        if (sleep && Date.now() >= sleep) {
+          sleep = 0
+          audio.pause()
+          if (view === 'more') more()
+          toast('已按时暂停')
+        }
+      }, 600)
+      handle(async (a, id) => {
+        if (a === 'play') {
+          if (audio.paused) await play()
+          else audio.pause()
+          return
+        }
+        if (a === 'prev' || a === 'next') return select(pos + (a === 'prev' ? -1 : 1))
+        if (a === 'pick') return select(+id)
+        if (a === 'files') {
+          let files = await pickFile('audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac,.opus', true)
+          if (!files.length) return
+          let first = tracks.length
+          for (let f of files) {
+            if (!/\.(mp3|m4a|wav|ogg|aac|flac|webm|opus)$/i.test(f.name)) continue
+            let id = f.name + '|' + f.size + '|' + f.lastModified
+            if (tracks.some((t) => t.id === id)) continue
+            tracks.push({
+              id,
+              title: f.name.replace(/\.[^.]+$/, ''),
+              sub: '本机音频 · ' + f.name.split('.').pop().toUpperCase(),
+              src: URL.createObjectURL(f),
+            })
+          }
+          if (tracks.length === first) return toast('文件重复或格式不支持')
+          if (audio.paused) await select(first, false)
+          else queue()
+          toast('已加入 ' + (tracks.length - first) + ' 首，本次打开有效')
+          return
+        }
+        if (a === 'list') return queue()
+        if (a === 'remove') {
+          let i = +id
+          if (!i) return
+          let [t] = tracks.splice(i, 1)
+          if (i === pos) await select(i % tracks.length, false)
+          else if (i < pos) pos--
+          URL.revokeObjectURL(t.src)
+          return queue()
+        }
+        if (a === 'fav') {
+          let id = track().id
+          pref.hearts = pref.hearts.includes(id)
+            ? pref.hearts.filter((x) => x !== id)
+            : [...pref.hearts, id]
+          save(pref)
+          update()
+          return
+        }
+        if (a === 'loop') {
+          pref.loop = { list: 'one', one: 'stop', stop: 'list' }[pref.loop]
+          save(pref)
+          toast({ one: '单曲循环', stop: '播完停止', list: '列表循环' }[pref.loop])
+        }
+        if (a === 'more') return more()
+        if (a === 'sleep') {
+          sleep = +id ? Date.now() + Number(id) * 60000 : 0
+          toast(+id ? id + ' 分钟后暂停' : '已关闭定时暂停')
+        }
+        if (a === 'idea') {
+          let idea = $('#idea').value.trim()
+          if (!idea) return toast('先写下你的创作想法')
+          return copy(
+            '请用音乐狗策划一段原创音乐。需求是「' +
+              idea +
+              '」。先展示方案、所需服务与费用，等我确认后再生成。',
+          )
+        }
+        home()
+      })
+      home()
+    </script>
+  </body>
+</html>
